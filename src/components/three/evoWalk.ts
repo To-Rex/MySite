@@ -22,6 +22,8 @@ import { createGrass } from './evoGrass'
 import { createStudio } from './evoStudio'
 import { WALK_DETAIL } from './evoDetail'
 import { createTashkent } from './evoTashkent'
+import { createSite } from './evoSite'
+import { createTown, townTrees } from './evoTown'
 import { createTrees } from './evoTrees'
 import { createFurniture } from './evoFurniture'
 import { createAir, makeRangeMaterial, makeSkyMaterial, type Air, type Arrivals } from './evoAir'
@@ -251,7 +253,7 @@ export function createWalk(quality: ValleyQuality): Walk {
     dt: 0,
     shot: { x: 0, y: 2, z: 0, tx: 1, ty: 2, tz: 0, fov: 45 },
     sky: { sx: 1, sy: 0, sz: 0, mx: -1, my: 0.3, mz: 0, elevation: 0, days: 0 },
-    stage: { cave: 1, fire: 0, steppe: 1, field: 0, city: 0, lapse: 0, veil: 1 },
+    stage: { cave: 1, fire: 0, steppe: 1, field: 0, houses: 0, city: 0, lapse: 0, veil: 1 },
     lamps: 0,
     light: new Color(),
     ambient: new Color(),
@@ -283,7 +285,10 @@ export function createWalk(quality: ValleyQuality): Walk {
   }
   // The city's sets, later (see `Walk.later`). None of them has a lamp of its own.
   const city: (() => Part)[] = [
+    () => createTown(air, { bump: q.bump, shadows }),
+    () => createTrees(air, { leaves: q.leaves * 0.38, spots: townTrees(), grown: (beat) => (beat.p < 0.665 ? beat.stage.houses : 0) }),
     () => createCity(air, { bump: q.bump, shadows }),
+    () => createSite(air, { bump: q.bump, shadows }),
     () => createTashkent(air),
     () => createTrees(air, { leaves: q.leaves }),
     () => createFurniture(air, { shadows }),
@@ -397,6 +402,7 @@ export function createWalk(quality: ValleyQuality): Walk {
 
     // ---- the ground through the years --------------------------------------
     land.uField.value = stage.field
+    land.uTown.value = stage.houses
     land.uCity.value = stage.city
 
     // Eyes that have been in the dark: wide open in the cave, and the day
@@ -404,7 +410,7 @@ export function createWalk(quality: ValleyQuality): Walk {
     const indoors = 1 - ramp(0.15, 0.225, p)
     // And while the days race, the nights are a moment each: lifted, or the
     // reader spends a third of that stretch looking at a black frame.
-    const lifted = 1 + 2.1 * stage.lapse * ramp(3, -5, sky.elevation)
+    const lifted = 1 + 3.2 * stage.lapse * ramp(3, -5, sky.elevation)
     gl.toneMappingExposure = mixNumber(ma.exposure, mb.exposure, mood.mix) * mixNumber(1, 1.75, indoors) * lifted
 
     for (const part of parts) part.update(beat)

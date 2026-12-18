@@ -15,6 +15,20 @@ import { SHOP_WIDE, STREET_Z } from './evoStreet'
  * under a window and never across a stair. No three.js: the tests read it too.
  */
 
+/**
+ * How a block goes up, as a share of the city's own building (times 1.32, so
+ * that the last of them is done): first its concrete frame, floor over floor,
+ * and behind that, once there is some of it to hang on, its walls.
+ */
+export const BUILD_GLSL = /* glsl */ `
+  float evoUp(float from, float takes) {
+    float k = smoothstep(from, from + takes, uCity * 1.32);
+    return k * k * (3.0 - 2.0 * k);
+  }
+  float evoFramed(float from) { return evoUp(from, 0.17); }
+  float evoWalled(float from) { return evoUp(from + 0.1, 0.22); }
+`
+
 /** What a building is faced with: the shader has a wall for each. */
 export const STYLE = {
   /** Concrete panels, with loggias and cast screens: most of what was built after the earthquake. */

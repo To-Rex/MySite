@@ -584,11 +584,12 @@ same. Both run once and are not replayed by scrolling away and back.
 
 ### The long walk
 
-Straight after the hero the page stops, and for about eight screens of scrolling
+Straight after the hero the page stops, and for about ten screens of scrolling
 it is one pinned 3D scene: people getting up from a fire and leaving a cave, a
-hunt, the land settled while three days go by in a few hundred pixels, a city
-putting itself up, and one lit window with somebody at a screen behind it. The
-camera goes in through that screen, and what scrolls up next is the page.
+hunt, the land settled while three days go by — thatch, then a town of
+one-storey houses, then cranes — a city putting itself up, and one lit window
+with somebody at a screen behind it. The camera goes in through that screen, and
+what scrolls up next is the page.
 
 `sections/Evolution.tsx` is the gate (three-free: it decides whether the scene
 exists, holds the tall element and writes the captions), `lib/evolution.ts` the
@@ -599,8 +600,8 @@ everything else is a family of `evo*` files under `components/three/`.
 | --- | --- | --- |
 | `fire` | 0 | Embers at the back of a cave; the fire catches; three of the four people round it get up and go |
 | `hunt` | 0.2 | Out of the mouth into the sunrise; a herd at the water; stalking up close through the grass, one spear, the herd gone and a run after it |
-| `field` | 0.47 | The camera climbs; three days and nights go by; roofs, ploughed strips, a track |
-| `city` | 0.645 | Tashkent rises out of the ground one block at a time; across a square, a white mosque and the television tower against the sunset; lamps and windows come on |
+| `field` | 0.47 | The camera climbs; three days and nights go by; thatch and ploughed strips, then a town of one-storey houses where the thatch was, then the city's frames and cranes beyond it |
+| `city` | 0.645 | Down into the finished street; across a square, a white mosque and the television tower against the sunset; lamps and windows come on |
 | `now` | 0.905 | Over the road on the crossing, through the glass, over a shoulder, into the monitor |
 
 **The whole walk is a function of one number** (`evoScript.ts`): how far the page
@@ -751,6 +752,35 @@ fall off the back of the window turn up at the front as the blades that were
 always going to be there. Whatever walks through it parts it. Where the city
 comes it thins by degrees — except on the street and the square, where it is
 gone the moment they are laid: paving is paving from the day it goes down.
+
+**The town** (`evoTown.ts`) is what the huts become: a mahalla of some twenty
+yards, a row north of the track and three south of it. Each is a plastered wall
+with a painted iron gate, a one-storey house that turns its windows inwards, a
+carved-post ayvan in front of it, a vine, a platform with quilts on it and
+usually a fruit tree (`createTrees`, given other spots and another clock). It is
+one mesh and one program: every surface carries what it is made of and when it
+goes up, so walls rise course by course in bare brick with a room between them,
+the roof goes on when they are there, and the plaster last. The track runs on as
+the lane, and the lane as the city's street (`laneAt`).
+
+The order is the point, and `stageAt` holds it: `field`, `houses`, `city`, each
+standing before the next is begun. Thatch and tower blocks used to go up
+together, in one screen of scrolling. So that stretch of the walk is now given
+two and a half times as much of the page as the rest (`SLOW` in
+`lib/evolution.ts`; `walkProgress` and `walkScrollFor` are the two ways through
+it, and everything else still speaks in points of the walk), the nights between
+are short, and what is being built is built by day. The sun's last swing round
+is in the last of the nights.
+
+**The building of it.** A block goes up as its concrete frame first and its
+walls a few floors behind (`BUILD_GLSL`, which the blocks, their shadows and
+what hangs on them all share): above where the walls have got to, the same box
+is drawn by `evoFrame` as slabs and columns with the ray carried on in across
+the bare floors, courses of block laid some of the way up, and netting round
+the floors being worked on. `evoSite.ts` is the men's half: tower cranes
+climbing ahead of the blocks, turning on the scene's own clock and taken down
+after, and the fence, pallets, sand and cabins along the pavement, cleared
+before the traffic comes. The ground is dug over until the road is laid.
 
 **The city** (`evoCity.ts`) is Tashkent, and it is still one instanced box.
 The layout is that city's: four to nine floors along a street and nine to

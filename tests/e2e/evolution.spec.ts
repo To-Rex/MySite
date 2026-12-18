@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { walkScrollFor } from '../../src/lib/evolution'
 import { open } from './site'
 
 /**
@@ -11,12 +12,14 @@ import { open } from './site'
 
 /** Scrolls the walk to a point of itself, 0 to 1. */
 async function walkTo(page: Page, progress: number): Promise<void> {
+  // As a share of its scrolling, some of which is slower than the rest.
+  const share = walkScrollFor(progress, 0, 2, 1)
   await page.evaluate((p) => {
     const el = document.getElementById('evolution')!
     const stage = el.firstElementChild as HTMLElement
     const top = el.getBoundingClientRect().top + window.scrollY
     window.scrollTo(0, Math.round(top + p * (el.offsetHeight - stage.clientHeight)))
-  }, progress)
+  }, share)
   await page.waitForTimeout(160)
 }
 

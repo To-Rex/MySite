@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from '@playwright/test'
+import { walkScrollFor } from '../../src/lib/evolution'
 import { SECTIONS, introDone, mockGithub, scrollTo } from './site'
 
 /**
@@ -91,7 +92,9 @@ for (const viewport of VIEWPORTS) {
           [0.08, 'fire'],
           [0.2, 'mouth'],
           [0.41, 'hunt'],
-          [0.56, 'field'],
+          [0.492, 'field'],
+          [0.537, 'town'],
+          [0.579, 'building'],
           [0.7, 'square'],
           [0.76, 'city'],
           [0.885, 'crossing'],
@@ -101,7 +104,7 @@ for (const viewport of VIEWPORTS) {
             const el = document.getElementById('evolution')!
             const top = el.getBoundingClientRect().top + window.scrollY
             window.scrollTo(0, Math.round(top + p * (el.offsetHeight - (el.firstElementChild as HTMLElement).clientHeight)))
-          }, at)
+          }, walkScrollFor(at, 0, 2, 1))
           await page.waitForTimeout(at === 0.08 ? 6000 : 1600)
           await shot(`14-walk-${name}`)
         }

@@ -1217,9 +1217,13 @@ const SHADE_FRAG = /* glsl */ `
 export interface TreeOptions {
   /** How many of its leaf cards each tree gets, 0 to 1. */
   leaves: number
+  /** Where they stand, if not down the city's street. */
+  spots?: TreeSpot[]
+  /** How far along what they grow with has got, 0 to 1, or 0 when they are not to be seen. The city, unless told. */
+  grown?: (beat: Beat) => number
 }
 
-/** The plane trees, wherever `treeSpots()` puts one. */
+/** The plane trees, wherever `treeSpots()` puts one, or where they are asked for. */
 export function createTrees(air: Air, options: TreeOptions): Part {
   const root = new Group()
   const disposers: (() => void)[] = []
@@ -1239,7 +1243,7 @@ export function createTrees(air: Air, options: TreeOptions): Part {
   const sunShadow = createSunShadow()
   Object.assign(shared, sunShadow.uniforms)
   disposers.push(() => sunShadow.dispose())
-  const spots = treeSpots().map((spot, index) => ({ spot, as: treeAt(spot, index) }))
+  const spots = (options.spots ?? treeSpots()).map((spot, index) => ({ spot, as: treeAt(spot, index) }))
   const dummy = new Object3D()
   const casters: Object3D[] = []
 
@@ -1382,11 +1386,13 @@ export function createTrees(air: Air, options: TreeOptions): Part {
     const strong = beat.sky.elevation > 0 && beat.light.r + beat.light.g + beat.light.b > 0.3
     for (const drawn of casters) drawn.castShadow = strong
     // Nothing of them before the street is laid.
-    const seen = beat.stage.city > 0.58
+    const grown = finite(options.grown ? options.grown(beat) : beat.stage.city)
+    const seen = grown > 0.58
     root.visible = seen
     if (!seen) return
-    shared.uCity.value = finite(beat.stage.city)
-    shared.uLamps.value = finite(beat.lamps)
+    shared.uCity.value = grown
+    // The lamps are the street's: there are none where the town's trees stand.
+    shared.uLamps.value = options.spots ? 0 : finite(beat.lamps)
     shared.uTime.value = finite(beat.t)
     shared.uLight.value.copy(beat.light)
     shared.uAmbient.value.copy(beat.ambient)

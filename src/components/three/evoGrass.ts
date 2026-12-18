@@ -18,6 +18,7 @@ import {
 import type { ValleyQuality } from '@/lib/valley'
 import { EVO_NOISE, PARS_HERE, inAir, type Air } from './evoAir'
 import { LAND, LAND_GRID, PLACE, grassAt, groundAt, prepareLand } from './evoLand'
+import { TOWN_BOX } from './evoMaterials'
 import { PAVED_FROM, PAVEMENT, PLAZA, ROAD, STREET_LENGTH, STREET_Z } from './evoStreet'
 import type { Beat, Part } from './evoWalk'
 
@@ -125,6 +126,7 @@ const GRASS_VERT_PARS = /* glsl */ `
   uniform float uGrow;
   uniform float uCityFrom;
   uniform float uCity;
+  uniform float uTown;
   uniform float uPixel;
   uniform float uFade;
   uniform vec2 uNear;
@@ -207,7 +209,10 @@ const GRASS_VERT_PARS = /* glsl */ `
     // nothing grows — and that is known before any of the work. Once the city
     // is up most of the window is in it, and every one of its blades used to
     // be grown in full, wind and all, only to be put away under the ground.
-    float taken = uCity * smoothstep(uCityFrom - 14.0, uCityFrom + 10.0, root.x);
+    float taken = smoothstep(0.0, 0.35, uCity) * smoothstep(uCityFrom - 14.0, uCityFrom + 10.0, root.x);
+    // Nor in the town, whose ground is trodden bare as its houses go up.
+    vec2 town = abs(root - ${TOWN_BOX}.xy) / ${TOWN_BOX}.zw;
+    taken = max(taken, uTown * (1.0 - smoothstep(0.9, 1.02, max(town.x, town.y))));
     vec2 away = abs(root - uFocus.xz) / (uLayer.y * 0.5);
     // Out of the window by shrinking, never by vanishing.
     float kept = 1.0 - smoothstep(uFade, 0.98, max(away.x, away.y));
@@ -303,6 +308,7 @@ export function createGrass(air: Air, quality: ValleyQuality, meadow: { a: { val
     uGrow: { value: 1 },
     uCityFrom: { value: PLACE.city.from },
     uCity: { value: 0 },
+    uTown: { value: 0 },
     uPixel: { value: 0.001 },
     uNear: { value: new Vector2(2.6, 8) },
     uTread: { value: treads },
@@ -378,6 +384,7 @@ export function createGrass(air: Air, quality: ValleyQuality, meadow: { a: { val
       shared.uWind.value.set(wind.x, wind.y, beat.t, 0.55 + 0.25 * Math.sin(beat.t * 0.13))
       shared.uGrow.value = beat.stage.steppe
       shared.uCity.value = beat.stage.city
+      shared.uTown.value = beat.stage.houses
       shared.uLight.value.set(beat.light.r, beat.light.g, beat.light.b)
       // A pixel's width at a metre, so no blade is ever drawn thinner than one.
       shared.uPixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, beat.height) * 0.75
@@ -387,7 +394,10 @@ export function createGrass(air: Air, quality: ValleyQuality, meadow: { a: { val
       const up = camera.position.y - groundAt(camera.position.x, camera.position.z)
       meshes.forEach(({ mesh }, i) => {
         // From a height the fine blades are less than a pixel wide and only cost.
-        if (i === 0 && meshes.length > 1) mesh.visible = up < 13
+        // And over the town their whole window is trodden ground: none of them would grow.
+        const { town } = PLACE
+        const overTown = beat.stage.houses >= 1 && camera.position.x > town.x0 + 3 && camera.position.x + LAYERS[quality][0]!.span < town.x1
+        if (i === 0 && meshes.length > 1) mesh.visible = up < 13 && !overTown
       })
       for (const { layer, focus } of meshes) {
         // The window sits in front of the camera, not round it: nothing behind is seen.

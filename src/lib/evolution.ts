@@ -51,17 +51,41 @@ export function captionAt(era: Era, progress: number): number {
 }
 
 /**
+ * The stretch of the walk the page goes through slowly, and how much more
+ * scrolling it is given than the rest. Thatch, a town of houses, and a city
+ * being built are three things to see, and at the pace of the rest of the walk
+ * they went by in one screen of scrolling, on top of one another.
+ */
+export const SLOW = { from: 0.462, until: 0.64, times: 2.6 } as const
+/** The whole walk in scrolling, where a stretch at the ordinary pace counts as its own length. */
+const PACED = 1 + (SLOW.until - SLOW.from) * (SLOW.times - 1)
+
+/** From a share of the scrolling to a point of the walk. */
+function paced(share: number): number {
+  const s = share * PACED
+  const slow = (SLOW.until - SLOW.from) * SLOW.times
+  if (s <= SLOW.from) return s
+  return s <= SLOW.from + slow ? SLOW.from + (s - SLOW.from) / SLOW.times : clamp01(s - slow + SLOW.until - SLOW.from)
+}
+
+/** And back. */
+function unpaced(progress: number): number {
+  const within = Math.min(Math.max(progress, SLOW.from), SLOW.until) - SLOW.from
+  return (progress + within * (SLOW.times - 1)) / PACED
+}
+
+/**
  * How far through the walk the page is: 0 with the stage just pinned, 1 as it
  * lets go. `top` and `height` are the tall wrapper's, `viewport` the window's.
  */
 export function walkProgress(top: number, height: number, viewport: number): number {
   const travel = height - viewport
-  return travel > 0 ? clamp01(-top / travel) : 0
+  return travel > 0 ? paced(clamp01(-top / travel)) : 0
 }
 
 /** The page offset that puts the walk at `progress`, for a wrapper that starts at `wrapperTop`. */
 export function walkScrollFor(progress: number, wrapperTop: number, height: number, viewport: number): number {
-  return wrapperTop + clamp01(progress) * Math.max(0, height - viewport)
+  return wrapperTop + unpaced(clamp01(progress)) * Math.max(0, height - viewport)
 }
 
 /**
@@ -70,7 +94,8 @@ export function walkScrollFor(progress: number, wrapperTop: number, height: numb
  * of screens there is a great deal of swiping.
  */
 export function walkScreens(narrow: boolean): number {
-  return narrow ? 7.5 : 9
+  // The last screen is the stage itself, which is not scrolled through.
+  return 1 + (narrow ? 6.5 : 8) * PACED
 }
 
 // ------------------------------------------------------------------- store

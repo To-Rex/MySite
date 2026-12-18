@@ -18,7 +18,7 @@ import {
   type Texture,
 } from 'three'
 import { EVO_NOISE, PARS_HERE, inAir, type Air, type Shader } from './evoAir'
-import { reliefOf, type Piece, type Tower } from './evoFacade'
+import { BUILD_GLSL, reliefOf, type Piece, type Tower } from './evoFacade'
 
 /**
  * What stands out from the city's walls and off its roofs (`evoFacade.ts`
@@ -51,22 +51,16 @@ interface Shared {
 const RISE_PARS = /* glsl */ `
   attribute vec4 aRise;
   uniform float uCity;
+  ${BUILD_GLSL}
 `
 const RISE_VERT = /* glsl */ `
-  // The block's own rising, as the walls work it out: the roof goes up past
-  // floors that stay where they are.
-  float evoR = smoothstep(aRise.x, aRise.x + 0.32, uCity * 1.32);
-  evoR = evoR * evoR * (3.0 - 2.0 * evoR);
-  float evoRoof = aRise.y + (aRise.z - aRise.y) * evoR;
+  // Hung on the wall once the wall is there, a floor or so behind the men
+  // putting it up; and on the roof when there is nothing left to build.
+  float evoR = evoWalled(aRise.x);
+  float evoWall = aRise.y + (aRise.z - aRise.y) * evoR;
   vec3 transformed = vec3(position);
   #ifdef USE_INSTANCING
-    if (aRise.w < -0.5) {
-      // On the roof: wherever the roof has got to.
-      transformed += inverse(mat3(instanceMatrix)) * vec3(0.0, evoRoof - aRise.z, 0.0);
-    } else if (aRise.w > evoRoof + 0.02) {
-      // On a wall that is not up yet.
-      transformed = vec3(0.0);
-    }
+    if (evoR < 0.999 && (aRise.w < -0.5 || aRise.w > evoWall - 4.0)) transformed = vec3(0.0);
   #endif
 `
 

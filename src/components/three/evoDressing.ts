@@ -105,13 +105,14 @@ export function createVillage(air: Air, shadows: boolean): Part {
   return {
     object: root,
     update(beat: Beat) {
-      const field = beat.stage.field
-      root.visible = field > 0.01 && beat.p < 0.7
-      if (!root.visible || Math.abs(field - shown) < 0.002) return
-      shown = field
+      // Up as the fields are ploughed, and down again as houses take their place.
+      const standing = beat.stage.field - beat.stage.houses * 1.5
+      root.visible = standing > 0.01
+      if (!root.visible || Math.abs(standing - shown) < 0.002) return
+      shown = standing
       HUTS.forEach((hut, i) => {
         // Each goes up in its own time, walls and roof together.
-        const up = Math.min(1, Math.max(0, (field * 1.6 - hut.delay) / 0.4))
+        const up = Math.min(1, Math.max(0, (standing * 1.6 - hut.delay) / 0.4))
         const grown = up * up * (3 - 2 * up)
         dummy.position.set(hut.x, groundAt(hut.x, hut.z) - 0.1, hut.z)
         dummy.rotation.set(0, hash2(i, 17) * 6, 0)

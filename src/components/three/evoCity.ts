@@ -43,7 +43,7 @@ import {
 import { ARIQ, ariqSlabs, type AriqSlab, type FrontBlock } from './evoStreet'
 import { SUN_SHADOW_GLSL, createSunShadow } from './evoSunShadow'
 import { BUMP, LIN } from './evoMaterials'
-import { BRICK, PANEL, RENDER, SHOP, STYLE, type Tower } from './evoFacade'
+import { BRICK, BUILD_GLSL, PANEL, RENDER, SHOP, STYLE, type Tower } from './evoFacade'
 import { createRelief } from './evoRelief'
 import { SIGN_GRID, makeSigns } from './evoSigns'
 import type { Beat, Part } from './evoWalk'
@@ -213,6 +213,16 @@ const BUILDING_VERT_PARS = /* glsl */ `
   varying vec4 vLook;
   varying vec3 vSize;
   varying vec2 vMore;
+  varying vec3 vBuilt;
+  ${BUILD_GLSL}
+`
+/** A block, with as much of it as there is of its frame. */
+const BLOCK_VERT = /* glsl */ `
+  // Up out of the ground on its own beat: the floors stay where they
+  // are and the roof goes up past them.
+  float evoRise = evoFramed(aLook.z);
+  // Not begun, it is nowhere: a box with no height is still a slab on the ground.
+  vec3 transformed = vec3(position.x, evoRise < 0.0005 ? -5.0 : position.y * evoRise, position.z);
 `
 
 /**
@@ -238,6 +248,7 @@ const BUILDING_FRAG_PARS = /* glsl */ `
   varying vec4 vLook;
   varying vec3 vSize;
   varying vec2 vMore;
+  varying vec3 vBuilt;
   ${EVO_NOISE}
   ${LIN}
   ${BUMP}
@@ -857,14 +868,80 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     return inner;
   }
 
+  // ---- a block still going up: floors of raw concrete, open on every side ----
+  // Columns and slabs, and between them what is there so far: courses of
+  // block laid some of the way up, or nothing, and the ray goes on in across
+  // the bare floor. Green netting hangs round the floors being worked on.
+  vec3 evoFrame(EvoFace f, float upTo) {
+    float STOREY = vLook.y > 0.5 && vLook.y < 1.5 ? 3.5 : 3.0;
+    const float GROUND = 4.4;
+    bool first = f.v < GROUND;
+    float high = first ? GROUND : STOREY;
+    float fv = first ? f.v / GROUND : 1.0 + (f.v - GROUND) / STOREY;
+    float bays = max(2.0, floor(f.span / 4.1 + 0.5));
+    float bay = f.span / bays;
+    float bu = f.u / bay;
+    vec2 id = vec2(floor(bu), floor(fv));
+    vec2 cell = vec2(fract(bu), fract(fv));
+    float pick = evoHash(id + f.seed * 71.0 + (f.end ? 31.0 : 0.0));
+    float grime = evoNoise(vec2(f.u * 0.9, f.v * 0.5) + f.seed * 20.0);
+    vec3 raw = evoLin(vec3(0.66, 0.65, 0.62)) * (0.74 + 0.34 * grime) * (0.94 + 0.12 * evoNoise(vec2(f.u, f.v) * 6.0));
+    evoWallRough = 0.95;
+    evoWallGlow = evoWash(raw, f.v);
+    float slab = 0.26 / high;
+    float post = 0.21 / bay;
+    vec3 seen;
+    if (cell.y < slab || cell.x < post || cell.x > 1.0 - post) {
+      // The marks of the shuttering it was poured in.
+      evoWallHeight = 1.0;
+      float board = evoBar(cell.y < slab ? f.u : f.v, 1.22, 0.02, f.aa);
+      seen = raw * (1.0 - 0.3 * board) * (cell.y < slab ? 1.08 : 0.94);
+    } else {
+      vec2 at = vec2((cell.x - post) / (1.0 - 2.0 * post), (cell.y - slab) / (1.0 - slab));
+      // The lower the floor, the longer they have had to wall it in.
+      float below = clamp((upTo - f.v) / 14.0, 0.0, 1.0);
+      float laid = step(1.0 - below * 1.1, evoHash(id + f.seed * 13.0 + 3.0)) * mix(0.35, 1.0, step(0.45, pick) * below + pick * 0.3);
+      bool hole = pick > 0.5 && abs(at.x - 0.5) < 0.24 && at.y > 0.3 && at.y < 0.82;
+      if (at.y < laid && !hole) {
+        vec2 b = vec2(f.u / 0.6, f.v / 0.25);
+        b.x += 0.5 * mod(floor(b.y), 2.0);
+        vec2 j = fract(b);
+        float near = 1.0 - smoothstep(0.1, 0.4, f.aa);
+        float joint = max(step(j.x, 0.04), step(j.y, 0.1)) * near;
+        vec3 block = mix(evoLin(vec3(0.74, 0.73, 0.7)), evoLin(vec3(0.66, 0.38, 0.26)), step(0.45, fract(f.seed * 9.1)));
+        evoWallHeight = 0.6;
+        seen = mix(block * (0.82 + 0.3 * evoHash(floor(b)) * near + 0.15 * (1.0 - near)), raw * 0.7, joint);
+        evoWallGlow = evoWash(seen, f.v);
+      } else {
+        vec3 p;
+        float back;
+        float updown;
+        evoInto(at, f.dir, vec3(bay * 0.5, high * 0.5, 5.5), p, back, updown);
+        float into = clamp(p.z * 0.5 + 0.5, 0.0, 1.0);
+        seen = raw * mix(0.46, 0.09, into) * (updown > 0.5 ? (p.y > 0.0 ? 0.55 : 1.25) : back > 0.5 ? 1.0 : 0.8);
+        // Right through, between the columns of the far side, to the sky.
+        float through = back * step(0.16, abs(fract(p.x * 0.5 + pick) - 0.5) * 2.0) * step(-0.8, p.y) * step(0.3, fract(pick * 5.7));
+        evoWallGlow = uHorizon * through * 0.5;
+        // A lamp left on for the night shift.
+        evoWallGlow += raw * vec3(1.0, 0.78, 0.5) * step(0.86, fract(pick * 3.3)) * uLamps * (0.5 + 1.1 * smoothstep(-0.6, 1.0, p.y)) * (1.0 - into * 0.7);
+      }
+    }
+    float net = step(0.35, f.seed) * smoothstep(upTo - 7.4, upTo - 7.2, f.v) * (1.0 - step(upTo - 0.7, f.v));
+    float weave = 0.62 + 0.14 * evoNoise(vec2(f.u * 0.7, f.v * 3.0)) - 0.3 * evoBar(f.u, 2.05, 0.03, f.aa);
+    vec3 netting = evoLin(fract(f.seed * 4.3) < 0.6 ? vec3(0.16, 0.42, 0.27) : vec3(0.2, 0.36, 0.56)) * (0.8 + 0.4 * grime);
+    evoWallGlow *= 1.0 - net * weave;
+    return mix(seen, netting, net * weave);
+  }
+
   vec3 evoWall(vec3 world, vec3 n, vec3 view) {
     float style = vLook.y;
     evoWallGlow = vec3(0.0);
     evoWallHeight = 0.0;
     evoWallRough = 0.9;
     if (n.y > 0.5) {
-      // The roof.
+      // The roof, or the last floor poured.
       evoWallRough = 0.95;
+      if (vBuilt.z < 0.999) return evoLin(vec3(0.6, 0.59, 0.56)) * (0.7 + 0.4 * evoNoise(world.xz * 0.6));
       return evoLin(vec3(0.17, 0.17, 0.18)) * (0.8 + 0.4 * evoNoise(world.xz * 0.8));
     }
     // A building that has been turned is looked at in its own frame.
@@ -886,6 +963,9 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     f.end = !alongX;
     f.flip = alongX ? n.z < 0.0 : n.x > 0.0;
     f.aa = fwidth(f.u) + fwidth(f.v);
+    // The walls go on from the bottom up, one bay ahead of the next.
+    float hung = vBuilt.y + (evoHash(vec2(floor(f.u / 3.3), floor(f.seed * 97.0))) - 0.5) * 7.0 * step(0.02, vBuilt.z);
+    if (vBuilt.z < 0.999 && f.v > hung) return evoFrame(f, vBuilt.x);
     if (style < 0.5) return evoPanel(f);
     if (style < 1.5) return evoBrick(f);
     if (style < 2.5) return evoCurtain(f, false);
@@ -1122,7 +1202,7 @@ function streetFragment(slabs: readonly AriqSlab[], fronts: readonly { x0: numbe
     float across = at.z - STREET_Z;
     float n1 = evoNoise(at.xz * 0.9);
     // Laid from the near end, a ragged edge of it going on ahead.
-    if (at.x > ${(CITY.from - 14).toFixed(1)} + uCity * 1.45 * ${(CITY.until - CITY.from + 30).toFixed(1)} + (n1 - 0.5) * 7.0) discard;
+    if (at.x > ${(CITY.from - 14).toFixed(1)} + max(uCity - 0.2, 0.0) * 1.88 * ${(CITY.until - CITY.from + 30).toFixed(1)} + (n1 - 0.5) * 7.0) discard;
     float n2 = evoNoise(at.xz * 6.0);
     float n3 = evoFbm(at.xz * 0.11);
     bool road = abs(across) < ROAD;
@@ -1371,11 +1451,7 @@ export function createCity(air: Air, options: CityOptions): Part {
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
-        // Up out of the ground on its own beat: the floors stay where they
-        // are and the roof goes up past them.
-        float evoRise = smoothstep(aLook.z, aLook.z + 0.32, uCity * 1.32);
-        evoRise = evoRise * evoRise * (3.0 - 2.0 * evoRise);
-        vec3 transformed = vec3(position.x, position.y * evoRise, position.z);
+        ${BLOCK_VERT}
         // The tallest of the towers is drawn in at its top.
         if (aLook.y > 3.5 && aLook.y < 4.5) {
           float crown = smoothstep(0.8, 1.0, position.y);
@@ -1386,7 +1462,10 @@ export function createCity(air: Air, options: CityOptions): Part {
         vFaceNormal = normal;
         vLook = aLook;
         vMore = aMore;
-        vSize = vec3(aSize.x, aLook.w + aSize.y * evoRise, aSize.z);`,
+        // How high the frame has got, how high the walls have, and whether they are done.
+        vSize = vec3(aSize.x, aLook.w + aSize.y, aSize.z);
+        float evoClad = evoWalled(aLook.z);
+        vBuilt = vec3(aLook.w + aSize.y * evoRise, aLook.w + aSize.y * evoClad, evoClad);`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(PARS_HERE, `${PARS_HERE}\n${BUILDING_FRAG_PARS}`)
@@ -1414,7 +1493,19 @@ export function createCity(air: Air, options: CityOptions): Part {
   buildings.instanceMatrix.needsUpdate = true
   buildings.frustumCulled = false
   buildings.castShadow = options.shadows
-  if (options.shadows) disposers.push(ownShadow(buildings))
+  if (options.shadows) {
+    disposers.push(ownShadow(buildings))
+    // Of as much of each block as there is: a site does not stand in the shade of what is going to be there.
+    for (const [material, key] of [[buildings.customDepthMaterial!, 'depth'], [buildings.customDistanceMaterial!, 'distance']] as const) {
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uCity = shared.uCity
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>\nattribute vec4 aLook;\nuniform float uCity;\n${BUILD_GLSL}`)
+          .replace('#include <begin_vertex>', BLOCK_VERT)
+      }
+      material.customProgramCacheKey = () => `evo:blocks-${key}`
+    }
+  }
   buildings.receiveShadow = options.shadows
   root.add(buildings)
   disposers.push(
@@ -1586,10 +1677,10 @@ export function createCity(air: Air, options: CityOptions): Part {
     const uniforms = streetMaterial.uniforms as { uLight: { value: Color }; uAmbient: { value: Color } }
     uniforms.uLight.value.copy(beat.light)
     uniforms.uAmbient.value.copy(beat.ambient)
-    // The street is laid as the first fronts go up, and the lamps and the
+    // The street is laid once the first frames are up, and the lamps and the
     // traffic come with it.
     const open = Math.min(1, Math.max(0, (beat.stage.city - 0.55) / 0.3))
-    street.visible = beat.stage.city > 0.02
+    street.visible = beat.stage.city > 0.2
     poles.visible = open > 0
     heads.visible = open > 0
     arms.visible = open > 0

@@ -22,6 +22,8 @@ export const PLACE = {
   pond: { x: 121, z: -34, r: 17, level: -0.55 },
   /** The first roofs. */
   village: { x: 204, z: -24, r: 30 },
+  /** The town they become: rows of one-storey houses either side of the track that goes on as the city's street. */
+  town: { x0: 146, x1: 243, z0: -30, z1: 42 },
   /** Level ground for the city, and the street that runs through it. */
   city: { from: 248, until: 600, street: -6, half: 7 },
   /** The lit window at the end of the walk, and the desk behind it. */

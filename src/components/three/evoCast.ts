@@ -607,7 +607,8 @@ export function createCast(air: Air & Arrivals, detail: { people: CreatureDetail
     }
 
     // ---- the herd ----------------------------------------------------------
-    const herdSeen = p > 0.19 && p < 0.56
+    // Gone in the dark of the first night the village stands: no mammoth is seen to vanish, or to graze by a house.
+    const herdSeen = p > 0.19 && p < 0.484
     herd.forEach((animal, i) => {
       const { figure, state: b, stepper: s, home } = animal
       figure.group.visible = herdSeen && figure.ready

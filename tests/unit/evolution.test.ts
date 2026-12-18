@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
-import { ERAS, ERA_FROM, captionAt, eraAt, eraUntil, getEvolution, resetEvolution, setEvolution, walkProgress, walkScreens, walkScrollFor } from '@/lib/evolution'
+import { ERAS, ERA_FROM, SLOW, captionAt, eraAt, eraUntil, getEvolution, resetEvolution, setEvolution, walkProgress, walkScreens, walkScrollFor } from '@/lib/evolution'
 import { buildSkeleton } from '@/components/three/creatureRig'
 import { STUDIO, towers } from '@/components/three/evoCity'
 import { HUMAN, MAMMOTH, REGIONS, createFigure } from '@/components/three/evoFigures'
@@ -73,8 +73,18 @@ describe('the walk on the page', () => {
   it('measures progress from the wrapper, and can be asked the other way', () => {
     expect(walkProgress(100, 9000, 900)).toBe(0)
     expect(walkProgress(0, 9000, 900)).toBe(0)
-    expect(walkProgress(-4050, 9000, 900)).toBe(0.5)
     expect(walkProgress(-9000, 9000, 900)).toBe(1)
+    // The village, the town and the building of the city are given more of the page than the rest, and no jump either side.
+    const pace = (p: number) => (walkScrollFor(p + 0.001, 0, 9000, 900) - walkScrollFor(p, 0, 9000, 900)) / 0.001
+    expect(pace(0.55) / pace(0.2)).toBeCloseTo(SLOW.times, 6)
+    expect(pace(0.8) / pace(0.2)).toBeCloseTo(1, 6)
+    let last = 0
+    for (const share of steps(2000)) {
+      const at = walkProgress(-share * 8100, 9000, 900)
+      expect(at).toBeGreaterThanOrEqual(last)
+      expect(at - last).toBeLessThan(0.001)
+      last = at
+    }
     // A wrapper no taller than the window has nowhere to walk.
     expect(walkProgress(-50, 900, 900)).toBe(0)
     expect(walkProgress(Number.NaN, 9000, 900)).toBe(0)
@@ -252,6 +262,9 @@ describe('the script', () => {
     expect(stageAt(0.35, stage).cave).toBe(0)
     expect(stageAt(0.3, stage).city).toBe(0)
     expect(stageAt(0.645, stage).city).toBe(1)
+    // Thatch, then a town of houses, then the city: each standing before the next is begun.
+    expect(stageAt(0.491, stage)).toMatchObject({ field: 1, houses: 0, city: 0 })
+    expect(stageAt(0.54, stage)).toMatchObject({ houses: 1, city: 0 })
     expect(stageAt(0.7, stage).steppe).toBe(0)
     // Covered at both ends, clear between.
     expect(stageAt(0, stage).veil).toBe(1)

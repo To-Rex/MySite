@@ -40,6 +40,8 @@ export const BUMP = /* glsl */ `
 export interface LandUniforms {
   /** Ploughed strips and a track, 0 to 1. */
   uField: { value: number }
+  /** Trodden earth where the town stands, 0 to 1. */
+  uTown: { value: number }
   /** Paving, 0 to 1. */
   uCity: { value: number }
   /** The meadow seen from far off: its darker and its paler patches. */
@@ -53,6 +55,7 @@ export interface LandUniforms {
 export function createLandUniforms(): LandUniforms {
   return {
     uField: { value: 0 },
+    uTown: { value: 0 },
     uCity: { value: 0 },
     uMeadowA: { value: new Color('#585527') },
     uMeadowB: { value: new Color('#8a7f45') },
@@ -61,8 +64,15 @@ export function createLandUniforms(): LandUniforms {
   }
 }
 
+/** The town's footprint as the shaders take it: its middle and half its size, with a little over for the outer walls. */
+export const TOWN_BOX = (() => {
+  const { x0, x1, z0, z1 } = PLACE.town
+  return `vec4(${((x0 + x1) / 2).toFixed(1)}, ${((z0 + z1) / 2).toFixed(1)}, ${((x1 - x0) / 2 + 3).toFixed(1)}, ${((z1 - z0) / 2 + 3).toFixed(1)})`
+})()
+
 const LAND_PARS = /* glsl */ `
   uniform float uField;
+  uniform float uTown;
   uniform float uCity;
   uniform vec3 uMeadowA;
   uniform vec3 uMeadowB;
@@ -127,10 +137,21 @@ const LAND_PARS = /* glsl */ `
       color = mix(color, earth * 1.15, track * uField);
     }
 
+    // The town's ground: earth trodden hard between its walls, nothing growing in it.
+    if (uTown > 0.001) {
+      vec2 t = abs(wp.xz - ${TOWN_BOX}.xy) / ${TOWN_BOX}.zw;
+      float inside = 1.0 - smoothstep(0.93, 1.05, max(t.x, t.y) + (n2 - 0.5) * 0.09);
+      vec3 trodden = mix(evoLin(vec3(0.4, 0.33, 0.25)), evoLin(vec3(0.56, 0.48, 0.37)), n2 * 0.7 + n1 * 0.3) * (0.84 + 0.28 * n3);
+      color = mix(color, trodden, inside * uTown * (1.0 - rocky));
+    }
+
     // And the city's own ground: made, level and grey.
     if (uCity > 0.001) {
-      float paved = uCity * smoothstep(uStreet.x - 12.0, uStreet.x + 6.0, wp.x) * (1.0 - smoothstep(96.0, 138.0, abs(wp.z - uStreet.y)));
+      float paved = smoothstep(0.0, 0.3, uCity) * smoothstep(uStreet.x - 12.0, uStreet.x + 6.0, wp.x) * (1.0 - smoothstep(96.0, 138.0, abs(wp.z - uStreet.y)));
       vec3 slab = evoLin(vec3(0.3, 0.3, 0.31)) * (0.78 + 0.3 * n3 + 0.12 * n4);
+      // Dug over first, for as long as it is a building site.
+      vec3 dug = mix(evoLin(vec3(0.42, 0.34, 0.25)), evoLin(vec3(0.6, 0.52, 0.41)), n2 * 0.6 + n4 * 0.4) * (0.8 + 0.3 * n3);
+      slab = mix(dug, slab, smoothstep(0.35, 0.75, uCity));
       color = mix(color, slab, paved);
       evoLandRough = mix(evoLandRough, 0.82, paved);
       evoLandHeight = mix(evoLandHeight, n4 * 0.25, paved);

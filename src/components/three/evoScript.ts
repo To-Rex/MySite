@@ -104,8 +104,9 @@ export interface Shot {
  * and the lens. In order: low by the embers at the back of the cave; behind the
  * people as they get up and go; out through the mouth with them; up, to see the
  * country they have come out into; down into the grass beside the hunters;
- * with them as they run; up again as the years go by, over the first roofs,
- * towards a skyline that is building itself; down into its street at dusk;
+ * with them as they run; up again as the years go by, over the first roofs and
+ * low across the town they become, towards a skyline that is building itself;
+ * down into its street at dusk;
  * along it; across it to one lit window; in through the glass, over a
  * shoulder, and into the screen.
  */
@@ -122,9 +123,12 @@ const CAMERA: readonly Key[] = [
   [0.39, 85.5, 1.65, -8.5, 106, 2.1, -22.6, 30],
   [0.415, 90, 1.65, -10.5, 112, 2.3, -21, 32],
   [0.455, 104, 4.6, -6, 150, 2.6, -40, 46],
-  [0.5, 132, 15, 16, 204, 0.5, -20, 50],
-  [0.56, 178, 19.5, 21, 250, 2, -14, 52],
-  [0.615, 233, 15, -1.5, 305, 9, -6.5, 50],
+  // Low over the roofs: near enough to see into the yards, and then up with the cranes.
+  [0.495, 128, 12.5, 15, 196, 0.5, -15, 49],
+  [0.53, 151, 9.2, 9.5, 208, 0.6, -13, 51],
+  [0.556, 178, 10.4, 4.5, 250, 4, -11, 51],
+  [0.592, 216, 13.5, 0.5, 296, 11, -7.5, 51],
+  [0.62, 238, 12.5, -1.2, 312, 9.5, -6.5, 50],
   [0.665, 264, 4.4, 3.4, 334, 7.5, -8, 49],
   [0.715, 285, 2.6, 3.5, 350, 13, -40, 47],
   [0.775, 314, 2.2, 3.5, 368, 11, -44, 46],
@@ -194,7 +198,20 @@ const SUN_ANGLE: readonly Key[] = [
   [0.215, 0.085],
   [0.3, 0.3],
   [0.44, 0.6],
-  [0.475, 0.7],
+  [0.472, 0.7],
+  // Three nights, each soon over, and what is being built is built by day:
+  // the thatch in the first, then a day of the houses going up, a day over
+  // the finished town, and one long day of the cranes.
+  [0.48, PI - 0.2],
+  [0.487, 2 * PI + 0.16],
+  [0.5, 2 * PI + 0.75],
+  [0.514, 3 * PI - 0.25],
+  [0.5205, 4 * PI + 0.16],
+  [0.552, 4 * PI + 2.2],
+  [0.5585, 5 * PI - 0.1],
+  [0.565, 6 * PI + 0.3],
+  // Still before noon when the frames are up: it is the morning that lights the side they are looked at from.
+  [0.6, 6 * PI + 1.2],
   [0.618, 7 * PI - 0.41],
   [0.7, 7 * PI - 0.035],
   [0.75, 7 * PI + 0.12],
@@ -217,7 +234,9 @@ const SUN_BEARING: readonly Key[] = [
   // and one off to the side puts light down a flank and along a spear.
   [0.34, 0.75],
   [0.475, 0.75],
-  [0.618, PI - 0.42],
+  [0.552, 1.7],
+  // The last of the way round in the last of the nights.
+  [0.563, PI - 0.42],
   [1.0, PI - 0.42],
 ]
 
@@ -345,6 +364,8 @@ export interface Stage {
   steppe: number
   /** Huts and ploughed strips. */
   field: number
+  /** The town the huts become: one-storey houses round their yards, before anything taller. */
+  houses: number
   /** The city, as a share of its full height. */
   city: number
   /** How fast the days are going by, 0 to 1. */
@@ -358,9 +379,13 @@ export function stageAt(progress: number, out: Stage): Stage {
   out.cave = 1 - smooth(0.25, 0.3, p)
   out.fire = smooth(0.012, 0.075, p)
   out.steppe = 1 - smooth(0.6, 0.66, p)
-  out.field = smooth(0.485, 0.545, p)
-  out.city = smooth(0.52, 0.635, p)
-  out.lapse = smooth(0.47, 0.5, p) * (1 - smooth(0.585, 0.62, p))
+  // One after the other, each begun as the last is finishing: roofs of thatch,
+  // then a town of one-storey houses where they stood, and only then the city
+  // going up beyond it. (Thatch and tower blocks used to go up together.)
+  out.field = smooth(0.462, 0.49, p)
+  out.houses = smooth(0.492, 0.534, p)
+  out.city = smooth(0.552, 0.642, p)
+  out.lapse = smooth(0.466, 0.48, p) * (1 - smooth(0.585, 0.62, p))
   out.veil = Math.max(1 - smooth(0, 0.02, p), smooth(0.966, 0.996, p))
   return out
 }
