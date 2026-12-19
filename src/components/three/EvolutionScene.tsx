@@ -8,6 +8,7 @@ import type { Theme } from '@/theme/context'
 import { createPost, type Post } from './evoPost'
 import { DEPTH } from './evoScript'
 import { leanShadowMaps } from './leanShadow'
+import { caughtUp, primed, shadowsToo } from './readyAhead'
 import { WALK_QUALITY, createWalk, walkDpr, type Walk } from './evoWalk'
 
 /**
@@ -73,9 +74,23 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
     // texture nothing reads (`leanShadow.ts`).
     leanShadowMaps(walk.root, gl)
     let gone = false
-    let pending = 0
-    const queue: (() => void)[] = []
-    let turn = 0
+    // What the graphics card is to be got ready for, one thing after another:
+    // what has to be built before what only has to be drawn once. Each waits
+    // until the card is done with the last (`readyAhead.ts`), because what it
+    // has to do the first time is long, and whatever is asked of it meanwhile
+    // stops the page until it is over.
+    const builds: (() => Promise<void>)[] = []
+    const draws: (() => Promise<void>)[] = []
+    let busy = false
+    const work = async (): Promise<void> => {
+      if (busy) return
+      busy = true
+      for (let job = builds.shift() ?? draws.shift(); job && !gone; job = builds.shift() ?? draws.shift()) {
+        await job()
+        await caughtUp(gl)
+      }
+      busy = false
+    }
     const later = (job: () => void): number =>
       typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(job, { timeout: 400 }) : window.setTimeout(job, 60)
     // One small job at a time, when the page has nothing else to do: each
@@ -96,36 +111,54 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
         gl.setScissorTest(false)
       }
     }
-    const next = (): void => {
-      turn = 0
-      if (gone) return
-      queue.shift()?.()
-      if (queue.length > 0) turn = later(next)
-    }
     // Everything at first; after that, only what has come in since — not
     // everything again each time something does.
     const warm = (only?: Object3D): void => {
       if (gone) return
-      queue.push(...walk.warmups(corner, only))
-      if (turn === 0) turn = later(next)
+      for (const draw of walk.warmups(corner, only)) {
+        draws.push(
+          () =>
+            new Promise((done) =>
+              later(() => {
+                if (!gone) draw()
+                done()
+              }),
+            ),
+        )
+      }
+      void work()
     }
-    // A program is built for what it is drawn into, and the glow draws the
-    // scene into a frame of its own: compiled for the screen it would only be
-    // compiled again, on the frame it was first needed.
     const build = (object: Object3D) => {
-      gl.setRenderTarget(post?.target ?? null)
       // Once for each way the walk is lit, or the first frame out of the cave
-      // would be spent building everything again for a sky with no fire in it.
-      const built: Promise<unknown>[] = []
-      walk.rehearse((lighting) => {
-        built[lighting] = gl.compileAsync(object, camera, scene).catch(() => undefined)
-      })
-      gl.setRenderTarget(null)
-      pending++
-      const all = Promise.all(built).then(() => {
-        pending--
-      })
-      return { built, all }
+      // would be spent building everything again for a sky with no fire in it:
+      // the way it is lit now first.
+      const now = walk.lightingNow()
+      const lightings = [now]
+      walk.rehearse((lighting) => lighting !== now && lightings.push(lighting))
+      const built = lightings.map(
+        (wanted) =>
+          new Promise<void>((done) => {
+            builds.push(async () => {
+              const compile = () => gl.compile(object, camera, scene)
+              // A program is built for what it is drawn into, and the glow
+              // draws the scene into a frame of its own: compiled for the
+              // screen it would only be compiled again, on the frame it was
+              // first needed.
+              gl.setRenderTarget(post?.target ?? null)
+              walk.rehearse((lighting) => {
+                if (lighting !== wanted) return
+                compile()
+                // (A shadow is drawn the same however the walk is lit.)
+                if (wanted === now) shadowsToo(gl, object, compile)
+              })
+              gl.setRenderTarget(null)
+              await primed(gl, () => gone)
+              done()
+            })
+          }),
+      )
+      void work()
+      return { first: built[0]!, all: Promise.all(built) }
     }
     // Something that has come in: built, then drawn once out of sight, and
     // only then let into shot (its promise is done when it is built).
@@ -159,8 +192,8 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
       const rect = wrapperRef.current?.getBoundingClientRect()
       const viewport = gl.domElement.clientHeight || window.innerHeight
       walk.frame(gl, camera as PerspectiveCamera, rect ? walkProgress(rect.top, rect.height, viewport) : 0, 0)
-      const { built, all } = build(scene)
-      void (built[walk.lightingNow()] ?? all).then(() => {
+      const { first, all } = build(scene)
+      void first.then(() => {
         shown.compiled = true
       })
       void all.then(() => warm())
@@ -206,7 +239,7 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
       const rect = wrapper?.getBoundingClientRect()
       const viewport = gl.domElement.clientHeight || window.innerHeight
       const p = rect ? walkProgress(rect.top, rect.height, viewport) : 0
-      const warmed = shown.compiled && pending === 0 && queue.length === 0 && turn === 0
+      const warmed = shown.compiled && !busy
       if ((warmed && walk.readyAt(p)) || performance.now() - since > REVEAL_ANYWAY) shown.reveal()
       else watching = window.setTimeout(watch, 100)
     }

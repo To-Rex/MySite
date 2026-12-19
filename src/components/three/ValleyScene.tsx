@@ -31,6 +31,7 @@ import { getValley, setValleyAct, useValley, type ValleyAct, type ValleyQuality 
 import type { Cue } from '@/features/sound/engine'
 import { cue, soundLevel } from '@/features/sound/store'
 import { GLOW_LAYER, createBloom } from './glowPass'
+import { primed } from './readyAhead'
 import { useCreatureGeometry } from './useCreature'
 import { MASCOT_SKIN, animateFlap, animateGraze, useBind, useCreature, type Rig } from './creatureRig'
 import { Eyes, Teeth } from './creatureFittings'
@@ -913,22 +914,20 @@ function Show({ theme, quality, onReady, onDpr }: ShowProps) {
    * Built while parked. The canvas mounts with its frameloop stopped; three
    * would otherwise compile forty programs synchronously in the first frame,
    * which was the page standing still for most of a second on the click, hero
-   * and all. `compileAsync` uses KHR_parallel_shader_compile where it exists
-   * and polls; then one frame is drawn — invisibly, the overlay is at zero —
+   * and all. `primed` waits for them off the main thread, and has each ready
+   * to draw with; then one frame is drawn — invisibly, the overlay is at zero —
    * so the shadow and environment passes have run and the textures are on the
    * card. The show does not start on that frame: it waits for the cue, which
    * the canvas answers by changing its frameloop (see ValleyScene).
    */
   useEffect(() => {
     let alive = true
-    void gl
-      .compileAsync(scene, camera)
-      .catch(() => undefined)
-      .then(() => {
-        if (!alive) return
-        advance(performance.now())
-        onReady()
-      })
+    gl.compile(scene, camera)
+    void primed(gl, () => !alive).then(() => {
+      if (!alive) return
+      advance(performance.now())
+      onReady()
+    })
     return () => {
       alive = false
     }

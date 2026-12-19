@@ -283,14 +283,17 @@ export class Figure {
       if (creature.sweeps && creature.sweeps.length > 0) {
         const ivory = makeFigureMaterial(air, this.uniforms)
         this.disposers.push(() => ivory.dispose())
+        const tusks: Mesh[] = []
         for (const sweep of creature.sweeps) {
           const tusk = new Mesh(sweepGeometry(sweep.path, sweep.radii), ivory)
           tusk.castShadow = options.shadows
           tusk.receiveShadow = options.shadows
           tusk.frustumCulled = false
           byName.get(sweep.bone)?.add(tusk)
+          tusks.push(tusk)
           this.disposers.push(() => tusk.geometry.dispose())
         }
+        if (options.shadows) this.disposers.push(ownShadow(...tusks))
       }
 
       creature.geometry.computeBoundingBox()
@@ -370,10 +373,12 @@ function makeSpear(): { spear: Group; dispose: () => void } {
   b.rotation.z = -Math.PI / 2
   b.position.x = 0.36 + 1.075 + 0.07
   a.castShadow = true
+  const shade = ownShadow(a)
   spear.add(a, b)
   return {
     spear,
     dispose: () => {
+      shade()
       shaft.dispose()
       tip.dispose()
       wood.dispose()

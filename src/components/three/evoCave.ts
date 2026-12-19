@@ -15,7 +15,7 @@ import {
   ShaderMaterial,
 } from 'three'
 import type { CreatureDetail } from './creatures'
-import { EVO_NOISE, type Air, type Arrivals } from './evoAir'
+import { EVO_NOISE, ownShadow, type Air, type Arrivals } from './evoAir'
 import { PLACE, groundAt, hash2 } from './evoLand'
 import { makeRockMaterial } from './evoMaterials'
 import type { Beat, Part } from './evoWalk'
@@ -125,6 +125,7 @@ export function createCave(air: Air & Arrivals, detail: CreatureDetail, bump: nu
     mesh.position.set(-origin[0] * size, -origin[1] * size, -origin[2] * size)
     mesh.castShadow = shadows
     mesh.receiveShadow = shadows
+    if (shadows) disposers.push(ownShadow(mesh))
     mesh.updateMatrix()
     mesh.matrixAutoUpdate = false
     // Hidden until its program is built, like everything that arrives late.
@@ -153,6 +154,7 @@ export function createCave(air: Air & Arrivals, detail: CreatureDetail, bump: nu
     () => logGeometry.dispose(),
     () => logMaterial.dispose(),
   )
+  const stones: Mesh[] = []
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2 + hash2(i, 3) * 0.3
     const stone = new Mesh(stoneGeometry, stoneMaterial)
@@ -163,7 +165,9 @@ export function createCave(air: Air & Arrivals, detail: CreatureDetail, bump: nu
     stone.castShadow = shadows
     stone.receiveShadow = shadows
     hearth.add(stone)
+    stones.push(stone)
   }
+  if (shadows) disposers.push(ownShadow(...stones))
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + 0.4
     const log = new Mesh(logGeometry, logMaterial)

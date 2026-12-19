@@ -2043,8 +2043,8 @@ export function createCars(air: Air & Arrivals, options: CarsOptions): Part & { 
   const taxiLights = instanced(keep(tiled(new BoxGeometry(1, 1, 1), tileOn(TAXI_TILE.x, TAXI_TILE.y, TAXI_TILE.width, TAXI_TILE.height), PLATE.sign, taxis.length)), plateMaterial, taxis.length)
   const racked = fleet.filter((vehicle) => vehicle.look.rack)
   const racks = instanced(keep(tiled(rackGeometry(), tileOn(RACK_TILE.x + 8, RACK_TILE.y + 8, 16, 16), PLATE.front, racked.length)), plateMaterial, racked.length)
-  racks.castShadow = options.shadows
-  if (options.shadows && racked.length > 0) disposers.push(ownShadow(racks))
+  racks.castShadow = options.shadows && racked.length > 0
+  if (racks.castShadow) disposers.push(ownShadow(racks))
   taxiLights.visible = taxis.length > 0
   // The route cards of the minibuses that are models: the walk's own bodies draw theirs behind their glass.
   const carded = fleet.filter((vehicle) => vehicle.look.card >= 0)

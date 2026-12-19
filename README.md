@@ -1202,12 +1202,14 @@ cameos step aside for as long as it is. With reduced motion, or without WebGL,
 there is no walk at all: the page goes from the hero to About.
 
 Being built ahead is not the same as being ready, and the difference was a
-stall of a tenth to a third of a second at every change of scene. Three things
-are done about it, all in `EvolutionScene.tsx` — and none of them where WebGL is
-drawn by the CPU, where a program is seconds of the whole machine and building
-them all ahead froze the page for most of a minute on a CI runner, for a reader
-who had only stopped near the walk. There each program is built by the first
-frame that needs it:
+stall of a tenth to a third of a second at every change of scene — and, on a
+first visit, with nothing in the driver's cache, of up to three seconds while
+the reader was still on the hero. Four things are done about it, in
+`EvolutionScene.tsx` and `readyAhead.ts` — and none of them where WebGL is drawn
+by the CPU, where a program is seconds of the whole machine and building them
+all ahead froze the page for most of a minute on a CI runner, for a reader who
+had only stopped near the walk. There each program is built by the first frame
+that needs it:
 
 - **Programs are compiled for every lighting** (`walk.rehearse`). A program is
   built for a number of lights. The walk has three — the fire in the cave, the
@@ -1223,12 +1225,20 @@ frame that needs it:
   something is drawn with it. So each set is drawn once in each lighting into
   an eight-pixel corner of the frame, one small job at a time when the page is
   idle; and whatever comes in later, only that, not everything again.
-- **Whatever casts a shadow and is instanced or skinned has a shadow material
-  of its own** (`ownShadow`). three casts every shadow with one material and
-  gives it a new program each time the kind of thing being drawn changes, filed
-  under the number of lights lit at the time — which a shadow does not use. The
-  first roof of the village, drawn after the fire had been left behind, was a
-  new program in the middle of a scroll.
+- **Nothing is asked of the card while it is busy** (`caughtUp`, `primed`). Any
+  question put to WebGL — is this program compiled, what are its uniforms —
+  is answered only after everything handed over before it, and the page waits.
+  three asks the first right after compiling (`compileAsync`) and the second on
+  the first draw, behind other first draws, the slowest work there is. So the
+  building and the drawing are one queue, each job waits on a fence for the last
+  to be over, and each program is asked for its uniforms when there is nothing
+  to wait for. The valley is readied the same way.
+- **Whatever casts a shadow has a shadow material of its own** (`ownShadow`),
+  built ahead with the rest (`shadowsToo`). three casts every shadow with one
+  material and gives it a new program each time the kind of thing being drawn
+  changes, filed under the number of lights lit at the time — which a shadow
+  does not use. The first roof of the village, drawn after the fire had been
+  left behind, was a new program in the middle of a scroll.
 
 ### The extinction cinematic
 

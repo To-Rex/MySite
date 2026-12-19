@@ -229,8 +229,8 @@ export function inAir<T extends Material>(material: T, air: Air, key: string, ex
 }
 
 /**
- * Gives a mesh that is instanced or skinned its own materials to cast a
- * shadow with, and returns what disposes of them.
+ * Gives a mesh, or several of one kind, its own materials to cast a shadow
+ * with, and returns what disposes of them.
  *
  * Left alone, everything in a scene casts its shadow with one material of
  * three's, which is given a new program each time the kind of thing being
@@ -238,13 +238,16 @@ export function inAir<T extends Material>(material: T, air: Air, key: string, ex
  * the time, though a shadow's does not use them. So the first village roof
  * drawn after the fire in the cave has been left behind is a new program, made
  * in the middle of somebody's scroll. With a material of its own a kind of
- * thing has the one program, made the first time it is drawn, for good.
+ * thing has the one program, made the first time it is drawn, for good — or
+ * made ahead, which three's own material is never there to be (`readyAhead.ts`).
  */
-export function ownShadow(mesh: Mesh): () => void {
+export function ownShadow(...meshes: Mesh[]): () => void {
   const depth = new MeshDepthMaterial()
   const distance = new MeshDistanceMaterial()
-  mesh.customDepthMaterial = depth
-  mesh.customDistanceMaterial = distance
+  for (const mesh of meshes) {
+    mesh.customDepthMaterial = depth
+    mesh.customDistanceMaterial = distance
+  }
   return () => {
     depth.dispose()
     distance.dispose()

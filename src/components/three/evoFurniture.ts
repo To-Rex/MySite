@@ -364,7 +364,8 @@ export function createFurniture(air: Air, options: FurnitureOptions): Part {
     const day = 0.55 + 0.35 * Math.min(1, beat.light.r + beat.light.g + beat.light.b)
     boardMaterial.color.setScalar(day + 1.4 * night)
     panelMaterial.color.setScalar(day + 1.8 * night)
-    metroMaterial.color.setScalar(day + 2.2 * night)
+    // (Mostly white: lit like the other boards it glared, and the M was lost in it.)
+    metroMaterial.color.setScalar(day + 0.15 * night)
     capMaterial.color.set('#1d4fa3').multiplyScalar(0.6 + 1.4 * night)
     stripMaterial.color.setRGB(1, 0.97, 0.92).multiplyScalar(0.15 + 3.2 * night)
   }
