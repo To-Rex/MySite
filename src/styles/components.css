@@ -1016,7 +1016,8 @@
 
 .evolution-veil::after {
   background: var(--bg);
-  opacity: clamp(0, calc((var(--walk) - 0.968) / 0.028), 1);
+  /* From where the screen fills the frame (`WHEN.veil` in evoHome.ts): a test holds the two together. */
+  opacity: clamp(0, calc((var(--walk) - 0.9955) / 0.0038), 1);
 }
 
 .evolution-captions {
@@ -1035,7 +1036,7 @@
   position: absolute;
   inset: -16rem 0 0 0;
   background: linear-gradient(to top, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.28) 46%, transparent 100%);
-  opacity: clamp(0, calc((0.985 - var(--walk)) / 0.02), 1);
+  opacity: clamp(0, calc((0.962 - var(--walk)) / 0.014), 1);
 }
 
 .evolution-caption {

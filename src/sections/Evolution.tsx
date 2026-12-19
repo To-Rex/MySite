@@ -92,7 +92,7 @@ export function Evolution() {
       const viewport = pane.clientHeight || window.innerHeight
       const progress = walkProgress(rect.top, rect.height, viewport)
       const era = eraAt(progress)
-      pane.style.setProperty('--walk', progress.toFixed(4))
+      pane.style.setProperty('--walk', progress.toFixed(5))
       el.dataset.era = era
       ERAS.forEach((name, i) => {
         const caption = captions.current[i]

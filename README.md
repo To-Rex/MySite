@@ -51,7 +51,7 @@ src/
     three/        HeroScene, UniverseScene, ThemedEnvironment (all lazy)
                   universeFlight.ts — the camera's flight through the universe (three-free)
                   EvolutionScene.tsx + evo*.ts — the long walk: its script, land, air, grass,
-                  figures, rig, cast, cave, city, studio and lens
+                  figures, rig, cast, cave, city, stairs and lens
                   Companion.tsx — gate for the scroll companion (three-free)
                   CompanionTurtle.tsx — the turtle that follows the reader
                   creatureRig.ts / creatureFittings.tsx — shared skeleton, eyes, teeth
@@ -584,12 +584,13 @@ same. Both run once and are not replayed by scrolling away and back.
 
 ### The long walk
 
-Straight after the hero the page stops, and for about ten screens of scrolling
+Straight after the hero the page stops, and for about fifteen screens of scrolling
 it is one pinned 3D scene: people getting up from a fire and leaving a cave, a
 hunt, the land settled while three days go by — thatch, then a town of
-one-storey houses, then cranes — a city putting itself up, and one lit window
-with somebody at a screen behind it. The camera goes in through that screen, and
-what scrolls up next is the page.
+one-storey houses, then cranes — a city putting itself up, and in it a block
+with a lamp over its door. The walk goes in at that door, climbs the stair to the
+third floor, and through the door of a flat to somebody at a screen. The camera
+goes in through that screen, and what scrolls up next is the page.
 
 `sections/Evolution.tsx` is the gate (three-free: it decides whether the scene
 exists, holds the tall element and writes the captions), `lib/evolution.ts` the
@@ -602,7 +603,7 @@ everything else is a family of `evo*` files under `components/three/`.
 | `hunt` | 0.2 | Out of the mouth into the sunrise; a herd at the water; stalking up close through the grass, one spear, the herd gone and a run after it |
 | `field` | 0.47 | The camera climbs; three days and nights go by; thatch and ploughed strips, then a town of one-storey houses where the thatch was, then the city's frames and cranes beyond it |
 | `city` | 0.645 | Down into the finished street; across a square, a white mosque and the television tower against the sunset; lamps and windows come on |
-| `now` | 0.905 | Over the road on the crossing, through the glass, over a shoulder, into the monitor |
+| `now` | 0.89 | Over the road on the crossing, in at a street door, up the stair a step at a time, through the door of a flat on the third floor, over a shoulder, into the monitor |
 
 **The whole walk is a function of one number** (`evoScript.ts`): how far the page
 has been scrolled through it. Where the camera is and what lens it has, where
@@ -766,8 +767,9 @@ the lane, and the lane as the city's street (`laneAt`).
 The order is the point, and `stageAt` holds it: `field`, `houses`, `city`, each
 standing before the next is begun. Thatch and tower blocks used to go up
 together, in one screen of scrolling. So that stretch of the walk is now given
-two and a half times as much of the page as the rest (`SLOW` in
-`lib/evolution.ts`; `walkProgress` and `walkScrollFor` are the two ways through
+two and a half times as much of the page as the rest, and the last tenth of it, up
+the stairs, five times as much (`SLOW` in `lib/evolution.ts`; `walkProgress` and
+`walkScrollFor` are the two ways through
 it, and everything else still speaks in points of the walk), the nights between
 are short, and what is being built is built by day. The sun's last swing round
 is in the last of the nights.
@@ -794,11 +796,17 @@ with glass balconies; curtain wall. An opening is not painted on. The ray from
 the eye is carried on through it (`evoInto`) to whichever inside face it meets
 — the back of a room, the side wall of a loggia, the shelves of a shop — so
 walking past a lit front, what is inside slides behind the frames the way it
-does. By day the glass shows the sky and at the right moment the sun. Ground
+does. A window is set back in its wall, with a small pane in it that opens by
+itself, and behind it net or a pair of drapes and a room lit from the lamp hung in
+the middle of it; every third open loggia has its washing out. The glass shows the
+sky, at the right moment the sun, and under the sky the blocks across the road
+with whichever of their windows are lit (`evoShown`) — roughly where they are, not
+which they are — and no two panes hang quite alike, so no two show the same piece
+of it. Ground
 floors on the street are shops, and their signs are words drawn into a canvas
 (`evoSigns.ts`): what each one sells, in Uzbek and here and there in Cyrillic,
 and never a name. The walls have their years on them — each panel cast a shade
-of its own, rain down from the sills, a dark tongue down the wall under every
+of its own, some of the seams tarred over where the wind got in, rain down from the sills, a dark tongue down the wall under every
 cooler, dust at the foot — steel grilles with a sun in them over the two lowest
 floors' windows, a shop here and there with its shutter down, and after dark
 in some rooms only the blue of a television. The street is
@@ -831,7 +839,9 @@ past it, anything on the roof is carried up on it, its shadow included.
 **What makes it Tashkent** (`evoTashkent.ts`) stands on that square and over
 it: a white mosque with a turquoise dome and two minarets, after the one on the
 Anhor; the flag; a fountain; the country's name on the roof of the hotel; and
-seven hundred metres off, the television tower on its three legs. It is a
+seven hundred metres off, the television tower on its three legs. The pile of
+surfaces they are all put on is `evoMass.ts`, the tower `evoTower.ts`, the mosque
+`evoMosque.ts`. It is a
 Tashkent put together out of its landmarks, not a map of it — they do not stand
 this close to one another. Everything that stands still is one mesh and one
 program. Each vertex carries what kind of surface it is on and where on that
@@ -842,6 +852,30 @@ lights: the sun, the sky, the street's lamps, the square's lanterns and the
 floodlights are all worked out in the shader, so there is one program however
 the walk is lit and nothing to rehearse.
 
+The mosque is built and not drawn on boxes, because it is the one building walked
+past slowly, at sixty metres, with nothing in front of it. `arcade()` cuts pointed
+arches through a wall, with their sides and whatever is at the back of them, and
+all the rest is made of that: the niches and the windows over them, the sixteen
+sides of the drum, the eight of each minaret's foot, the lantern at the top of one
+that the sky is seen through. `moulding()` runs a profile round a rectangle and
+gives the cornices something to throw a shadow with. The portal is frames within
+frames, and in the innermost an arch with a room behind it — the back corners cut
+off, a door of carved walnut — under a vault that steps in by eight tiers of
+pointed cells to the point of the arch. The dome's ribs are in the mesh (`ribs` in
+`Mass.lathe`), since it is seen against the sky and its edge shows them. After dark
+it is lit by projectors that are somewhere: eight on the ground, four on the roof
+round the drum, four at the foot of each minaret and two lamps in the portal, so a
+column is round at night as well and a vault is lit from below.
+
+The tower's trunk is open steelwork, and at six hundred metres a bar of it is a
+pixel or two. It is worked out for each pixel and not modelled (`TOWER_GLSL`): the
+posts, hoops and braces of the near side; through the gaps the lift shaft; past
+that the braces of the far side, where the same line of sight comes out; and where
+it meets none of them, nothing — how much of the pixel is steel goes to the
+multisampler as coverage, like the hair and the leaves, and the sunset shows
+through. What is known of the real one is its outline, its height, its three legs
+and that its frame is a lattice; the bracing itself is made up.
+
 The tower is where it is for three reasons, and each of them is a test. It
 stands on the plain: the ranges begin a little further out, and a tower on a
 mountainside is not this one — which is also why it is seven hundred metres off
@@ -849,7 +883,7 @@ and not the kilometre and more it was first put at. It is under where the sun
 goes down, so the last of the daylight is behind it. And nothing is built on
 the lines from the near pavement to it (`beforeTheTower`), so across the square
 it is seen whole, legs and all, between the minaret and the corner of the
-studio's building. The flag is drawn to its own measure — three bands and two
+block the walk ends in. The flag is drawn to its own measure — three bands and two
 red lines in 80 : 5 : 80 : 5 : 80, a crescent and twelve stars in rows of three,
 four and five — and stands at the corner of the square the walk reaches first,
 where from across the road its pole goes up beside the dome and the cloth is in
@@ -925,6 +959,34 @@ the square nearest the crossing, in the sightline test with the trees; benches
 on the square, bins, and a low railing down the middle of the road with a gap
 for the crossing. The street's lamps light all of it, worked out from where
 they stand, as they light the ground.
+
+**The way in** (`evoHome.ts`, `evoStairs.ts`, `evoStudio.ts`). The walk used to end
+in a room with no front wall, open to the street like a stage. Now it ends the way
+a person gets to a desk. `evoHome.ts` is the arithmetic of it, with no three.js: the
+stairwell, the two doors, the room, the screen, and one line through them sampled
+every five centimetres (`WAY`) — from the pavement, in at the street door, up half a
+flight to the ground floor and round twice more to the third, through the door of a
+flat and across the room. `LEGS` says how fast each part is walked and `WHEN` at
+what point of the walk each thing is reached; the doors, the veil, the captions and
+the camera all read it from there. What is looked at is the next couple of metres of
+the same line, which is what turns the head into a landing before the feet are on
+it. `footfallAt` lifts and drops the eyes once for every tread and sways them once
+for every two, and the walk lets that fade when the page is scrolled faster than
+anyone climbs.
+
+The block is an ordinary one of the city's (`HOME` is the one block that `towers()`
+raises on a plinth), its seed picked so that the façade shader puts the cast screen
+of the stair over the door and a lit window where the desk is. Its wall is cut open
+at that one door and nowhere else. Inside is one mesh and one program like the
+landmarks, with its lamps worked out in the shader — one on each landing, the one in
+the room, what comes in from the street, and what falls out of a door as it opens.
+Dado paint and whitewash, floor numbers stencilled on the landings, letter boxes,
+other people's doors, a bicycle: nothing in it names anybody. Only the person at the
+desk is lit by three's lamps, as everyone in the walk is.
+`tests/unit/home.test.ts` climbs it three thousand steps at a time and fails if the
+eyes come within a hand's breadth of a wall, a jamb or a ceiling, if a door is not
+open by the time they are at it, or if the stylesheet hands over to the page at any
+other moment than the screen fills the frame.
 
 **The traffic** (`evoCarShapes.ts`, `evoTraffic.ts`, `evoCars.ts`, `evoCarText.ts`,
 `src/content/carModels.ts`, `public/models/cars/`) is what a street in Tashkent is full
@@ -1149,7 +1211,7 @@ frame that needs it:
 
 - **Programs are compiled for every lighting** (`walk.rehearse`). A program is
   built for a number of lights. The walk has three — the fire in the cave, the
-  sky alone, the lamp in the studio — and a program compiled while the fire was
+  sky alone, the lamp at the desk — and a program compiled while the fire was
   the only lamp lit was built again on the first frame out of the cave. Nothing
   is drawn until the lighting it is drawn in is built (`walk.lightingNow`): a
   frame drawn sooner waits for every program it uses, on the main thread — with

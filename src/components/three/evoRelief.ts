@@ -162,7 +162,8 @@ const PIECE_FRAG_PARS = /* glsl */ `
     if (kind < 3.5) {
       // A shop's board: the picture on its face, lit from inside after dark; its edges aluminium.
       evoReliefRough = 0.45;
-      if (!front) return evoLinR(vec3(0.2, 0.21, 0.22));
+      // (Folded sheet: a seam down the middle of each side.)
+      if (!front) return evoLinR(vec3(0.5, 0.51, 0.52)) * (0.86 + 0.14 * step(0.02, abs(vLocal.z))) * (0.9 + 0.16 * evoNoise(vEvoWorld.xy * 5.0));
       vec2 suv = clamp(vLocal.xy + 0.5, 0.0, 1.0);
       float which = vLook.y;
       vec2 cell = vec2(mod(which, uSignGrid.x), uSignGrid.y - 1.0 - floor(which / uSignGrid.x));

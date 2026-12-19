@@ -133,9 +133,9 @@ describe('the relief', () => {
       expect(Math.abs(p.x - t.x), `${p.kind} at ${p.x}`).toBeLessThan(t.w / 2 + reach)
       expect(Math.abs(p.z - t.z), `${p.kind} at ${p.z}`).toBeLessThan(t.d / 2 + reach)
       // Never over the road — no more than an awning's reach out over the
-      // pavement — and anything over the pavement is above a head.
+      // pavement — and anything that stands out over the pavement more than a sill does is above a head.
       expect(Math.abs(p.z - STREET_Z)).toBeGreaterThan(ROAD + PAVEMENT - 1.3)
-      if (Math.abs(p.z - STREET_Z) < ROAD + PAVEMENT && p.kind !== 'pipe' && p.kind !== 'meter') expect(p.y - p.h / 2).toBeGreaterThan(2.2)
+      if (Math.abs(p.z - STREET_Z) - p.d / 2 < ROAD + PAVEMENT - 0.15 && p.kind !== 'pipe' && p.kind !== 'meter') expect(p.y - p.h / 2).toBeGreaterThan(2.2)
       if (p.roof) {
         // On the roof: standing on it, or up a mast that does.
         if (p.kind === 'masonry') expect(p.y - p.h / 2).toBeCloseTo(t.h, 6)

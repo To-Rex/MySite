@@ -18,7 +18,7 @@ export const ERAS = ['fire', 'hunt', 'field', 'city', 'now'] as const
 export type Era = (typeof ERAS)[number]
 
 /** Where each era begins, as a share of the walk. The last one runs to the end. */
-export const ERA_FROM: Record<Era, number> = { fire: 0, hunt: 0.2, field: 0.47, city: 0.645, now: 0.905 }
+export const ERA_FROM: Record<Era, number> = { fire: 0, hunt: 0.2, field: 0.47, city: 0.645, now: 0.89 }
 
 /** The era a point of the walk belongs to. */
 export function eraAt(progress: number): Era {
@@ -38,41 +38,51 @@ export function eraUntil(era: Era): number {
  *
  * Each fades in just after its era starts and out before the next, so two are
  * never on screen together and the hand-over itself — the mouth of the cave,
- * the years going by — is left to the picture. The last one stays up until the
- * scene is nearly gone.
+ * the years going by — is left to the picture. The last one is said on the way
+ * over the road, and the stairs are climbed without a word.
  */
 export function captionAt(era: Era, progress: number): number {
   const from = ERA_FROM[era]
   const until = eraUntil(era)
   const span = until - from
   const rise = smoothstep(from + span * 0.1, from + span * 0.26, progress)
-  const fall = era === 'now' ? 1 - smoothstep(0.972, 0.992, progress) : 1 - smoothstep(until - span * 0.3, until - span * 0.12, progress)
+  const fall = era === 'now' ? 1 - smoothstep(0.948, 0.96, progress) : 1 - smoothstep(until - span * 0.3, until - span * 0.12, progress)
   return clamp01(Math.min(rise, fall))
 }
 
 /**
- * The stretch of the walk the page goes through slowly, and how much more
- * scrolling it is given than the rest. Thatch, a town of houses, and a city
- * being built are three things to see, and at the pace of the rest of the walk
- * they went by in one screen of scrolling, on top of one another.
+ * The stretches of the walk the page goes through slowly, in order, and how
+ * much more scrolling each is given than the rest. Thatch, a town of houses,
+ * and a city being built are three things to see, and at the pace of the rest
+ * of the walk they went by in one screen of scrolling, on top of one another.
+ * And from the kerb on, the walk is somebody's own feet: over the road, up
+ * three floors and through a door, at something near a walking pace.
  */
-export const SLOW = { from: 0.462, until: 0.64, times: 2.6 } as const
-/** The whole walk in scrolling, where a stretch at the ordinary pace counts as its own length. */
-const PACED = 1 + (SLOW.until - SLOW.from) * (SLOW.times - 1)
+export const SLOW = [
+  { from: 0.462, until: 0.64, times: 2.6 },
+  { from: 0.88, until: 1, times: 5 },
+] as const
+/** The scrolling a point of the walk is at, where a stretch at the ordinary pace counts as its own length. */
+const spent = (progress: number): number => SLOW.reduce((sum, { from, until, times }) => sum + (Math.min(Math.max(progress, from), until) - from) * (times - 1), progress)
+/** The whole walk, in the same. */
+const PACED = spent(1)
 
 /** From a share of the scrolling to a point of the walk. */
 function paced(share: number): number {
-  const s = share * PACED
-  const slow = (SLOW.until - SLOW.from) * SLOW.times
-  if (s <= SLOW.from) return s
-  return s <= SLOW.from + slow ? SLOW.from + (s - SLOW.from) / SLOW.times : clamp01(s - slow + SLOW.until - SLOW.from)
+  let left = share * PACED
+  let at = 0
+  for (const { from, until, times } of SLOW) {
+    if (left <= from - at) break
+    left -= from - at
+    if (left <= (until - from) * times) return clamp01(from + left / times)
+    left -= (until - from) * times
+    at = until
+  }
+  return clamp01(at + left)
 }
 
 /** And back. */
-function unpaced(progress: number): number {
-  const within = Math.min(Math.max(progress, SLOW.from), SLOW.until) - SLOW.from
-  return (progress + within * (SLOW.times - 1)) / PACED
-}
+const unpaced = (progress: number): number => spent(progress) / PACED
 
 /**
  * How far through the walk the page is: 0 with the stage just pinned, 1 as it

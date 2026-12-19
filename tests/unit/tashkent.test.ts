@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { beforeTheTower, towers, type Tower } from '@/components/three/evoCity'
+import { HOME_FROM } from '@/components/three/evoHome'
 import { PLACE, RANGE, rangeAt } from '@/components/three/evoLand'
+import { FLOOD, SURFACE } from '@/components/three/evoMass'
 import { cameraAt, skyAt, type Shot, type Sky } from '@/components/three/evoScript'
 import { SIGN_GRID, SIGN_WORDS } from '@/components/three/evoSigns'
 import {
@@ -23,7 +25,8 @@ import {
   crossingHeld,
   treeSpots,
 } from '@/components/three/evoStreet'
-import { FLOOD, HOTEL_NAME, SIGN, SIGNAL_POSTS, SURFACE, TOWER_PROFILE, buildTashkent } from '@/components/three/evoTashkent'
+import { HOTEL_NAME, SIGN, SIGNAL_POSTS, buildTashkent } from '@/components/three/evoTashkent'
+import { TOWER_PROFILE, TRUSSES } from '@/components/three/evoTower'
 
 /**
  * The street the walk ends on is a street in Tashkent: a square across the
@@ -149,9 +152,21 @@ describe('the tower', () => {
       if (i > 0) expect(y).toBeGreaterThanOrEqual(TOWER_PROFILE[i - 1]![1])
     }
     // Two pods, each wider than the shaft under it.
-    const widthAt = (height: number) => Math.max(...TOWER_PROFILE.filter(([, y]) => Math.abs(y - height) < 8).map(([r]) => r))
+    const widthAt = (height: number) => {
+      const i = TOWER_PROFILE.findIndex(([, y]) => y > height)
+      const [[r0, y0], [r1, y1]] = [TOWER_PROFILE[i - 1]!, TOWER_PROFILE[i]!]
+      return r0 + ((r1 - r0) * (height - y0)) / (y1 - y0)
+    }
     expect(widthAt(105)).toBeGreaterThan(widthAt(80) * 1.5)
-    expect(widthAt(217)).toBeGreaterThan(widthAt(190) * 1.3)
+    expect(widthAt(215)).toBeGreaterThan(widthAt(190) * 1.3)
+    // Open steelwork under, between and over them, and never where the decks are.
+    for (const [from, to] of TRUSSES) {
+      expect(to).toBeGreaterThan(from)
+      const wide = TOWER_PROFILE.filter(([, y]) => y >= from && y <= to).map(([r]) => r)
+      expect(Math.max(...wide)).toBeLessThan(10)
+    }
+    expect(TRUSSES.some(([from, to]) => from < 105 && to > 105)).toBe(false)
+    expect(TRUSSES.some(([from, to]) => from < 215 && to > 215)).toBe(false)
   })
 
   it('is under where the sun goes down', () => {
@@ -210,7 +225,7 @@ describe('what stands still', () => {
 
   it('is one sound mesh, small enough to be nothing next to the street', () => {
     expect(count).toBeGreaterThan(2000)
-    expect(mass.index.length / 3).toBeLessThan(14000)
+    expect(mass.index.length / 3).toBeLessThan(45000)
     expect(mass.normal).toHaveLength(count * 3)
     expect(mass.surface).toHaveLength(count * 4)
     expect(mass.dim).toHaveLength(count * 3)
@@ -368,7 +383,7 @@ describe('the crossing', () => {
     expect(Math.abs(CROSSWALK.x - PLACE.studio.x)).toBeLessThan(CROSSWALK.half + 0.6)
     const shot: Shot = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, fov: 45 }
     let onTheRoad = 0
-    for (const p of steps(0.84, 0.97, 260)) {
+    for (const p of steps(0.84, HOME_FROM, 260)) {
       cameraAt(p, shot)
       if (Math.abs(shot.z - STREET_Z) > ROAD - 0.2) continue
       onTheRoad++
@@ -396,10 +411,11 @@ describe('the crossing', () => {
 describe('the walk through it', () => {
   it('never takes the camera through a wall', () => {
     const shot: Shot = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, fov: 45 }
-    for (const p of steps(0.5, 1, 500)) {
+    // Up to the door of the one it does go into; the way up through that is `home.test.ts`'s.
+    for (const p of steps(0.5, HOME_FROM, 500)) {
       cameraAt(p, shot)
       for (const b of blocks) {
-        const inside = Math.abs(shot.x - b.x) < b.w / 2 + 0.3 && Math.abs(shot.z - b.z) < b.d / 2 + 0.3 && shot.y > b.base - 0.2 && shot.y < b.h
+        const inside = Math.abs(shot.x - b.x) < b.w / 2 + 0.3 && Math.abs(shot.z - b.z) < b.d / 2 + 0.3 && shot.y < b.h
         expect(inside, `inside the block at ${b.x},${b.z} at ${p}`).toBe(false)
       }
       // It keeps to its own side of the road until the crossing.

@@ -19,6 +19,8 @@ import { createCave } from './evoCave'
 import { createCity } from './evoCity'
 import { createPassers, createPond, createVillage } from './evoDressing'
 import { createGrass } from './evoGrass'
+import { HOME_FROM, footfallAt, type Footfall } from './evoHome'
+import { createStairs } from './evoStairs'
 import { createStudio } from './evoStudio'
 import { WALK_DETAIL } from './evoDetail'
 import { createTashkent } from './evoTashkent'
@@ -29,7 +31,7 @@ import { createFurniture } from './evoFurniture'
 import { createAir, makeRangeMaterial, makeSkyMaterial, type Air, type Arrivals } from './evoAir'
 import { buildLand, buildRange, groundAt } from './evoLand'
 import { createLandUniforms, makeLandMaterial, type LandUniforms } from './evoMaterials'
-import { MOODS, cameraAt, lampsAt, lensFor, moodAt, skyAt, stageAt, sunShare, type Shot, type Sky, type Stage } from './evoScript'
+import { DEPTH, MOODS, cameraAt, lampsAt, lensFor, moodAt, skyAt, stageAt, sunShare, type Shot, type Sky, type Stage } from './evoScript'
 
 /**
  * The long walk, as a thing that can be asked for a frame.
@@ -293,6 +295,7 @@ export function createWalk(quality: ValleyQuality): Walk {
     () => createTrees(air, { leaves: q.leaves }),
     () => createFurniture(air, { shadows }),
     () => createCars(air, { shadows, cars: q.cars }),
+    () => createStairs(air, q.bump),
   ]
   let built = 0
   /** Where the city begins to be in shot: its first blocks go up as the fields are being ploughed. */
@@ -304,6 +307,9 @@ export function createWalk(quality: ValleyQuality): Walk {
   const focus = new Vector3()
   const forward = new Vector3()
   const lightColor = new Color()
+  const feet: Footfall = { steps: 0, lift: 0, sway: 0 }
+  let trod = 0
+  let hurry = 0
 
   function frame(gl: WebGLRenderer, camera: PerspectiveCamera, progress: number, delta: number): void {
     // Clamped, not trusted: a parked canvas hands back the whole time it was
@@ -334,9 +340,25 @@ export function createWalk(quality: ValleyQuality): Walk {
 
     camera.position.set(finite(shot.x), finite(shot.y, 2), finite(shot.z))
     camera.lookAt(look.set(finite(shot.tx), finite(shot.ty, 2), finite(shot.tz)))
+    if (p > HOME_FROM) {
+      // On foot: the head goes up and down over every step, and from side to
+      // side. Less of it the faster the page goes by — at a run up the stairs
+      // it would not be walking any more, it would be shaking.
+      footfallAt(p, feet)
+      const pace = Math.abs(feet.steps - trod) / Math.max(dt, 1e-3)
+      hurry += (Math.min(30, finite(pace)) - hurry) * (1 - Math.exp(-5 * dt))
+      const much = 1 / (1 + (hurry / 5) ** 2)
+      camera.translateX(finite(feet.sway * much))
+      camera.position.y += finite(feet.lift * much)
+      camera.rotateZ(finite(feet.sway * much * -0.22))
+      trod = feet.steps
+    }
     const fov = lensFor(shot.fov, camera.aspect)
-    if (Math.abs(camera.fov - fov) > 1e-3) {
+    // Indoors the walls are an arm's length off, and so is where seeing starts.
+    const near = p > HOME_FROM ? 0.08 : DEPTH.near
+    if (Math.abs(camera.fov - fov) > 1e-3 || camera.near !== near) {
       camera.fov = fov
+      camera.near = near
       camera.updateProjectionMatrix()
     }
 

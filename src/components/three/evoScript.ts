@@ -1,3 +1,4 @@
+import { HOME_FROM, WHEN, insideAt } from './evoHome'
 import { PLACE, groundAt } from './evoLand'
 
 /**
@@ -107,9 +108,15 @@ export interface Shot {
  * with them as they run; up again as the years go by, over the first roofs and
  * low across the town they become, towards a skyline that is building itself;
  * down into its street at dusk;
- * along it; across it to one lit window; in through the glass, over a
- * shoulder, and into the screen.
+ * along it; and across it to a street door. From there on the way is
+ * `evoHome.ts`'s: up the stairs, over a shoulder, and into the screen.
  */
+const DOORSTEP = insideAt(HOME_FROM, { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, fov: 0 })
+/** A key on the line the way in sets off along: so far on from where it starts, looking the way it looks. */
+const onwards = (at: number, by: number): Key => {
+  const { x, y, z, tx, ty, tz, fov } = DOORSTEP
+  return [at, x, y, z - by, x + (tx - x) * 4, y + (ty - y) * 4, z - by + (tz - z) * 4, fov]
+}
 const CAMERA: readonly Key[] = [
   //  at     eye x      y      z     look x     y      z    fov
   [0.0, -21.3, 1.05, -2.7, -14.9, 0.95, 0.85, 40],
@@ -132,11 +139,12 @@ const CAMERA: readonly Key[] = [
   [0.665, 264, 4.4, 3.4, 334, 7.5, -8, 49],
   [0.715, 285, 2.6, 3.5, 350, 13, -40, 47],
   [0.775, 314, 2.2, 3.5, 368, 11, -44, 46],
-  [0.835, 356, 2.0, 3.3, 398, 4.0, -14, 45],
-  [0.88, 391.4, 1.9, 2.4, 397, 1.9, -18, 43],
-  [0.915, 393.6, 1.8, -5.5, 396.6, 1.55, -19.5, 41],
-  [0.95, 395.5, 1.55, -16.2, 396.9, 1.3, -21.76, 38],
-  [1.0, 396.9, 1.26, -21.5, 396.9, 1.26, -21.76, 30],
+  [0.835, 356, 2.0, 3.3, 398, 5.5, -17, 45],
+  [0.88, 390.6, 1.85, 2.6, 394.5, 4.2, -17, 44],
+  [0.902, 392.9, 1.72, -4.6, 393.8, 2.4, -17.2, 44],
+  onwards(HOME_FROM, 0),
+  // Never got to: it is here so that the walk does not stop on the doorstep.
+  onwards(HOME_FROM + 0.012, 7),
 ]
 
 const cameraTrack = track(CAMERA)
@@ -152,13 +160,19 @@ export const HEADROOM = 0.55
  */
 export function cameraAt(progress: number, out: Shot, aspect = 1.6): Shot {
   const p = clamp01(finite(progress))
+  if (p >= HOME_FROM) {
+    insideAt(p, out)
+    const closer = smooth(WHEN.screen, 1, p) * 0.5 * clamp01((0.8 - aspect) / 0.35)
+    out.x += (out.tx - out.x) * closer
+    out.y += (out.ty - out.y) * closer
+    out.z += (out.tz - out.z) * closer
+    return out
+  }
   cameraTrack(p, scratch)
-  const closer = smooth(0.955, 1, p) * 0.5 * clamp01((0.8 - aspect) / 0.35)
-  for (let c = 0; c < 3; c++) scratch[c] = scratch[c]! + (scratch[c + 3]! - scratch[c]!) * closer
   out.x = scratch[0]!
   out.z = scratch[2]!
-  // In the cave and in the studio the floor is not the land: the keys are trusted there.
-  const outdoors = out.x > 2 && out.z > -15
+  // In the cave the floor is not the land: the keys are trusted there.
+  const outdoors = out.x > 2
   out.y = outdoors ? Math.max(scratch[1]!, groundAt(out.x, out.z) + HEADROOM) : scratch[1]!
   out.tx = scratch[3]!
   out.ty = scratch[4]!
@@ -386,7 +400,7 @@ export function stageAt(progress: number, out: Stage): Stage {
   out.houses = smooth(0.492, 0.534, p)
   out.city = smooth(0.552, 0.642, p)
   out.lapse = smooth(0.466, 0.48, p) * (1 - smooth(0.585, 0.62, p))
-  out.veil = Math.max(1 - smooth(0, 0.02, p), smooth(0.966, 0.996, p))
+  out.veil = Math.max(1 - smooth(0, 0.02, p), smooth(WHEN.veil, 0.9995, p))
   return out
 }
 

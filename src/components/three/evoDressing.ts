@@ -2,6 +2,7 @@ import { CircleGeometry, ConeGeometry, CylinderGeometry, Group, InstancedMesh, M
 import type { CreatureDetail } from './creatures'
 import { AIR_PARS, EVO_NOISE, airUniforms, inAir, ownShadow, type Air, type Arrivals } from './evoAir'
 import { Figure } from './evoCast'
+import { WHEN } from './evoHome'
 import { PLACE, groundAt, hash2 } from './evoLand'
 import type { FigureLookName } from './evoLooks'
 import { GAITS, applyPose, createPose, gaitPose } from './evoRig'
@@ -160,7 +161,7 @@ export function createPassers(air: Air & Arrivals, detail: CreatureDetail, bump:
   return {
     object: root,
     update(beat: Beat) {
-      const seen = beat.stage.city > 0.86 && beat.p < 0.97
+      const seen = beat.stage.city > 0.86 && beat.p < WHEN.landing
       root.visible = seen
       if (!seen) return
       for (const { figure, who } of people) {

@@ -15,6 +15,7 @@ import {
   Vector2,
 } from 'three'
 import { AIR_PARS, EVO_NOISE, PARS_HERE, inAir, ownShadow, type Air } from './evoAir'
+import { DOORS, HOME, STAIRS } from './evoHome'
 import { PLACE, hash2 } from './evoLand'
 import {
   CITY_LIGHT_GLSL,
@@ -117,7 +118,7 @@ export function towers(): Tower[] {
         x = clear[1] + 1
         continue
       }
-      // The studio's building is placed, not rolled: its window has to be where the walk ends.
+      // The building the walk ends in is placed, not rolled: its door has to be across the road from the crossing.
       const studio = salt === 1 && x <= PLACE.studio.x - 6 && x + w >= PLACE.studio.x - 6
       if (studio) {
         w = PLACE.studio.x + 9 - x
@@ -144,10 +145,10 @@ export function towers(): Tower[] {
           w: w - 0.6,
           d,
           h: studio ? Math.max(30, h) : h,
-          seed,
+          seed: studio ? HOME.seed : seed,
           style,
           delay: delayAt(x, n, salt),
-          base: studio ? STUDIO.height + 0.35 : 0,
+          base: studio ? HOME.plinth : 0,
           yaw: 0,
           shops: !back,
         })
@@ -199,9 +200,6 @@ export function towers(): Tower[] {
   })
   return out
 }
-
-/** The room at the end of the walk: how big it is, and where its glass is. */
-export const STUDIO = { width: 7.6, height: 3.5, depth: 5.2 } as const
 
 const BUILDING_VERT_PARS = /* glsl */ `
   attribute vec3 aSize;
@@ -289,18 +287,54 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     return wall * vec3(1.0, 0.74, 0.46) * uLamps * (exp(-v / 6.5) * 0.5 + 0.018);
   }
 
-  // Glass: what is behind it, and over that what it shows of the sky — more
-  // the more it is seen edge-on. Whatever is glowing behind it is dimmed to match.
-  vec3 evoGlassOf(EvoFace f, vec3 behind, float mirror) {
+  // What a window on the street shows in it: the sky, and under that the blocks
+  // across the road, with whichever of their windows are lit. Roughly where
+  // they are and not which they are: nobody can check, and a window with
+  // nothing but sky in it is a hole in the wall.
+  vec3 evoShown(EvoFace f, vec3 dir) {
+    vec3 sky = evoSkyIn(dir);
+    float over = STREET_Z - f.world.z;
+    if (!f.street || dir.z * over < 0.02) return sky;
+    vec3 hit = f.world + dir * (2.0 * over / dir.z);
+    if (over < 0.0 && hit.x > ${PLAZA.x0.toFixed(1)} && hit.x < ${PLAZA.x1.toFixed(1)}) return sky;
+    float block = floor(hit.x / 26.0);
+    float own = evoHash(vec2(block, over < 0.0 ? 3.0 : 8.0));
+    if (hit.y > 13.0 + 15.0 * own || hit.y < 0.0) return hit.y < 0.0 ? uHorizon * 0.16 : sky;
+    vec2 cell = vec2(hit.x / 3.1, hit.y / 3.0);
+    vec2 q = fract(cell);
+    float pane = step(0.24, q.x) * step(q.x, 0.78) * step(0.28, q.y) * step(q.y, 0.82);
+    vec3 wall = mix(vec3(0.5, 0.44, 0.35), vec3(0.4, 0.4, 0.4), own) * (uHorizon * 0.34 + uZenith * 0.16);
+    wall += vec3(0.6, 0.42, 0.25) * uLamps * 0.24 * exp(-hit.y / 6.0);
+    vec3 seen = mix(wall, wall * 0.3, pane);
+    float lit = step(evoHash(floor(cell) + 5.0), 0.45) * pane;
+    if (hit.y < 4.4) return wall * 0.6 + vec3(1.0, 0.82, 0.58) * 0.7 * uLamps * step(0.12, q.x);
+    return seen + vec3(1.0, 0.74, 0.45) * lit * uLamps * 0.9;
+  }
+
+  // Glass: what is behind it, and over that what it shows of the street — more
+  // the more it is seen edge-on. Whatever is glowing behind it is dimmed to
+  // match. No pane hangs quite true, so no two show the same piece of it.
+  vec3 evoGlassOf(EvoFace f, vec3 behind, float mirror, vec2 pane) {
+    vec3 n = normalize(f.n + (vec3(evoHash(pane + 1.7), evoHash(pane + 4.1), evoHash(pane + 7.9)) - 0.5) * 0.05);
     float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(-f.view, f.n), 0.0, 1.0), 4.0);
     float shown = clamp(fresnel * 0.85 + mirror, 0.0, 1.0);
     evoWallGlow *= 1.0 - shown * 0.5;
     evoWallRough = 0.08;
     evoWallHeight = 0.0;
-    return mix(behind, evoSkyIn(reflect(f.view, f.n)), shown);
+    return mix(behind, evoShown(f, reflect(f.view, n)), shown);
   }
-  vec3 evoGlass(EvoFace f, vec3 behind) {
-    return evoGlassOf(f, behind, 0.1);
+  vec3 evoGlass(EvoFace f, vec3 behind, vec2 pane) {
+    return evoGlassOf(f, behind, 0.1, pane);
+  }
+
+  // A wall that has stood in the weather: grain, from close; and dust washed
+  // down it in tongues, from under whatever keeps the rain off above.
+  vec3 evoAged(EvoFace f, vec3 wall) {
+    if (f.aa > 0.2) return wall;
+    float near = 1.0 - smoothstep(0.012, 0.06, f.aa);
+    if (near > 0.0) wall *= 1.0 + near * (0.1 * (evoNoise(vec2(f.u, f.v) * 46.0) - 0.5) + 0.12 * (evoNoise(vec2(f.u, f.v) * 13.0) - 0.5));
+    float tongue = evoNoise(vec2(f.u * 5.5 + f.seed * 30.0, f.v * 0.28));
+    return wall * (1.0 - 0.2 * smoothstep(0.56, 0.86, tongue) * (1.0 - smoothstep(0.08, 0.2, f.aa)));
   }
 
   // Through an opening and on into the box behind it: 'at' is where on the
@@ -328,10 +362,24 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     wall = mix(wall, vec3(0.66, 0.42, 0.34), step(0.82, fract(seed * 3.1)));
     vec3 color = wall * (0.55 + 0.25 * back);
     color = mix(color, p.y > 0.0 ? vec3(0.86, 0.84, 0.8) : vec3(0.2, 0.16, 0.13), updown);
-    float thing = step(0.5, evoHash(floor(p.xy * vec2(2.0, 1.5)) + seed * 91.0)) * back * step(p.y, 0.25);
-    color = mix(color, color * 0.45, thing);
-    float depth = clamp((p.z + 1.0) * 0.5, 0.0, 1.0);
-    lamp = (1.0 - 0.55 * depth) * (0.75 + 0.5 * smoothstep(-1.0, 1.0, p.y));
+    if (back > 0.5) {
+      // Against the far wall: a door on to the passage, a wardrobe or a wall of shelves, a picture or a rug hung up.
+      float side = fract(seed * 5.9) < 0.5 ? -1.0 : 1.0;
+      vec2 q = vec2(p.x * side, p.y);
+      if (q.x > 0.48 && q.x < 0.86 && q.y < 0.46) color = vec3(0.34, 0.24, 0.16) * (0.8 + 0.3 * step(0.06, abs(q.x - 0.67)));
+      else if (q.x < -0.42 && q.y < 0.42 + 0.3 * fract(seed * 2.3)) color = mix(vec3(0.3, 0.19, 0.11), vec3(0.5, 0.47, 0.42), step(0.5, fract(seed * 8.7))) * (0.75 + 0.35 * step(0.08, fract(q.x * 4.0)));
+      else if (abs(q.x - 0.04) < 0.26 && abs(q.y - 0.24) < 0.2) color = abs(q.x - 0.04) < 0.22 && abs(q.y - 0.24) < 0.14 ? mix(vec3(0.5, 0.14, 0.12), vec3(0.2, 0.34, 0.42), step(0.5, fract(seed * 6.1))) : vec3(0.6, 0.48, 0.26);
+    } else if (updown > 0.5 && p.y < 0.0) {
+      color = mix(color, vec3(0.42, 0.12, 0.1), step(abs(p.x), 0.62) * step(abs(p.z), 0.6));
+    }
+    // One lamp, hung in the middle of it: everything is lit from there, and the lamp itself is the brightest thing in the room.
+    vec3 toLamp = (p - vec3(0.0, 0.66, 0.0)) * extent;
+    vec3 from = vec3((at * 2.0 - 1.0) * extent.xy, -extent.z);
+    vec3 hung = vec3(0.0, 0.66 * extent.y, 0.0) - from;
+    float off = length(hung - dir * dot(hung, dir));
+    float shade = 1.0 - smoothstep(0.13, 0.2, off);
+    color = mix(color, vec3(0.95, 0.92, 0.86), shade);
+    lamp = 0.2 + 0.8 / (1.0 + 0.8 * dot(toLamp, toLamp)) + 2.6 * shade + 0.25 * exp(-off * off * 5.0);
     return color;
   }
 
@@ -399,7 +447,7 @@ const BUILDING_FRAG_PARS = /* glsl */ `
   // A wall of small tiles: the mosaics on the ends of the blocks. 'p' is in
   // metres from the middle of a panel 'size' across.
   vec3 evoMosaic(vec2 p, vec2 size, float seed, float aa) {
-    const float TILE = 0.12;
+    const float TILE = 0.06;
     vec2 t = floor(p / TILE);
     float jitter = evoHash(t + seed * 17.0);
     // One colour to a tile: the pattern is asked at the tile's own middle.
@@ -498,23 +546,64 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     float lamp = (1.0 - 0.4 * depth) * (0.8 + 0.4 * smoothstep(-1.0, 1.0, p.y));
     vec3 tint = mix(vec3(1.0, 0.9, 0.76), vec3(0.86, 0.93, 1.0), step(0.6, fract(pick * 2.7)));
     evoWallGlow = room * tint * lamp * 1.55 * smoothstep(0.08, 0.3, uLamps);
-    return evoGlass(f, room * 0.07 * (0.4 + 0.6 * dot(uHorizon, vec3(0.33))));
+    return evoGlass(f, room * 0.07 * (0.4 + 0.6 * dot(uHorizon, vec3(0.33))), vec2(shop, door ? 1.0 : sx < 0.41 ? 0.0 : 2.0));
   }
 
-  // An ordinary window, set flat in a wall: a frame, a bar down the middle, a room.
+  // An ordinary window, set back in its wall: the sides of the opening, a
+  // frame with a small pane in it that opens by itself, curtains, a room.
   vec3 evoWindow(EvoFace f, vec2 at, vec3 extent, vec2 id, float share, vec3 frame) {
-    if (at.x < 0.05 || at.x > 0.95 || at.y < 0.04 || at.y > 0.96 || abs(at.x - 0.5) < 0.03) {
-      evoWallGlow = evoWash(frame, f.v);
-      evoWallRough = 0.5;
-      return frame;
-    }
+    vec2 size = extent.xy * 2.0;
     float pick = evoHash(id);
+    vec2 slant = f.dir.xy / max(f.dir.z, 0.12) / size;
+    float shade = 1.0;
+    if (f.aa < 0.25) {
+      vec2 far = at + slant * 0.15;
+      if (far.x < 0.0 || far.x > 1.0 || far.y < 0.0 || far.y > 1.0) {
+        // The side of the opening: plaster, light on the sill and dark under the lintel.
+        vec3 side = evoLin(vec3(0.76, 0.73, 0.67)) * (far.y < 0.0 ? 0.9 : far.y > 1.0 ? 0.34 : 0.56);
+        evoWallGlow = evoWash(side, f.v);
+        return side;
+      }
+      at = far;
+      // And the wall's own shade on what is set back in it.
+      shade = mix(0.5, 1.0, smoothstep(0.0, 0.16, (1.0 - at.y) * size.y)) * mix(0.72, 1.0, smoothstep(0.0, 0.1, min(at.x, 1.0 - at.x) * size.x));
+    }
+    float vent = fract(pick * 17.3) < 0.6 ? 1.0 : 0.0;
+    vec2 edge = min(at, 1.0 - at) * size;
+    float bars = min(min(edge.x, edge.y), abs(at.x - 0.5) * size.x);
+    if (vent > 0.5 && at.x < 0.5) bars = min(bars, abs(at.y - 0.7) * size.y + 0.015);
+    if (bars < 0.055) {
+      // Rounded a little, and a line of putty where the glass goes in.
+      vec3 wood = frame * shade * (f.aa < 0.03 ? mix(0.62, 1.0, smoothstep(0.0, 0.016, 0.055 - bars)) : 1.0);
+      evoWallGlow = evoWash(wood, f.v);
+      evoWallRough = 0.5;
+      return wood;
+    }
     float lamp;
     vec3 room = evoRoom(at, f.dir, extent, pick + f.seed, lamp);
-    // Curtains part of the way across some of them.
-    float drawn = 0.45 + 0.55 * step(fract(pick * 6.7) * 0.8, abs(at.x - 0.5) * 2.0 + 0.25 * step(0.5, fract(pick * 2.3)));
-    evoWallGlow = room * evoTelly(id, evoBulb(pick)) * lamp * (1.3 + 1.3 * fract(pick * 3.7)) * drawn * evoLit(id, share);
-    return evoGlass(f, room * 0.05 * (0.4 + 0.6 * dot(uHorizon, vec3(0.33))));
+    float on = evoLit(id, share);
+    vec3 bulb = evoTelly(id, evoBulb(pick)) * (1.3 + 1.3 * fract(pick * 3.7));
+    vec3 glow = room * bulb * lamp * 0.8;
+    vec3 behind = room * 0.05;
+    // Curtains, a hand behind the glass: net right across, or drapes drawn back to either side. Some have none.
+    float kind = fract(pick * 6.7);
+    if (kind > 0.2) {
+      vec2 c = at + slant * 0.14;
+      bool net = kind > 0.62;
+      float reach = net ? 1.0 : 0.2 + 0.3 * fract(pick * 11.9);
+      float hem = 0.5 - abs(c.x - 0.5) - reach * (0.82 + 0.18 * cos(c.y * 2.6));
+      float cover = net ? 0.62 : 1.0 - smoothstep(-0.01, 0.01 + f.aa / size.x, hem);
+      float fold = 0.5 + 0.5 * sin(c.x * size.x * (net ? 46.0 : 34.0) + 2.5 * evoNoise(vec2(c.x * 5.0, c.y * 1.2) + pick * 20.0));
+      fold = mix(fold, 0.5, smoothstep(0.03, 0.09, f.aa));
+      vec3 cloth = net ? vec3(0.86, 0.85, 0.8) : mix(mix(vec3(0.62, 0.3, 0.2), vec3(0.7, 0.6, 0.4), step(0.4, fract(pick * 23.0))), vec3(0.24, 0.4, 0.42), step(0.75, fract(pick * 23.0)));
+      cloth *= 0.6 + 0.5 * fold;
+      // Lit through from the room, brightest by the lamp.
+      vec2 lampAt = (c - vec2(0.5, 0.8)) * size;
+      glow = mix(glow, cloth * bulb * (0.42 + 0.5 / (1.0 + dot(lampAt, lampAt))), cover);
+      behind = mix(behind, evoLin(cloth) * 0.34, cover);
+    }
+    evoWallGlow = glow * on * (0.55 + 0.45 * shade);
+    return evoGlass(f, behind * shade * (0.4 + 0.6 * dot(uHorizon, vec3(0.33))), id);
   }
 
   // ---- concrete panels: what most of the city was rebuilt in ----------------
@@ -542,6 +631,15 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     // Forty summers on it: darker at the foot, where the dust is thrown up,
     // and along the top, where the roof's water runs over.
     wall *= 1.0 - 0.18 * (1.0 - smoothstep(foot, foot + 2.2, f.v)) - 0.14 * smoothstep(f.top - 3.5, f.top, f.v) * (0.6 + 0.4 * evoNoise(vec2(f.u * 1.7, 3.0)));
+    wall = evoAged(f, wall);
+    if (grid && f.aa < 0.12) {
+      // The seams some years ago began to let the wind in, and were tarred over, a flat at a time.
+      vec2 seam = min(cell, 1.0 - cell) * vec2(BAY, STOREY);
+      float wander = 0.035 + 0.03 * evoNoise(vec2(f.u * 3.0, f.v * 3.0));
+      float tarred = step(evoHash(vec2(column, level) + f.seed * 23.0), 0.34);
+      float tar = tarred * (1.0 - smoothstep(wander, wander + 0.012 + f.aa, min(seam.x, seam.y)));
+      wall = mix(wall, evoLin(vec3(0.3, 0.29, 0.28)), tar * 0.6);
+    }
     evoWallHeight = 1.0 - joint;
     evoWallGlow = evoWash(wall, f.v);
     if (!grid) return wall;
@@ -584,6 +682,8 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     float pick = evoHash(id);
 
     if (kind < 0.15) {
+      // Round the one door that is a way in, the wall is solid.
+      if (vLook.w > 0.1 && f.v < 2.62) return wall;
       // A stair, behind a screen cast in a pattern from the bottom of the
       // block to the top. What shows through it after dark is the stair's
       // own cold light: a strip of it up every block.
@@ -594,7 +694,20 @@ const BUILDING_FRAG_PARS = /* glsl */ `
       float on = step(0.2, uLamps) * step(evoHash(vec2(column, 5.0) + f.seed), 0.88) * (0.75 + 0.5 * evoHash(vec2(level, column)));
       vec3 slab = evoLin(vec3(0.8, 0.78, 0.72)) * (0.92 + 0.12 * evoNoise(q * 3.0));
       vec3 behind = mix(vec3(0.02), slab * 0.42, deep);
-      evoWallGlow = mix(vec3(0.85, 0.93, 1.0) * on * mix(1.0, 0.22, deep), evoWash(slab, f.v), bar);
+      // From near enough, the stair itself: whitewash over oil paint, and the edge of each landing.
+      vec3 stair = vec3(1.0);
+      if (f.aa < 0.12 && bar < 0.99) {
+        vec3 p;
+        float back;
+        float updown;
+        evoInto(vec2(cell.x, cell.y), f.dir, vec3(BAY * 0.46, STOREY * 0.5, 1.35), p, back, updown);
+        float y = p.y * 0.5 + 0.5;
+        stair = y < 0.5 ? vec3(0.2, 0.42, 0.42) : vec3(0.95, 0.93, 0.88);
+        if (updown > 0.5) stair = vec3(0.5, 0.49, 0.46) * (p.y > 0.0 ? 1.3 : 0.7);
+        stair *= (0.5 + 0.75 * smoothstep(-0.9, 0.9, p.y)) * (back > 0.5 ? 1.0 : 0.8) * (1.0 - 0.6 * step(0.94, abs(p.y)) * (1.0 - updown));
+        stair = mix(stair, vec3(1.0), smoothstep(0.04, 0.12, f.aa));
+      }
+      evoWallGlow = mix(vec3(0.85, 0.93, 1.0) * stair * on * mix(1.0, 0.22, deep), evoWash(slab, f.v), bar);
       evoWallHeight = bar;
       evoWallRough = 0.85;
       return mix(behind, slab, bar);
@@ -609,6 +722,15 @@ const BUILDING_FRAG_PARS = /* glsl */ `
         // Its front: a panel painted the block's own colour, and a rail along the top.
         vec3 front = mix(evoAccent(f.seed) * (0.82 + 0.22 * evoNoise(vec2(f.u * 3.0, f.v * 0.7))), concrete * 0.7, step(RAIL - 0.045, at.y));
         front *= 0.9 + 0.1 * step(0.5, fract(at.x * 5.0));
+        // Ribbed sheet, with the rail's shadow on the top of it and rust coming through along the foot.
+        float rib = 0.5 + 0.5 * sin(at.x * 150.0);
+        front *= mix(0.94, 0.84 + 0.2 * rib, 1.0 - smoothstep(0.02, 0.06, f.aa));
+        front *= 1.0 - 0.45 * smoothstep(RAIL - 0.1, RAIL - 0.05, at.y) * step(at.y, RAIL - 0.045);
+        if (f.aa < 0.15) {
+          float rust = smoothstep(0.6, 0.8, evoNoise(vec2(f.u * 7.0, f.v * 2.2) + f.seed * 9.0)) * (1.0 - smoothstep(0.0, 0.16, at.y));
+          front = mix(front, evoLin(vec3(0.44, 0.27, 0.16)), rust * 0.75);
+        }
+        front = evoAged(f, front);
         evoWallGlow = evoWash(front, f.v);
         evoWallHeight = 0.6;
         return front;
@@ -633,7 +755,7 @@ const BUILDING_FRAG_PARS = /* glsl */ `
         float lamp;
         vec3 room = evoRoom(open, f.dir, vec3(BAY * 0.45, STOREY * 0.27, 2.6), pick + f.seed, lamp);
         evoWallGlow = room * bulb * lamp * (1.0 + 1.2 * fract(pick * 3.7)) * lit * (0.55 + 0.45 * evoNoise(vec2(open.x * 2.0 + pick * 9.0, f.seed)));
-        return evoGlass(f, room * 0.04);
+        return evoGlass(f, room * 0.04, id + floor(open.x * 3.0 + 0.5));
       }
       // Open: the eye goes on in, to a side wall, the ceiling, or the wall at
       // the back with a window and a door in it.
@@ -643,6 +765,20 @@ const BUILDING_FRAG_PARS = /* glsl */ `
       evoInto(open, f.dir, vec3(BAY * 0.45, STOREY * 0.27, 0.6), p, back, updown);
       vec3 inner = concrete * (0.38 + 0.26 * (1.0 - clamp(p.z * 0.5 + 0.5, 0.0, 1.0)));
       evoWallHeight = 0.0;
+      if (f.aa < 0.12 && evoHash(id + 77.0) < 0.42) {
+        // The washing, on a line a step back from the rail.
+        vec2 q = open + f.dir.xy / max(f.dir.z, 0.15) * 0.3 / opening;
+        float peg = floor(q.x * 7.0);
+        float cloth = evoHash(vec2(peg, 3.0) + id);
+        float hangs = 0.9 - 0.2 - 0.34 * fract(cloth * 5.3);
+        float in7 = abs(fract(q.x * 7.0) - 0.5);
+        if (q.x > 0.04 && q.x < 0.96 && cloth < 0.78 && q.y < 0.9 && q.y > hangs && in7 < 0.36 + 0.1 * fract(cloth * 9.0)) {
+          vec3 dye = cloth < 0.3 ? vec3(0.86, 0.86, 0.84) : cloth < 0.42 ? vec3(0.2, 0.36, 0.6) : cloth < 0.54 ? vec3(0.68, 0.24, 0.24) : cloth < 0.66 ? vec3(0.85, 0.72, 0.42) : vec3(0.35, 0.5, 0.44);
+          dye = evoLin(dye) * (0.5 + 0.2 * sin(q.x * 90.0 + cloth * 20.0) + 0.25 * (0.9 - q.y));
+          evoWallGlow = evoWash(dye, f.v) + dye * bulb * lit * 0.3;
+          return dye;
+        }
+      }
       if (back > 0.5) {
         vec2 b = p.xy * 0.5 + 0.5;
         bool pane = (b.x > 0.08 && b.x < 0.6 && b.y > 0.3 && b.y < 0.93) || (b.x > 0.66 && b.x < 0.93 && b.y < 0.93);
@@ -686,6 +822,7 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     vec3 clay = mix(evoLin(vec3(0.7, 0.58, 0.36)), evoLin(vec3(0.8, 0.68, 0.45)), evoHash(floor(b) + f.seed * 31.0));
     vec3 wall = mix(clay, evoLin(vec3(0.74, 0.7, 0.6)), mortar) * (0.85 + 0.3 * evoNoise(f.world.xy * 0.4 + f.world.z * 0.4));
     wall *= 0.84 + 0.16 * evoNoise(vec2(f.u * 0.9 + f.seed * 9.0, f.v * 0.12));
+    wall = evoAged(f, wall) * (1.0 - 0.34 * smoothstep(f.top - 2.5, f.top - 1.5, f.v));
     vec3 stone = evoLin(vec3(0.82, 0.78, 0.68)) * (0.9 + 0.15 * evoNoise(vec2(f.u, f.v) * 2.0));
     bool shops = f.street && vMore.y > 0.5;
     if (shops && f.v < GROUND) return evoShop(f, stone);
@@ -762,6 +899,7 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     bool grid = bu >= 0.0 && bu < bays && fv >= 0.0 && f.v < f.top - 1.3;
     // A stripe of the other colour up some of the columns, and a line at each floor.
     vec3 wall = (evoHash(vec2(column, 21.0) + f.seed * 13.0) < 0.3 ? other : paint) * (1.0 - 0.18 * step(0.97, cell.y));
+    wall = evoAged(f, wall) * (1.0 - 0.14 * (1.0 - smoothstep(foot, foot + 2.2, f.v)));
     evoWallGlow = evoWash(wall, f.v);
     evoWallRough = 0.85;
     if (!grid) return wall;
@@ -773,7 +911,7 @@ const BUILDING_FRAG_PARS = /* glsl */ `
       // A balcony let into the wall, with a rail of glass.
       if (at.y < 0.36) {
         evoWallGlow = vec3(0.0);
-        return evoGlass(f, vec3(0.03, 0.04, 0.04)) * vec3(0.86, 1.0, 0.96);
+        return evoGlass(f, vec3(0.03, 0.04, 0.04), id) * vec3(0.86, 1.0, 0.96);
       }
       vec3 p;
       float back;
@@ -817,13 +955,13 @@ const BUILDING_FRAG_PARS = /* glsl */ `
       evoWallGlow = vec3(0.0);
       evoWallRough = 0.25;
       vec3 panel = evoLin(vec3(0.07, 0.085, 0.1));
-      return mix(panel, evoSkyIn(reflect(f.view, f.n)) * tint, 0.22);
+      return mix(panel, evoShown(f, reflect(f.view, f.n)) * tint, 0.22);
     }
     float lamp;
     vec3 room = evoRoom(vec2((cell.x - 0.035) / 0.93, cell.y / 0.8), f.dir, vec3(BAY * 0.5, STOREY * 0.4, 5.0), pick + f.seed, lamp);
     evoWallGlow = room * mix(vec3(0.82, 0.9, 1.0), evoBulb(pick), 0.3) * lamp * 1.25 * on;
     // Coated glass: a mirror to the sky from any angle.
-    return evoGlassOf(f, room * 0.05 * (0.4 + 0.6 * dot(uHorizon, vec3(0.33))), 0.5) * tint;
+    return evoGlassOf(f, room * 0.05 * (0.4 + 0.6 * dot(uHorizon, vec3(0.33))), 0.5, id) * tint;
   }
 
   // ---- the hotel: every window at the back of a deep cell of concrete --------
@@ -839,7 +977,7 @@ const BUILDING_FRAG_PARS = /* glsl */ `
       // The lobby: piers, and glass the height of two floors between them.
       if (fract(bu) < 0.13) return concrete;
       evoWallGlow = vec3(1.0, 0.82, 0.56) * 1.8 * smoothstep(0.05, 0.25, uLamps) * (0.6 + 0.4 * evoNoise(vec2(f.u * 0.4, 3.0)));
-      return evoGlass(f, vec3(0.03, 0.028, 0.024));
+      return evoGlass(f, vec3(0.03, 0.028, 0.024), vec2(floor(bu), 1.0));
     }
     float fv = (f.v - GROUND) / STOREY;
     vec2 cell = vec2(fract(bu), fract(fv));
@@ -963,10 +1101,21 @@ const BUILDING_FRAG_PARS = /* glsl */ `
     f.end = !alongX;
     f.flip = alongX ? n.z < 0.0 : n.x > 0.0;
     f.aa = fwidth(f.u) + fwidth(f.v);
+    // The one door in the city that is a way in.
+    if (vLook.w > 0.1 && f.street && abs(f.u - ${(DOORS.street.x - HOME.x0).toFixed(2)}) < ${(DOORS.street.wide / 2 + 0.06).toFixed(2)} && f.v < ${(STAIRS.hall + DOORS.street.high + 0.06).toFixed(2)}) discard;
     // The walls go on from the bottom up, one bay ahead of the next.
     float hung = vBuilt.y + (evoHash(vec2(floor(f.u / 3.3), floor(f.seed * 97.0))) - 0.5) * 7.0 * step(0.02, vBuilt.z);
     if (vBuilt.z < 0.999 && f.v > hung) return evoFrame(f, vBuilt.x);
-    if (style < 0.5) return evoPanel(f);
+    if (style < 0.5) {
+      vec3 wall = evoPanel(f);
+      if (vLook.w > 0.1 && f.street) {
+        // The lamp over that door is on the wall round it, too.
+        vec3 to = vec3(${DOORS.street.x.toFixed(2)}, ${(STAIRS.hall + DOORS.street.high + 0.22).toFixed(2)}, ${(HOME.front + 0.5).toFixed(2)}) - world;
+        float far = dot(to, to);
+        evoWallGlow += wall * vec3(1.0, 0.86, 0.66) * uLamps * 1.1 * max(to.z, 0.0) / (far * sqrt(far) + 0.2);
+      }
+      return wall;
+    }
     if (style < 1.5) return evoBrick(f);
     if (style < 2.5) return evoCurtain(f, false);
     if (style < 3.5) return evoRender(f);
@@ -1423,6 +1572,8 @@ export function createCity(air: Air, options: CityOptions): Part {
   // ---- buildings -----------------------------------------------------------
   const box = new BoxGeometry(1, 1, 1)
   box.translate(0, 0.5, 0)
+  // Without its underside, which the walk would meet on the stairs of the one it goes into.
+  box.setIndex([...box.index!.array].filter((_, i) => i < 18 || i >= 24))
   const sizes = new Float32Array(blocks.length * 3)
   const looks = new Float32Array(blocks.length * 4)
   const more = new Float32Array(blocks.length * 2)

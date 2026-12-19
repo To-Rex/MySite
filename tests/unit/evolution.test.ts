@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import { ERAS, ERA_FROM, SLOW, captionAt, eraAt, eraUntil, getEvolution, resetEvolution, setEvolution, walkProgress, walkScreens, walkScrollFor } from '@/lib/evolution'
 import { buildSkeleton } from '@/components/three/creatureRig'
-import { STUDIO, towers } from '@/components/three/evoCity'
+import { towers } from '@/components/three/evoCity'
 import { HUMAN, MAMMOTH, REGIONS, createFigure } from '@/components/three/evoFigures'
+import { HOME_FROM, SCREEN } from '@/components/three/evoHome'
 import { LAND, PLACE, RANGE, buildLand, caveFootprint, grassAt, groundAt, landAt, rangeAt } from '@/components/three/evoLand'
 import { BEAST_GAITS, GAITS, applyBeast, applyPose, beastGaitPose, createBeastPose, createPose, deskPose, gaitPose, measure, sitPose, standPose } from '@/components/three/evoRig'
 import {
@@ -29,7 +30,6 @@ import {
   type Stage,
   type Walker,
 } from '@/components/three/evoScript'
-import { SCREEN } from '@/components/three/evoStudio'
 import { allFinite, components, edgeUse, openEdges } from './mesh'
 
 /**
@@ -74,9 +74,10 @@ describe('the walk on the page', () => {
     expect(walkProgress(100, 9000, 900)).toBe(0)
     expect(walkProgress(0, 9000, 900)).toBe(0)
     expect(walkProgress(-9000, 9000, 900)).toBe(1)
-    // The village, the town and the building of the city are given more of the page than the rest, and no jump either side.
+    // The village, the town and the building of the city are given more of the page than the rest, and so is the way up to the flat; and no jump either side.
     const pace = (p: number) => (walkScrollFor(p + 0.001, 0, 9000, 900) - walkScrollFor(p, 0, 9000, 900)) / 0.001
-    expect(pace(0.55) / pace(0.2)).toBeCloseTo(SLOW.times, 6)
+    expect(pace(0.55) / pace(0.2)).toBeCloseTo(SLOW[0].times, 6)
+    expect(pace(0.95) / pace(0.2)).toBeCloseTo(SLOW[1].times, 6)
     expect(pace(0.8) / pace(0.2)).toBeCloseTo(1, 6)
     let last = 0
     for (const share of steps(2000)) {
@@ -154,10 +155,10 @@ describe('the script', () => {
     for (const p of steps(2000)) {
       cameraAt(p, shot)
       for (const value of Object.values(shot)) expect(Number.isFinite(value)).toBe(true)
-      // Forward along the walk, a step at a time.
-      expect(shot.x).toBeGreaterThanOrEqual(before.x - 1e-6)
+      // Forward along the walk, a step at a time, until it turns in at a door and goes round and round up a stair.
+      if (p < HOME_FROM) expect(shot.x).toBeGreaterThanOrEqual(before.x - 1e-6)
       expect(Math.hypot(shot.x - before.x, shot.y - before.y, shot.z - before.z), `at ${p}`).toBeLessThan(1.6)
-      if (shot.x > 2 && shot.z > -15) expect(shot.y, `at ${p}`).toBeGreaterThanOrEqual(groundAt(shot.x, shot.z) + HEADROOM - 1e-6)
+      if (shot.x > 2 && p < HOME_FROM) expect(shot.y, `at ${p}`).toBeGreaterThanOrEqual(groundAt(shot.x, shot.z) + HEADROOM - 1e-6)
       expect(shot.fov).toBeGreaterThan(20)
       expect(shot.fov).toBeLessThan(70)
       Object.assign(before, shot)
@@ -174,13 +175,13 @@ describe('the script', () => {
     expect(shot.tz).toBeCloseTo(SCREEN.z, 2)
     // Square on to it, and close enough that it fills a landscape frame top to bottom.
     expect(Math.abs(shot.x - SCREEN.x)).toBeLessThan(0.02)
-    const distance = shot.z - SCREEN.z
+    const distance = SCREEN.z - shot.z
     expect(distance).toBeGreaterThan(0.1)
     expect(2 * distance * Math.tan((shot.fov * Math.PI) / 360)).toBeLessThan(SCREEN.height)
     // Held upright, a phone ends closer still.
     const narrow = cameraAt(1, {} as Shot, 0.46)
-    expect(narrow.z - SCREEN.z).toBeLessThan(distance)
-    expect(narrow.z - SCREEN.z).toBeGreaterThan(0.05)
+    expect(SCREEN.z - narrow.z).toBeLessThan(distance)
+    expect(SCREEN.z - narrow.z).toBeGreaterThan(0.05)
   })
 
   it('opens the lens for a screen held upright and leaves a wide one alone', () => {
@@ -417,18 +418,10 @@ describe('the land', () => {
 describe('the city', () => {
   const blocks = towers()
 
-  it('is the same city every visit, with one building for the studio', () => {
+  it('is the same city every visit, with one building that can be gone into', () => {
     expect(towers()).toEqual(blocks)
     expect(blocks.length).toBeGreaterThan(40)
-    const lifted = blocks.filter((b) => b.base > 0)
-    expect(lifted).toHaveLength(1)
-    const home = lifted[0]!
-    // The room fits under it, glass on the street.
-    expect(home.x - home.w / 2).toBeLessThan(PLACE.studio.x - STUDIO.width / 2)
-    expect(home.x + home.w / 2).toBeGreaterThan(PLACE.studio.x + STUDIO.width / 2)
-    expect(home.base).toBeGreaterThan(STUDIO.height)
-    expect(home.d).toBeGreaterThan(STUDIO.depth)
-    expect(home.h).toBeGreaterThan(home.base + 10)
+    expect(blocks.filter((b) => b.base > 0)).toHaveLength(1)
   })
 
   it('leaves the street clear and stands nothing in another building', () => {

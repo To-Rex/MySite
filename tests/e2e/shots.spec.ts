@@ -98,7 +98,10 @@ for (const viewport of VIEWPORTS) {
           [0.7, 'square'],
           [0.76, 'city'],
           [0.885, 'crossing'],
-          [0.93, 'now'],
+          [0.927, 'door'],
+          [0.955, 'stairs'],
+          [0.978, 'landing'],
+          [0.99, 'now'],
         ] as const) {
           await page.evaluate((p) => {
             const el = document.getElementById('evolution')!

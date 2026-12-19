@@ -294,6 +294,8 @@ function facadeOf(t: Tower, at: Place, add: Add, signs: number): void {
     }
   }
 
+  // A ground floor with flats on it has windows at the height of a head, and nobody hangs a cooler there.
+  const OVERHEAD = 2
   // ---- what hangs on the floors above.
   // Panel blocks have galvanised flashing under their windows; brick ones, stone.
   const sill = mix(wallTint(t), lin(0.74, 0.75, 0.76), t.style === STYLE.panel ? 0.55 : 0.15)
@@ -312,11 +314,11 @@ function facadeOf(t: Tower, at: Place, add: Add, signs: number): void {
           // A sill under every window; a cooler under one in three, where the shader paints one.
           const s = at(u0 + grid.bay * 0.5, 0.06)
           add({ kind: 'masonry', x: s.x, y: v0 + grid.storey * 0.2 - 0.03, z: s.z, w: grid.bay * 0.6 + 0.12, h: 0.05, d: 0.12, tint: sill })
-          if (panelCooler(t, c, level)) {
+          if (v0 > OVERHEAD && panelCooler(t, c, level)) {
             const p = at(u0 + grid.bay * 0.7, 0.16)
             add({ kind: 'cooler', x: p.x, y: v0 + 0.28, z: p.z, w: 0.72, h: 0.46, d: 0.28 })
           }
-        } else if (column === 'loggia') {
+        } else if (column === 'loggia' && v0 > OVERHEAD) {
           // Coolers hung on the outside of a loggia's front, and here and there a dish on it.
           if (hashAt(ra, rb, 11) < 0.22) {
             const left = hashAt(ra, rb, 12) < 0.5
