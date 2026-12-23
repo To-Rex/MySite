@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
@@ -18,27 +18,26 @@ type Controls = React.ComponentRef<typeof OrbitControls>
 
 /** The middle of the head: what the camera turns about. */
 const TARGET = new THREE.Vector3(0, 0, 1)
-/** As far as the head and shoulders need, at this field of view, whichever way the window is longer. */
-const FOV = 30
-const distanceFor = (aspect: number) => 74 * Math.max(1, 0.72 / aspect)
+/**
+ * As far as the head and shoulders need, at this field of view, whichever way the window is longer. No farther than
+ * a person stands to talk, which is where the photographs were taken from: a long lens flattens a face, and widens it.
+ */
+const FOV = 38
+const DISTANCE = 58
+const distanceFor = (aspect: number) => DISTANCE * Math.max(1, 0.72 / aspect)
 
 function Person({ tier, sparse, onReady }: { sparse: boolean } & Pick<MenSceneProps, 'tier' | 'onReady'>) {
-  const { gl, invalidate } = useThree()
+  const get = useThree((state) => state.get)
   const [figure, setFigure] = useState<Figure | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
   useEffect(() => {
     let made: Figure | null = null
     let gone = false
-    createFigure(sparse ? 'sparse' : tier, gl.capabilities.getMaxAnisotropy()).then(
+    createFigure(sparse ? 'sparse' : tier, get().gl.capabilities.getMaxAnisotropy()).then(
       (next) => {
         made = next
         if (gone) return next.dispose()
         setFigure(next)
-        // Nothing in the room moves but the camera, so the shadows are drawn once and kept.
-        gl.shadowMap.autoUpdate = false
-        gl.shadowMap.needsUpdate = true
-        invalidate()
-        requestAnimationFrame(() => requestAnimationFrame(onReady))
       },
       (error: unknown) => !gone && setFailure(error),
     )
@@ -46,7 +45,17 @@ function Person({ tier, sparse, onReady }: { sparse: boolean } & Pick<MenScenePr
       gone = true
       made?.dispose()
     }
-  }, [tier, sparse, gl, invalidate, onReady])
+  }, [tier, sparse, get])
+  // Only once the figure is in the room: asked for any sooner, a frame without it can use the shadows up.
+  useLayoutEffect(() => {
+    if (!figure) return
+    const { gl, invalidate } = get()
+    // Nothing in the room moves but the camera, so the shadows are drawn once and kept.
+    gl.shadowMap.autoUpdate = false
+    gl.shadowMap.needsUpdate = true
+    invalidate()
+    requestAnimationFrame(() => requestAnimationFrame(onReady))
+  }, [figure, get, onReady])
   // Thrown while drawing, it reaches the boundary round the scene, which leaves the words.
   if (failure) throw failure
   return figure && <primitive object={figure.root} />
@@ -54,6 +63,21 @@ function Person({ tier, sparse, onReady }: { sparse: boolean } & Pick<MenScenePr
 
 /** The key lamp is a wide one: its shade has a soft edge because it falls from several places at once. */
 const LAMP = [[0, 0], [-15, 6], [13, -7], [-4, 15]] as const
+
+/** The shadow of a lamp: the head and the shoulders, seen from it. */
+const SHADE = {
+  castShadow: true,
+  'shadow-mapSize': [1024, 1024] as [number, number],
+  'shadow-radius': 5,
+  'shadow-bias': -0.0006,
+  'shadow-normalBias': 0.1,
+  'shadow-camera-left': -24,
+  'shadow-camera-right': 24,
+  'shadow-camera-top': 20,
+  'shadow-camera-bottom': -28,
+  'shadow-camera-near': 20,
+  'shadow-camera-far': 110,
+}
 
 /** The lamp that goes with the camera, coming up as it leaves the front, where the others already are. */
 function SideLamp() {
@@ -90,7 +114,7 @@ function Turn({ still, reducedMotion, onHold, onNear }: { still: boolean; onHold
       enableDamping={!reducedMotion}
       dampingFactor={0.06}
       rotateSpeed={0.55}
-      minDistance={distance * 0.36}
+      minDistance={distance * 0.42}
       maxDistance={distance * 1.15}
       minPolarAngle={Math.PI * 0.32}
       maxPolarAngle={Math.PI * 0.6}
@@ -107,15 +131,15 @@ export default function MenScene({ tier, reducedMotion, onReady, onNear }: MenSc
   const [held, setHeld] = useState(false)
   // Once somebody has taken hold of it, nothing moves but by their hand, and nothing is drawn but then.
   const still = reducedMotion || held
-  const shadow = tier === 'high' ? 2048 : 1024
   const lamps = tier === 'high' ? 4 : tier === 'medium' ? 2 : 1
+  const shade = tier === 'high' ? { ...SHADE, 'shadow-mapSize': [2048, 2048] as [number, number] } : SHADE
   return (
     <Canvas
       dpr={dpr}
       shadows={drawnByHand ? false : 'percentage'}
       frameloop={still ? 'demand' : 'always'}
-      camera={{ position: [0, 0, 74], fov: FOV, near: 5, far: 400 }}
-      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', stencil: false, toneMapping: THREE.NeutralToneMapping }}
+      camera={{ position: [0, 0, DISTANCE], fov: FOV, near: 5, far: 400 }}
+      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', stencil: false, toneMapping: THREE.LinearToneMapping, toneMappingExposure: 0.92 }}
     >
       {!still && <PerformanceMonitor onDecline={() => setDpr((now) => Math.max(Math.min(now, 1), now - 0.5))} flipflops={2} />}
       {/* A photographer's room: a big soft lamp, a weaker one across from it, a strip behind. */}
@@ -124,29 +148,16 @@ export default function MenScene({ tier, reducedMotion, onReady, onNear }: MenSc
         <Lightformer intensity={4.6} form="rect" position={[3.2, 3.4, 5]} scale={[3.4, 3.4, 1]} color="#ffffff" />
         <Lightformer intensity={2} form="rect" position={[-6, 0.6, 3]} scale={[4, 6, 1]} color="#dfe8f5" />
         <Lightformer intensity={1.6} form="rect" position={[-3, 3, -5]} scale={[1.5, 5, 1]} color="#eef3ff" />
+        {/* A white board under the chin, as a photographer would hold one: without it the jaw and the neck run together. */}
+        <Lightformer intensity={1.5} form="rect" position={[0.5, -5, 4]} scale={[8, 4, 1]} color="#ffffff" />
         <Lightformer intensity={1} form="rect" position={[0, 7, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[9, 9, 1]} color="#ffffff" />
       </Environment>
       {LAMP.slice(0, lamps).map(([x, y]) => (
-        <directionalLight
-          key={x}
-          position={[KEY.x + x, KEY.y + y, KEY.z]}
-          intensity={2.2 / lamps}
-          color="#fffdfa"
-          castShadow
-          shadow-mapSize={[shadow, shadow]}
-          shadow-radius={5}
-          shadow-bias={-0.0006}
-          shadow-normalBias={0.1}
-          shadow-camera-left={-24}
-          shadow-camera-right={24}
-          shadow-camera-top={20}
-          shadow-camera-bottom={-28}
-          shadow-camera-near={20}
-          shadow-camera-far={110}
-        />
+        <directionalLight key={x} position={[KEY.x + x, KEY.y + y, KEY.z]} intensity={2.2 / lamps} color="#fffdfa" {...shade} />
       ))}
       <directionalLight position={[-40, 6, 30]} intensity={0.8} color="#f4f7ff" />
-      <directionalLight position={[-22, 26, -40]} intensity={0.8} color="#eaf1ff" />
+      {/* From behind: without a shadow of its own it would shine through the head, on to the side of the nose. */}
+      <directionalLight position={[-22, 26, -40]} intensity={0.8} color="#eaf1ff" {...shade} />
       <SideLamp />
       <Person tier={tier} sparse={drawnByHand} onReady={onReady} />
       <Turn still={still} reducedMotion={reducedMotion} onHold={() => setHeld(true)} onNear={onNear} />

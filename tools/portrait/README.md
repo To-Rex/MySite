@@ -21,12 +21,12 @@ PY=.venv/bin/python MP=.venv-mp/bin/python sh make.sh
 | `upright.py` | Turns the photographs upright and drops their metadata |
 | `load.py` | Reads the [ICT face model](https://github.com/USC-ICT/ICT-FaceKit) (MIT; notice in `public/men-licence.txt`) |
 | `lm.py`, `cut.py` | Finds the face's points (MediaPipe) and cuts the person out (rembg), both locally |
-| `fit.py` | A hundred shapes of head, a few expressions and seven cameras, solved together |
-| `free.py` | Bends that head the last millimetres onto lids, lips, ears and outlines traced by hand |
+| `fit.py` | A hundred shapes of head, a few expressions and seven cameras, solved together; the line of the nose, lips and chin apart from the outline round it |
+| `free.py` | Bends that head the last millimetres onto lids, lips, nostrils, ears and outlines traced by hand, as a thin plate bends, so that no crease follows the mesh |
 | `bake.py` | Works out the light of each photograph from the skin it fell on |
-| `atlas.py` | Takes it away, and blends what is left into the head's own layout |
-| `build.py` | Eyes behind the lids, where every hair starts, bends and ends, the jumper; writes both files |
+| `atlas.py` | Takes it away, and blends what is left into the head's own layout; one tone round and behind the ears, where the photographs disagree or saw nothing |
+| `build.py` | Eyes behind the lids, lips that meet, finer triangles where it bends, where every hair starts, bends and ends, the jumper; writes both files |
 
-The points traced by hand (`CURVES` in `free.py`, `E5` and `E7` in `fit.py`, the
+The points traced by hand (`CURVES` in `free.py`, `E5`, `E7`, `MIDDLE`, `CHEEK`, `SEAM` and `WING` in `fit.py`, the
 sides of the collar in `build.py`) belong to these photographs. Other
 photographs need their own.

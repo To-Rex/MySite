@@ -105,7 +105,7 @@ function skinMaterial(map: THREE.Texture): THREE.MeshPhysicalMaterial {
           vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
           float here = relief(vMapUv);
           vec2 slope = vec2(relief(vMapUv + dx) - here, relief(vMapUv + dy) - here);
-          normal = perturbNormalArb(-vViewPosition, normal, clamp(slope, -0.1, 0.1) * 0.14, faceDirection);
+          normal = perturbNormalArb(-vViewPosition, normal, clamp(slope, -0.1, 0.1) * 0.12, faceDirection);
         }`,
       )
       .replace(
@@ -129,7 +129,7 @@ function skinMaterial(map: THREE.Texture): THREE.MeshPhysicalMaterial {
           'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution );',
           /* glsl */ `
           vec3 soft = vec3(dot(mix(geometryNormal, softNormal, 0.75), directLight.direction), dot(mix(geometryNormal, softNormal, 0.4), directLight.direction), dot(geometryNormal, directLight.direction));
-          const vec3 WRAP = vec3(0.26, 0.15, 0.1);
+          const vec3 WRAP = vec3(0.21, 0.15, 0.12);
           soft = saturate((soft + WRAP) / (1.0 + WRAP));
           soft *= mix(vec3(1.0), soft, WRAP);
           float through = pow(saturate(dot(geometryViewDir, -directLight.direction)), 2.0) * thinness;
@@ -142,7 +142,7 @@ function skinMaterial(map: THREE.Texture): THREE.MeshPhysicalMaterial {
         /* glsl */ `
         // In a fold of skin the light that is left has been off skin once already.
         float open = vLook.x;
-        reflectedLight.indirectDiffuse *= pow(vec3(open), vec3(0.68, 0.78, 0.82));
+        reflectedLight.indirectDiffuse *= pow(vec3(open), vec3(0.72, 0.77, 0.79));
         reflectedLight.indirectSpecular *= open * open;
         reflectedLight.directSpecular *= smoothstep(0.1, 0.6, open);`,
       )
@@ -151,7 +151,7 @@ function skinMaterial(map: THREE.Texture): THREE.MeshPhysicalMaterial {
 }
 
 function wool(): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({ color: '#17181b', roughness: 0.95, side: THREE.DoubleSide, sheen: 0.7, sheenRoughness: 0.55, sheenColor: new THREE.Color('#414247'), envMapIntensity: 0.55, transparent: true })
+  const material = new THREE.MeshPhysicalMaterial({ color: '#0b0c0e', roughness: 0.95, side: THREE.DoubleSide, sheen: 0.3, sheenRoughness: 0.55, sheenColor: new THREE.Color('#2e3034'), specularIntensity: 0.35, envMapIntensity: 0.4, transparent: true })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vKnit;\nvarying float vHeight;')
@@ -272,7 +272,7 @@ function eyeMaterial(eye: Eye, turned: THREE.Quaternion): THREE.MeshPhysicalMate
         float shade = mix(0.36, 1.0, smoothstep(0.0, 0.5, nearUp)) * mix(0.5, 1.0, smoothstep(0.0, 0.2, nearLow));
         diffuseColor.rgb *= vec3(pow(shade, 0.85), shade, shade);`,
       )
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= smoothstep(0.05, 0.42, nearUp);\nreflectedLight.directSpecular *= smoothstep(0.02, 0.2, nearUp);')
+      .replace('#include <aomap_fragment>', '// The board under the chin is for the skin: seen in the eye it would cloud it.\nreflectedLight.indirectSpecular *= smoothstep(0.05, 0.42, nearUp) * smoothstep(-0.25, 0.1, reflect(-geometryViewDir, normal).y);\nreflectedLight.directSpecular *= smoothstep(0.02, 0.2, nearUp);')
   }
   return material
 }
@@ -448,9 +448,9 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
 
   const hair = HAIR[tier]
   root.add(
-    strands(file, 'hair', { ...hair, spread: 0.16, color: '#0f0f10', shine: 0.1, scalp: true }),
-    strands(file, 'brows', { bends: 3, width: 0.008, color: '#120e0c', shine: 0.05, scalp: false }),
-    strands(file, 'lashes', { bends: 5, width: 0.011, color: '#070606', shine: 0.03, scalp: false }),
+    strands(file, 'hair', { ...hair, spread: 0.16, color: '#070707', shine: 0.062, scalp: true }),
+    strands(file, 'brows', { bends: 3, width: 0.008, color: '#080605', shine: 0.02, scalp: false }),
+    strands(file, 'lashes', { bends: 5, width: 0.011, color: '#030303', shine: 0.012, scalp: false }),
   )
 
   return {

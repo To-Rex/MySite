@@ -1919,13 +1919,21 @@ carry the other. Netlify answers `/men` with `dist/men.html`, and
 `MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
 lamps, `menFigure.ts` the person.
 
-**The two files.** `src/assets/men/head.bin.gz` (850 kB) is numbers: a JSON
+**The two files.** `src/assets/men/head.bin.gz` (1 MB) is numbers: a JSON
 header, then arrays of 16 bits for the head, the jumper, the eyes' lids and three
 points for every hair. `skin.webp` (260 kB) is the colour of the skin with the light
 of the room taken out, so that the lamps here can light it again. `tools/portrait/`
 makes both; its README says how, and why the photographs are not in the repo.
 The shape starts from ICT-FaceKit's head (MIT), so the page links to
 `public/men-licence.txt`, which has to stay.
+
+**What made it look heavier than the photographs.** Four things. In profile the outermost edge of the head had been fitted to the photograph's
+outline, and beside the mouth that edge is the cheek, so the cheeks were pulled out to where the
+lips are: `fit.py` now ties the middle of the face to its own traced line. The camera stood
+farther off than the one that took the photographs, which flattens a face, so it stands 58 cm
+away. Neutral tone mapping took a constant from every colour, which on brown skin is a
+heavier, redder jaw, so it is linear. And the underside of the chin was as light as the chin, which reads as
+a second one: `build.py` shades it, and `atlas.py` carries the beard on under it.
 
 **Skin.** Light goes into skin and comes out beside where it went in, the red of
 it furthest. So the diffuse part is worked out once for each colour, red with a
@@ -1947,8 +1955,10 @@ whorl outward and down.
 
 **Light.** The key lamp is wide, so it is four lamps with a quarter of the light
 each (two on a middling device, one on a weak one), and its shade has a soft
-edge. Nothing in the room moves but the camera, so the shadows are drawn once,
-the hair's too, and kept. A lamp goes round with the camera and comes up as it
+edge. The one behind has a shadow too, or it shines through the head on to the side of the
+nose. Nothing in the room moves but the camera, so the shadows are drawn once,
+the hair's too, and kept: asked for once the figure is in the scene and no sooner, because a
+frame drawn without it uses the asking up, and then there are none. A lamp goes round with the camera and comes up as it
 leaves the front, so that the side is lit when it is the side that is looked at.
 Where there is no graphics card at all and the processor draws, it does so with half the
 pixels each way, a third of the hair and no shadows.

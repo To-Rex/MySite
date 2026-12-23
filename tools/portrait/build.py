@@ -9,6 +9,9 @@ rimy=lambda z:-8.5-.3615*z-.0343*z*z
 # ---- the neck goes into the collar
 below=rimy(np.clip(X[:,2],-6.6,6.6))-X[:,1]; k=sm(-1.5,1.,below)*(X[:,1]<-5.5); c0=np.array([0,0,-.4]); 
 rad=np.hypot(X[:,0]/6.35,(X[:,2]+.1)/np.where(X[:,2]>0,5.6,6.)); over=np.maximum(rad,1); X[:,0]=X[:,0]*(1-k*(1-1/over)); X[:,2]=(X[:,2]+.1)*(1-k*(1-1/over))-.1; N=normals(X,Tall)
+# ---- the lips meet: the lower one is pressed up into the one above it
+from fit import LIPS,UPPER
+s_=X[path(l(60,61,62,63,64))]; s_=s_[np.argsort(s_[:,0])]; low_=np.zeros(NV,bool); low_[LIPS]=1; low_&=~UPPER; X[low_,1]+=.07*sm(-.3,-.05,np.interp(X[low_,0],s_[:,0],s_[:,2])-X[low_,2]); N=normals(X,Tall)
 # ---- eyes: a ball behind each pair of lids, and the lids laid on it along the camera's own rays, so that the photograph still fits
 R0=1.5; eyes=[]; f_=np.concatenate([tri(F4[FACE])]); E_=np.unique(np.sort(np.concatenate([f_[:,[0,1]],f_[:,[1,2]],f_[:,[2,0]]]),1),axis=0); import scipy.sparse as sp, scipy.sparse.linalg as sl
 G_=sp.coo_matrix((np.ones(2*len(E_)),(np.r_[E_[:,0],E_[:,1]],np.r_[E_[:,1],E_[:,0]])),shape=(NV,NV)).tocsr(); Lp=sp.diags(np.asarray(G_.sum(1)).ravel())-G_
@@ -25,6 +28,16 @@ for vs_,c in ((l(36,37,38,39,40,41,36),(1259.3,1975.8)),(l(42,43,44,45,46,47,42)
     up=X[path(vs_[:4])]; lo=X[path(vs_[3:])]; print('eye',best[1].round(2),'moved',round(best[0],3),'most',np.abs(best[2]).max().round(2),'spread',np.abs(fixed).max().round(2),'gaps',g_.min().round(2),g_.max().round(2)); eyes.append(dict(center=best[1].round(4).tolist(),gaze=(-ry).round(4).tolist(),upper=up.round(3).tolist(),lower=lo.round(3).tolist()))
 N=normals(X,Tall)
 part=[(tri(F4[FACE]),tri(T4[FACE]),0),(tri(F4[BACK]),tri(T4[BACK]),1)]
+def lid():
+    """The mouth is open behind the lips, and between them, at the corners, one could see through the head: a wall across it, from edge to edge."""
+    f_,t_,_=part[0]; at_=dict(zip(f_.reshape(-1),t_.reshape(-1))); e=np.sort(np.concatenate([f_[:,[0,1]],f_[:,[1,2]],f_[:,[2,0]]]),1); e,k=np.unique(e,axis=0,return_counts=True); e=e[k==1]; c=X[l(48,54)].mean(0); e=e[(np.linalg.norm(X[e[:,0]]-c,axis=1)<4)&(np.abs(X[e[:,0],1]-c[1])<1.5)]; nx={}
+    for a,b_ in e: nx.setdefault(a,[]).append(b_); nx.setdefault(b_,[]).append(a)
+    s=min(nx,key=lambda i:X[i,0]); r=[s]
+    while len(r)<len(nx): r.append(next(i for i in nx[r[-1]] if i not in r))
+    n=len(r); q=[]
+    for i in range(n//2): a,b_,c_,d_=r[i],r[i+1],r[n-1-i],r[(n-i)%n]; q+=[(a,b_,c_),(a,c_,d_)]
+    q=np.array([t for t in q if len(set(t))==3]); z=np.cross(X[q[:,1]]-X[q[:,0]],X[q[:,2]]-X[q[:,0]])[:,2]; q[z<0]=q[z<0][:,::-1]; print('wall behind the lips',len(q)); return q,np.vectorize(at_.get)(q),0
+part.append(lid())
 vs=[];key={};idx=[]
 for f_,t_,o in part:
     ok=(below[f_]<4.6).any(1)|(X[f_][:,:,1]>-5.5).any(1); f_=f_[ok]; t_=t_[ok]
@@ -33,8 +46,8 @@ for f_,t_,o in part:
         if q not in key: key[q]=len(vs); vs.append(q)
         idx.append(key[q])
 vs=np.array(vs); U=UV[vs[:,1]].copy(); bk=U[:,0]>1; U[bk]=np.stack([2048/2560+(U[bk,0]-1)*512/2560,U[bk,1]*.5+.5],-1); U[~bk,0]*=2048/2560
-P=X[vs[:,0]]; NN=N[vs[:,0]]; ao=L_['ao'][vs[:,0]]; bl=below[vs[:,0]]; ao=ao*(1-.6*sm(-.9,.3,bl))
-ear=np.zeros(NV); er=np.unique(F4[FACE][F4[FACE]>=0]); ear=earness(X3)*(np.arange(NV)<9409); 
+P=X[vs[:,0]]; NN=N[vs[:,0]]; ao=L_['ao'][vs[:,0]]; bl=below[vs[:,0]]; ao=ao*(1-.6*sm(-.9,.3,bl)); ao=ao*(1-.5*sm(.3,.8,-NN[:,1])*sm(-6,-7.4,P[:,1])*sm(1,4.5,P[:,2]))  # the chin stands over what is under it
+ear=np.zeros(NV); er=np.unique(F4[FACE][F4[FACE]>=0]); ear=earness(X3,.5,1.5);  # how thin it is: the rim lets light through, where it joins the skull does not 
 gloss=np.exp(-((X-np.array([0,.6,12.4]))**2).sum(1)/3.)*.9+np.exp(-((X-np.array([0,8.2,9.2]))**2/[14,5,8]).sum(1))*.6; lipv=np.zeros(NV,bool); lipv[np.unique(np.concatenate([path(l(48,49,50,51,52,53,54)),path(l(54,55,56,57,58,59,48))]))]=1; mc=X[l(48,54)].mean(0); gloss+=np.exp(-((X-mc-np.array([0,-.3,0]))**2/[4.5,.7,3]).sum(1))*.8
 print('head',len(vs),len(idx)//3)
 # ---- the jumper: rings by their front, back and side
@@ -57,14 +70,14 @@ C0=pick4(1531,1500); print('whorl',C0.round(1)); tree=cKDTree(X3[:11248]); used=
 lf=gaussian_filter(at['face'].astype(np.float32)@np.float32([.3,.55,.15]),4); lb=gaussian_filter(at['back'].astype(np.float32)@np.float32([.3,.55,.15]),3)
 def lumuv(u,back_): S=1024 if back_ else 2048; im=lb if back_ else lf; x=(u[:,0]-(1 if back_ else 0))*S-.5; y=S-u[:,1]*S-.5; return map_coordinates(im,[y,x],order=1,mode='nearest')
 vl=np.full(NV,.3)
-for f_,t_,o in part: vl[f_.reshape(-1)]=lumuv(UV[t_.reshape(-1)],o)
+for f_,t_,o in part[:2]: vl[f_.reshape(-1)]=lumuv(UV[t_.reshape(-1)],o)
 hot=(X3[:,1]>9.5)&(X3[:,2]<5); vl[hot]=.02  # the top, which only the longest lens would see
 def roots(n):
     out=[]
-    for f_,t_,o in part:
+    for f_,t_,o in part[:2]:
         f_=f_; a=np.linalg.norm(np.cross(X3[f_[:,1]]-X3[f_[:,0]],X3[f_[:,2]]-X3[f_[:,0]]),axis=1)/2; ok=(X3[f_][:,:,1].max(1)>-9); a=a*ok; m=int(n*a.sum()/A0); q=rng.choice(len(f_),m,p=a/a.sum()); r=np.sqrt(rng.random(m)); s_=rng.random(m); b3=np.stack([1-r,r*(1-s_),r*s_],-1); pt=(X3[f_[q]]*b3[...,None]).sum(1); nn=(N[f_[q]]*b3[...,None]).sum(1); u=(UV[t_[q]]*b3[...,None]).sum(1); out.append((pt,nn,lumuv(u,o)))
     return [np.concatenate(z) for z in zip(*out)]
-A0=sum((np.linalg.norm(np.cross(X3[f_[:,1]]-X3[f_[:,0]],X3[f_[:,2]]-X3[f_[:,0]]),axis=1)/2*(X3[f_][:,:,1].max(1)>-9)).sum() for f_,_,_ in part)
+A0=sum((np.linalg.norm(np.cross(X3[f_[:,1]]-X3[f_[:,0]],X3[f_[:,2]]-X3[f_[:,0]]),axis=1)/2*(X3[f_][:,:,1].max(1)>-9)).sum() for f_,_,_ in part[:2])
 p,n,lu=roots(60000); n/=np.linalg.norm(n,axis=1,keepdims=True); top=sm(.28,.85,n[:,1])*sm(4,8,p[:,1]); over_ear=lambda q:(q[:,1]>4.7)&(earness(q)<.3)&(np.abs(q[:,0])>5.8)&(q[:,2]>-6)&(q[:,2]<2.); lu=np.where(((p[:,1]>9.5)&(p[:,2]<5))|over_ear(p),.02,lu)
 vl[(X3[:,1]>4.4)&(np.abs(X3[:,0])>5.8)&(X3[:,2]>-6)&(X3[:,2]<3.2)]=.02
 tan=lambda v,n:(lambda t:t/(np.linalg.norm(t,axis=1,keepdims=True)+1e-9))(v-(v*n).sum(1,keepdims=True)*n)
@@ -74,31 +87,50 @@ nape=sm(2.5,-4.5,p[:,1])*sm(1,-1,p[:,2]); front_=sm(5,9,p[:,2]); length=(1.75+.7
 length=np.where((np.abs(p[:,0])>6)&(p[:,2]>-2.6)&(p[:,2]<1.8)&(p[:,1]>4.8),np.minimum(length,np.maximum(p[:,1]-4.4,.5)),length); thick=(.09+1.0*top+.42*sm(1,-5,p[:,2])*sm(-2,5,p[:,1]))*(1-.86*nape)*rng.uniform(.5,1.12,len(p))
 def lay(p,dr,length):
     q=p+dr*length[:,None]; d_,i=tree.query(q); i=ui[i]; m=N[i]; return q-((q-X3[i])*m).sum(1,keepdims=True)*m,m,vl[i]
-tip0,nt,lt=lay(p,dr,length*.75); jit=rng.normal(0,.22,len(p)); py=p[:,1]+jit; pz=p[:,2]+jit*.6; edge=np.where((pz>4.2)&(np.abs(p[:,0])<6.7),sm(8.3,8.7,py),np.where(pz>-2.4,sm(3.0,3.5,py),sm(-4.7,-2.2,py))); dens=sm(.15,.07,lu)*sm(.24,.12,lt)*edge*(earness(p)<.25)*~((np.abs(p[:,0])>6)&(p[:,1]<5.25)&(p[:,2]>-2.7)&(p[:,2]<1.35)); keep=rng.random(len(p))<dens
+tip0,nt,lt=lay(p,dr,length*.75); jit=rng.normal(0,.22,len(p)); py=p[:,1]+jit; pz=p[:,2]+jit*.6; edge=np.where((pz>4.2)&(np.abs(p[:,0])<6.7),sm(8.3,8.7,py),np.where(pz>-2.4,sm(3.0,3.5,py),sm(-4.7,-2.2,py))); dens=sm(.15,.07,lu)*sm(.24,.12,lt)*edge*(earness(p)<.25)*~((np.abs(p[:,0])>6)&(p[:,1]<4.55)&(p[:,2]>-2.7)&(p[:,2]<1.35)); keep=rng.random(len(p))<dens
 print('roots kept',keep.sum(),'of',len(p)); p,n,dr,length,thick=[a[keep] for a in (p,n,dr,length,thick)]
 tip,nt,_=lay(p,dr,length); tip=tip+nt*thick[:,None]; 
 fr=sm(5.5,8.5,p[:,2])*sm(6,8,p[:,1]); tip[:,1]-=fr*.35; ctrl=p+(tip-p)*.45+n*(thick*.62)[:,None]
 cl=rng.choice(len(p),len(p)//16,False); _,ci=cKDTree(p[cl]).query(p); ci=cl[ci]; pull=(.45*rng.random(len(p)))[:,None]; tip=tip+((tip[ci]-p[ci])+p-tip)*0+((tip[ci])-tip)*pull*.8; g_=np.linalg.norm(tip-p,axis=1); print('hair length',np.percentile(g_,[5,50,95]).round(2))
+# none grows into an ear: one that would is cut short of it, or is not there
+for k_ in (.7,.5,.35):
+    bad=(earness(tip)>.3)|(earness(ctrl)>.3)|(earness((ctrl+tip)/2)>.3); ctrl[bad]=p[bad]+(ctrl[bad]-p[bad])*k_/.8; tip[bad]=p[bad]+(tip[bad]-p[bad])*k_/.8+n[bad]*.12
+bad=(earness(tip)>.3)|(earness(ctrl)>.3); print('in the ears',bad.sum()); p,ctrl,tip=p[~bad],ctrl[~bad],tip[~bad]
 cosine=lambda a,b:(a*b).sum(1)/(np.linalg.norm(a,axis=1)*np.linalg.norm(b,axis=1)+1e-9); curl=cosine(ctrl-p,tip-ctrl)<.45; print('curled back on themselves',curl.sum()); p,ctrl,tip=p[~curl],ctrl[~curl],tip[~curl]
 hair=np.stack([p,ctrl,tip],1)
 # ---- brows, off the darkest of the skin's picture; lashes, off the edge of the lids
 tf=Texels(tri(F4[FACE]),UV[tri(T4[FACE])],2048); im=np.zeros((2048,2048)); lum=at['face'].astype(np.float32)@np.float32([.3,.55,.15]); q=tf.at(X3); nq=tf.at(N); ll=lum[tf.on]; brow=(q[:,1]>4.4)&(q[:,1]<7.2)&(np.abs(q[:,0])>.9)&(np.abs(q[:,0])<6.2)&(q[:,2]>5); w=brow*np.clip(.16-ll,0,None)**1.2; s_=rng.choice(len(q),420,False,p=w/w.sum()); near=np.array([len(z) for z in cKDTree(q[s_]).query_ball_point(q[s_],.4)]); print('brow hairs on their own',(near<9).sum()); s_=s_[near>=9]; bp=q[s_]; bn=nq[s_]; bn/=np.linalg.norm(bn,axis=1,keepdims=True); sg=np.sign(bp[:,0]); xo=sm(1,5.8,np.abs(bp[:,0])); ang=np.radians(62-85*xo+rng.normal(0,11,len(bp))); bd=tan(np.stack([sg*np.cos(ang),np.sin(ang),0*ang],-1),bn); bl_=(.46+.3*np.sin(np.pi*xo))*rng.uniform(.6,1.1,len(bp)); bt,bm,_=lay(bp,bd,bl_); lift=rng.uniform(.05,.2,len(bp)); bt=bt+bm*lift[:,None]; brows=np.stack([bp-bn*.01,bp+(bt-bp)*.5+bn*(lift*.7)[:,None],bt],1)
 lash=[]
 for e in eyes:
-    for kind,nm,k1 in (('upper',90,1),('lower',30,0)):
+    for kind,nm,k1 in (('upper',90,1),('lower',34,0)):
         c=np.array(e[kind]); s_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; s_/=s_[-1]; u=np.sort(rng.random(nm)*.9+(.09 if (e['center'][0]>0)==(k1==1) else .01)); r=np.stack([np.interp(u,s_,c[:,i]) for i in range(3)],-1); cen=np.array(e['center']); out=r-cen; out/=np.linalg.norm(out,axis=1,keepdims=True); lat=(r[:,0]-cen[0])/1.5
         if k1: d_=np.stack([lat*.75+rng.normal(0,.09,nm),-.16+rng.normal(0,.08,nm),np.ones(nm)],-1); ln=(.62+.32*np.clip(lat*np.sign(cen[0]),-.6,1))*rng.uniform(.8,1.12,nm); bend=np.array([0,-.10,0]); end=np.array([0,.10,0])
-        else: d_=np.stack([lat*.7+rng.normal(0,.12,nm),-.75+rng.normal(0,.1,nm),np.full(nm,.8)],-1); ln=rng.uniform(.2,.34,nm); bend=np.array([0,0,.05]); end=np.array([0,.02,0])
+        else: d_=np.stack([lat*.7+rng.normal(0,.12,nm),-.75+rng.normal(0,.1,nm),np.full(nm,.8)],-1); ln=rng.uniform(.1,.26,nm); bend=np.array([0,0,.05]); end=np.array([0,.02,0])
         d_/=np.linalg.norm(d_,axis=1,keepdims=True); r=r+np.array([0,.02 if k1 else -.03,.02]); lash.append(np.stack([r,r+d_*(ln*.5)[:,None]+bend*ln[:,None],r+d_*ln[:,None]+end*ln[:,None]],1))
 lash=np.concatenate(lash)
 cover=np.array([len(z) for z in cKDTree(np.concatenate([ctrl,tip])).query_ball_point(P+NN*.25,.75)]); cover=np.clip(cover/45.,0,1); ao=ao*(1-.55*cover)
+# ---- where the surface turns within one edge of the mesh, the edge is cut and its middle set on the curve: ears, nostrils and lips have no corners in outline
+LOOK=np.stack([ao,ear[vs[:,0]],np.clip(gloss[vs[:,0]],0,1)],-1); idx=np.array(idx).reshape(-1,3); own=vs[:,0].astype(np.int64)
+for turn in range(2):
+    e=np.concatenate([idx[:,[0,1]],idx[:,[1,2]],idx[:,[2,0]]]); u_=np.unique(np.sort(e,1),axis=0); a,b_=u_.T; ln=np.linalg.norm(P[a]-P[b_],axis=1); m=(P[a]+P[b_])/2; eyed=np.min([np.linalg.norm(m-np.array(q['center']),axis=1) for q in eyes],0)<2.5
+    cut=((NN[a]*NN[b_]).sum(1)<np.cos(np.radians(15)))&(ln>.06)&~eyed&(np.abs(m[:,1])<9)&(L_['ao'][own[a]]>.04 if turn==0 else True); a,b_=a[cut],b_[cut]; m=m[cut]; pull=lambda i:((m-P[i])*NN[i]).sum(1,keepdims=True)*NN[i]
+    P2=m-.25*(pull(a)+pull(b_)); n2=NN[a]+NN[b_]; n2/=np.linalg.norm(n2,axis=1,keepdims=True)+1e-9; new={(x,y):len(P)+k for k,(x,y) in enumerate(zip(a.tolist(),b_.tolist()))}; P=np.concatenate([P,P2]); NN=np.concatenate([NN,n2]); U=np.concatenate([U,(U[a]+U[b_])/2]); LOOK=np.concatenate([LOOK,(LOOK[a]+LOOK[b_])/2]); own=np.concatenate([own,own[a]]); out=[]
+    for t in idx.tolist():
+        k=[new.get((min(t[i],t[(i+1)%3]),max(t[i],t[(i+1)%3]))) for i in range(3)]; c=sum(q is not None for q in k)
+        if c==0: out.append(t); continue
+        if c==3: x,y,z=k; out+=[[t[0],x,z],[x,t[1],y],[z,y,t[2]],[x,y,z]]; continue
+        r=next(i for i in range(3) if k[i] is not None and (c==1 or k[(i+1)%3] is not None)); t=t[r:]+t[:r]; k=k[r:]+k[:r]
+        out+=[[t[0],k[0],t[2]],[k[0],t[1],t[2]]] if c==1 else [[k[0],t[1],k[1]],[t[0],k[0],k[1]],[t[0],k[1],t[2]]]
+    idx=np.array(out); print('finer',len(P),len(idx))
+assert len(P)<65536
 # ---- one file: a header, then arrays, everything in 16 bits
 allp=np.concatenate([P,JV,hair.reshape(-1,3),lash.reshape(-1,3)]); lo_=allp.min(0); sp_=(allp.max(0)-lo_).max(); qz=lambda a:np.round((a-lo_)/sp_*65535).clip(0,65535).astype('<u2'); nz=lambda a:np.round(a*127).clip(-127,127).astype('i1')
 def pad4(a): a4=np.zeros((len(a),4),a.dtype); a4[:,:a.shape[1]]=a; return a4
-nz16=lambda a:pad4(np.round(a*32767).clip(-32767,32767).astype('<i2'))
-arr=dict(headPosition=pad4(qz(P)),headNormal=nz16(NN),headUv=np.round(U*65535).astype('<u2'),headLook=pad4(np.round(np.stack([ao,ear[vs[:,0]],np.clip(gloss[vs[:,0]],0,1)],-1)*255).astype('u1')),headIndex=np.array(idx).astype('<u2'),bodyPosition=pad4(qz(JV)),bodyNormal=nz16(jn),bodyUv=np.round(np.concatenate(JU)*65535).astype('<u2'),bodyIndex=JI.reshape(-1).astype('<u2'),hair=np.concatenate([qz(hair.reshape(-1,3)).reshape(-1,3,3)]),brows=qz(brows.reshape(-1,3)).reshape(-1,3,3),lashes=qz(lash.reshape(-1,3)).reshape(-1,3,3))
+# no finer than can be seen, for the rest is noise that will not pack: a normal to a sixteenth of a degree, a hair to a thirtieth of a millimetre
+nz16=lambda a:pad4((np.round(a*32767/32)*32).clip(-32767,32767).astype('<i2'))
+arr=dict(headPosition=pad4(qz(P)),headNormal=nz16(NN),headUv=np.round(U*65535).astype('<u2'),headLook=pad4(np.round(LOOK*255).astype('u1')),headIndex=idx.reshape(-1).astype('<u2'),bodyPosition=pad4(qz(JV)),bodyNormal=nz16(jn),bodyUv=np.round(np.concatenate(JU)*65535).astype('<u2'),bodyIndex=JI.reshape(-1).astype('<u2'),hair=np.concatenate([qz(hair.reshape(-1,3)).reshape(-1,3,3)]),brows=qz(brows.reshape(-1,3)).reshape(-1,3,3),lashes=qz(lash.reshape(-1,3)).reshape(-1,3,3))
 # neighbours next to each other, so that the file packs well
-o=np.lexsort((arr['hair'][:,0,2]//3000,arr['hair'][:,0,1]//3000)); arr['hair']=arr['hair'][rng.permutation(len(o))]
+o=np.lexsort((arr['hair'][:,0,2]//3000,arr['hair'][:,0,1]//3000)); arr['hair']=arr['hair'][rng.permutation(len(o))]//4*4+2
 names_={'uint16':'Uint16Array','int16':'Int16Array','uint8':'Uint8Array'}; head={'low':lo_.round(5).tolist(),'span':round(float(sp_),5),'eyes':eyes,'arrays':{}}; blob=b''
 for k_,a in arr.items(): blob+=b'\0'*(-len(blob)%4); head['arrays'][k_]=dict(type=names_[a.dtype.name],at=len(blob),length=int(a.size)); blob+=a.tobytes()
 for e in eyes: e['upper']=[[round(float(v),3) for v in q_] for q_ in np.array(e['upper'])[::1]]; e['lower']=[[round(float(v),3) for v in q_] for q_ in np.array(e['lower'])]
