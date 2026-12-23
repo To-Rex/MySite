@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
 import { KEY, carried, createFigure, type Figure } from './menFigure'
+import { primed, shadowsToo } from './readyAhead'
 
 interface MenSceneProps {
   tier: DeviceTier
@@ -35,14 +36,20 @@ function Person({ tier, sparse, onReady }: { sparse: boolean } & Pick<MenScenePr
   useEffect(() => {
     let made: Figure | null = null
     let gone = false
-    createFigure(sparse ? 'sparse' : tier, get().gl.capabilities.getMaxAnisotropy()).then(
-      (next) => {
+    const { gl, camera, scene } = get()
+    createFigure(sparse ? 'sparse' : tier, gl.capabilities.getMaxAnisotropy())
+      .then(async (next) => {
         made = next
         if (gone) return next.dispose()
-        setFigure(next)
-      },
-      (error: unknown) => !gone && setFailure(error),
-    )
+        // A card that has never seen these shaders takes a second over them, and the page would stand still for it: here
+        // they are made side by side, out of its way.
+        const compile = () => gl.compile(next.root, camera, scene)
+        compile()
+        shadowsToo(gl, next.root, compile)
+        await primed(gl, () => gone)
+        if (!gone) setFigure(next)
+      })
+      .catch((error: unknown) => !gone && setFailure(error))
     return () => {
       gone = true
       made?.dispose()

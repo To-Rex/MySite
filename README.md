@@ -1928,7 +1928,8 @@ the scene's code (the `men-scene` plugin in `vite.config.ts` adds the hashed nam
 each when the last has finished: that alone was a third of the wait. `lib/menFiles.ts`
 reads the two files as they arrive and counts, and the page says how much has come
 where the hint will be. `WEIGHT` in it is what they weigh, because a server does not always say; a
-unit test weighs them. The scene fades in over the picture, which is then taken away, and only then does
+unit test weighs them. The shaders are made side by side before the figure is put in the room (`readyAhead.ts`, as on
+the walk): on a card that had never seen them the page used to stand still for a second. The scene fades in over the picture, which is then taken away, and only then does
 the camera begin to move. Without WebGL the picture stays, with a line that says why it does not turn.
 
 **The two files.** `src/assets/men/head.bin.gz` (0.4 MB) is numbers: a JSON
