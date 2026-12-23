@@ -7,6 +7,7 @@ import { finite } from '@/lib/scroll'
 import { chooseMen, menChoice, onMenChoice, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
 import { KEY, carried, createFigure, type Figure } from './menFigure'
+import { keepAdorned } from './menAdorn'
 import { createLife, type Life } from './menLife'
 import { GROUND, keepDressed } from './menWear'
 import { primed, shadowsToo } from './readyAhead'
@@ -125,10 +126,12 @@ function Person({ tier, sparse, posed, shown, onReady }: { sparse: boolean; pose
       gl.compile(root, camera, scene)
       await primed(gl, gone)
     }
-    return keepDressed(figure, { anisotropy: gl.capabilities.getMaxAnisotropy(), small: tier === 'low', compile }, () => {
+    const changed = () => {
       SHADOWS.due = ALL
       invalidate()
-    })
+    }
+    const stops = [keepDressed(figure, { anisotropy: gl.capabilities.getMaxAnisotropy(), small: tier === 'low', compile }, changed), keepAdorned(figure, compile, changed)]
+    return () => stops.forEach((stop) => stop())
   }, [figure, shown, tier, get])
   const whole = useRef(false)
   const pointed = useRef({ x: 0, y: 0, for: 0 })

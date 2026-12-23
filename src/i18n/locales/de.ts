@@ -272,6 +272,10 @@ export const de: Dictionary = {
     credit: 'Kopf: ICT-FaceKit (MIT) · Kleidung: MakeHuman-Community',
     choose: {
       view: { name: 'Ansicht', of: { near: 'Nah', waist: 'Bis zur Taille', whole: 'Ganze Figur', far: 'Aus 10 m' } },
+      hair: { name: 'Haare', of: { own: 'Meine eigenen', buzz: 'Sehr kurz', side: 'Seitenscheitel', quiff: 'Nach oben', curly: 'Lockig', long: 'Lang' } },
+      headwear: { name: 'Kopfbedeckung', of: { none: 'Keine', doppi: 'Doʻppi', cap: 'Kappe', beanie: 'Mütze', hat: 'Hut' } },
+      glasses: { name: 'Brille', of: { none: 'Keine', clear: 'Klar', round: 'Rund', dark: 'Sonnenbrille' } },
+      mask: { name: 'Maske', of: { none: 'Keine', medical: 'Medizinisch', black: 'Schwarz' } },
       clothes: { name: 'Kleidung', of: { jumper: 'Pullover', tshirt: 'T-Shirt', shirt: 'Hemd', jacket: 'Jacke', suit: 'Anzug', sport: 'Trainingsanzug' } },
       face: {
         name: 'Mimik',

@@ -549,7 +549,7 @@ body:has(.men-stage[data-ready='true']) .men-still {
   overflow-x: auto;
   scrollbar-width: none;
 }
-@media (orientation: portrait) {
+@media (orientation: portrait), (max-height: 619.98px) {
   .men-row {
     mask-image: linear-gradient(to right, transparent, #000 1rem calc(100% - 2.5rem), transparent);
   }

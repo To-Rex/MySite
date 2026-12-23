@@ -462,7 +462,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   const drawn = figure.head.geometry.index!
   for (const t of file.part('wall')) (drawn.array as Uint16Array).fill(0, t * 3, t * 3 + 3)
   drawn.needsUpdate = true
-  const skin = new Flesh(figure.head.geometry, Float32Array.from(figure.file.part('headPosition'), (v, i) => low[i % 3]! + (v / 65535) * span), headIndex, file.step, file.tone)
+  const skin = new Flesh(figure.head.geometry, figure.rest(), headIndex, file.step, file.tone)
   for (const name of SHAPES) skin.learn(name, file.part(name))
 
   // ---- the mouth
@@ -482,6 +482,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   // Behind closed lips there is nothing to draw.
   teeth.visible = false
   figure.root.add(teeth)
+  figure.surfaces = () => (teeth.visible ? [skin.at, mouth.at] : [skin.at])
 
   // ---- what goes with the skin
   const hairs = (['brows', 'lashes'] as const).map((name) => new Carried(figure.tufts[name], file.part(`${name}On`), headIndex, skin, low, span))
@@ -601,7 +602,10 @@ export async function createLife(figure: Figure): Promise<Life> {
     const half = 4 * shut * (1 - shut)
     const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, up: Math.max(0, eyes.y / 0.36) * (1 - shut), down: Math.max(0, -eyes.y / 0.5) * (1 - shut), brows: lift.value, ...much }
     shape(weights)
-    if (changed) within(much)
+    if (changed) {
+      within(much)
+      figure.stirred()
+    }
     return changed
   }
 
@@ -609,6 +613,7 @@ export async function createLife(figure: Figure): Promise<Life> {
     for (const name of FACES) much[name] = name === face ? 1 : 0
     shape(much)
     within(much)
+    figure.stirred()
   }
 
   return { live, pose }

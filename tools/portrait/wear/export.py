@@ -40,6 +40,10 @@ def to_skin(q):
     U=q['U'].copy()
     if q['name']=='neck': U[:,1]=U[:,1]*256/768; return U
     u,v=U.T; hand=v<.3; left=np.where(hand,u>.56,u>.49); u=np.where(left,np.where(hand,1.124-u,.761-u),u); return np.where(hand[:,None],np.stack([(u-.361)/.193*.5,1/3+(v-.012)/.185*2/3],1),np.stack([.5+(u-.009)/.258*.5,1/3+(v-.725)/.173*2/3],1))
+def joined(q):
+    """The foot of the neck goes on where the head's own skin ends: as light as that is there, and facing the same way."""
+    edge=pack.rim(HP,HI,np.c_[HEAD['LOOK'][:,0],HN]); P=q['P']; i=((np.arctan2(P[:,0],P[:,2]+.2)/(2*np.pi)+.5)*len(edge)).astype(int)%len(edge); y,o,n=edge[i,0],edge[i,1],edge[i,2:]; k=smooth(-4,0,P[:,1]-y); f=smooth(-1.5,0,P[:,1]-y)[:,None]; N=q['N']*(1-f)+n*f
+    return dict(q,O=q['O']*(1-k)+o*k,N=N/np.linalg.norm(N,axis=1,keepdims=True))
 def knit(q):
     """Along the columns of stitches, in centimetres over KNIT: up the body, and along each sleeve; and where they gather into ribs."""
     U=q['U'].copy(); e=q['F'][:,[0,1]]; L=np.linalg.norm(q['P'][e[:,0]]-q['P'][e[:,1]],axis=1); l=np.linalg.norm(U[e[:,0]]-U[e[:,1]],axis=1); cm=np.median(L/np.maximum(l,1e-6)); print('cm across the picture',cm.round(1)); return U,cm
@@ -57,6 +61,7 @@ def ready(name):
     ps=[]; o=OUTFITS[name]
     for q in np.load(f'w/{name}.npz',allow_pickle=True)['parts']:
         n=q['name']; q=dict(q)
+        if n=='neck': q=joined(q)
         if n in('hands','neck'): q['U']=to_skin(q); q['kind']='skin'; ps.append(q); continue
         q['kind']='cloth'; q.update({k:v for k,v in LOOK.get(n,{}).items()}); short=''.join(c for c in n if c.isalnum()).lower()
         if q.get('knit'): q['kind']='wool'; ps.append(woollen(q)); continue

@@ -8,6 +8,10 @@ import { useSyncExternalStore } from 'react'
 export const CHOICES = {
   view: ['near', 'waist', 'whole', 'far'],
   face: ['calm', 'smile', 'broad', 'laugh', 'bared', 'open', 'tongue', 'stern'],
+  hair: ['own', 'buzz', 'side', 'quiff', 'curly', 'long'],
+  headwear: ['none', 'doppi', 'cap', 'beanie', 'hat'],
+  glasses: ['none', 'clear', 'round', 'dark'],
+  mask: ['none', 'medical', 'black'],
   clothes: ['jumper', 'tshirt', 'shirt', 'jacket', 'suit', 'sport'],
 } as const
 

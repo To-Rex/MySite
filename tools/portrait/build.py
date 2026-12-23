@@ -133,6 +133,6 @@ np.savez('w/neck.npz',**NECK)
 f=(np.clip(NECK['face'].astype(np.float32),0,1)**(1/2.2)*255).round().astype(np.uint8); b_=(np.clip(NECK['back'].astype(np.float32),0,1)**(1/2.2)*255).round().astype(np.uint8); A2=np.zeros((2048,2560,3),np.uint8); A2[:,:2048]=f; b5=np.array(Image.fromarray(b_).resize((512,1024),Image.LANCZOS)); A2[:1024,2048:]=b5; A2[1024:,2048:]=b5[-1:]
 Image.fromarray(A2).save('w/skin.png'); Image.fromarray(A2).save('w/skin.webp',quality=86,method=6); import os; print('skin',os.path.getsize('w/skin.webp')//1024,'KB')
 
-np.savez('w/built.npz',P=P,NN=NN,LOOK=LOOK,idx=idx,wall=wl,low=lo_,span=sp_,brows=bq,lashes=lq,md=MX.data,mi=MX.indices,mp=MX.indptr)
+np.savez('w/built.npz',P=P,NN=NN,U=U,LOOK=LOOK,idx=idx,wall=wl,low=lo_,span=sp_,brows=bq,lashes=lq,md=MX.data,mi=MX.indices,mp=MX.indptr)
 print('hairline in front',[ (x_, round(float(p[(np.abs(p[:,0]-x_)<.4)&(p[:,2]>4)][:,1].min()),2) if ((np.abs(p[:,0]-x_)<.4)&(p[:,2]>4)).any() else None) for x_ in (-6,-4,-2,0,2,4,6)])
 import shutil; [shutil.copy('w/'+f,'../../src/assets/men/'+f) for f in ('head.bin.gz','skin.webp')]

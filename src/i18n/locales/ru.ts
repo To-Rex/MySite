@@ -272,6 +272,10 @@ export const ru: Dictionary = {
     credit: 'Голова: ICT-FaceKit (MIT) · Одежда: сообщество MakeHuman',
     choose: {
       view: { name: 'Вид', of: { near: 'Вблизи', waist: 'По пояс', whole: 'В полный рост', far: 'С 10 метров' } },
+      hair: { name: 'Волосы', of: { own: 'Мои', buzz: 'Очень коротко', side: 'На пробор', quiff: 'Наверх', curly: 'Кудри', long: 'Длинные' } },
+      headwear: { name: 'Головной убор', of: { none: 'Нет', doppi: 'Дуппи', cap: 'Кепка', beanie: 'Шапка', hat: 'Шляпа' } },
+      glasses: { name: 'Очки', of: { none: 'Нет', clear: 'Прозрачные', round: 'Круглые', dark: 'Тёмные' } },
+      mask: { name: 'Маска', of: { none: 'Нет', medical: 'Медицинская', black: 'Чёрная' } },
       clothes: { name: 'Одежда', of: { jumper: 'Свитер', tshirt: 'Футболка', shirt: 'Рубашка', jacket: 'Куртка', suit: 'Костюм', sport: 'Спортивный костюм' } },
       face: {
         name: 'Выражение лица',

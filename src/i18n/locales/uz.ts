@@ -273,6 +273,10 @@ export const uz: Dictionary = {
     credit: 'Bosh: ICT-FaceKit (MIT) · Kiyimlar: MakeHuman hamjamiyati',
     choose: {
       view: { name: 'Ko‘rinish', of: { near: 'Yaqindan', waist: 'Belgacha', whole: 'To‘liq bo‘y', far: '10 metrdan' } },
+      hair: { name: 'Soch', of: { own: 'O‘zimniki', buzz: 'Juda kalta', side: 'Yonga taralgan', quiff: 'Tepaga taralgan', curly: 'Jingalak', long: 'Uzun' } },
+      headwear: { name: 'Bosh kiyim', of: { none: 'Yo‘q', doppi: 'Do‘ppi', cap: 'Kepka', beanie: 'Shapka', hat: 'Shlyapa' } },
+      glasses: { name: 'Ko‘zoynak', of: { none: 'Yo‘q', clear: 'Tiniq', round: 'Yumaloq', dark: 'Quyoshdan' } },
+      mask: { name: 'Niqob', of: { none: 'Yo‘q', medical: 'Tibbiy', black: 'Qora' } },
       clothes: { name: 'Kiyim', of: { jumper: 'Sviter', tshirt: 'Futbolka', shirt: 'Ko‘ylak', jacket: 'Kurtka', suit: 'Kostyum', sport: 'Sport kiyimi' } },
       face: {
         name: 'Yuz ifodasi',

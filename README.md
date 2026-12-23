@@ -1975,6 +1975,23 @@ dressed, and is the same triangles as in the whole of it: when the rest comes no
 Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
 the clothes there is nothing, in the files either.
 
+**Hair, hats, glasses and a mask** (`menAdorn.ts`) are no files at all. Each is worked out from the head's own file the moment
+somebody asks for it, a few frames of work, so it fits this head, and costs nobody anything who does not ask. `Skull` in
+`menShape.ts` is how far out the head goes in every direction, counted from the corners of the skin and the roots of the hair
+and without the ears; everything is told as a direction and a height over that.
+
+- A haircut (`menHair.ts`) leaves every hair where it was found to grow, and says how long it is, which way it is combed and how high it
+  stands. Then they gather into locks, the more the nearer their tips: hairs that each lie for themselves are fur. Long hair lies elsewhere than it grows, and is lit as it
+  lies (`LAID`). Under short hair the skin has a shade where hair grows and nowhere else (`grown`), or the head looks shaved in patches.
+- A hat (`menHats.ts`) begins where a slanting cut through the head crosses the skin, `Hat.edge`. Hair over that line is pressed
+  flat, whichever cut it is, and no part of a crown comes nearer to the head than the hair does. The doʻppi is the one of Chust: four almonds, and sixteen arches round the band.
+- Glasses (`menGlasses.ts`) stand on this nose and hold on to these ears. A lens is only its gleam, laid over what is behind it.
+- The mask (`menMask.ts`) has no shape of its own. It is drawn tight over whatever is under it, skin, lips and tongue, and again whenever the
+  face changes, so that a jaw that goes down opens its pleats.
+
+`alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
+In a low window, a phone on its side, the buttons are one row under the chin instead of a column (`beside` in `globals.css`).
+
 **What made it look unlike the photographs.** The shape was bent on to outlines, and an outline says nothing
 of what is inside it: cheeks 2 to 4 mm too full, the bridge of the nose too deep, a wing of it too wide. It is now measured: the same
 spots of skin are found in photograph after photograph, and where the lines from the cameras to one spot meet is where it is
@@ -2018,17 +2035,15 @@ whorl outward and down.
 **Light.** The key lamp is wide, so it is four lamps with a quarter of the light
 each (two on a middling device, one on a weak one), and its shade has a soft
 edge. The one behind has a shadow too, or it shines through the head on to the side of the
-nose. Nothing in the room moves but the camera, so the shadows are drawn once,
-the hair's too, and kept: asked for once the figure is in the scene and no sooner, because a
+nose. The shadows are drawn once, the hair's too, and kept until the face or what is worn changes: asked for once the figure is in the scene and no sooner, because a
 frame drawn without it uses the asking up, and then there are none. A lamp goes round with the camera and comes up as it
 leaves the front, so that the side is lit when it is the side that is looked at.
 Where there is no graphics card at all and the processor draws, it does so with half the
 pixels each way, a third of the hair and no shadows.
 
-**Only the camera moves.** The face has one expression, the one in the
-photographs, and stays so: it is a likeness, and does not say or do anything the
-person did not. The camera sways until somebody takes hold of it; from then on,
-and with reduced motion, a frame is drawn only when something has changed.
+**The camera** sways until somebody takes hold of it, and from then on goes only where they take it. With reduced
+motion a frame is drawn only when something has changed. The portrait is a likeness: its faces are the person's
+own, and it does not say or do anything they did not.
 
 ### Canvases and the pointer
 

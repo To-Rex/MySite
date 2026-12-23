@@ -101,6 +101,38 @@ test('all of the person can be seen, and dressed otherwise', async ({ page }) =>
   await expect.poll(async () => apart(page, dark, await page.screenshot({ clip }))).toBeGreaterThan(60)
 })
 
+test('the hair can be cut, a hat, glasses and a mask put on, and all of it taken off again', async ({ page }) => {
+  test.slow()
+  const problems = watch(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  const { width, height } = page.viewportSize()!
+  // Told in centimetres from the middle of the head, which is the middle of the window.
+  const cm = height / (2 * Math.tan((19 * Math.PI) / 180) * 58 * Math.max(1, (0.72 * height) / width))
+  const seen = ([left, top, right, bottom]: readonly [number, number, number, number]) => page.screenshot({ clip: { x: width / 2 + left * cm, y: height / 2 - top * cm, width: (right - left) * cm, height: (top - bottom) * cm } })
+  const face = () => seen([-9, 17, 9, -8])
+  const choose = async (what: string, which: string) => {
+    await page.getByRole('button', { name: what, exact: true }).click()
+    await page.getByRole('group', { name: what, exact: true }).getByRole('radio', { name: which, exact: true }).check({ force: true })
+  }
+  await page.waitForTimeout(1500)
+  const before = await face()
+  for (const [what, which, where] of [
+    ['Hair', 'Curly', [-8, 18, 8, 14]],
+    ['Headwear', 'Hat', [-5, 11, 5, 7]],
+    ['Glasses', 'Sunglasses', [-7, 6, 7, 2]],
+    ['Mask', 'Surgical', [-4, 0, 4, -7]],
+  ] as const) {
+    const was = await seen(where)
+    await choose(what, which)
+    await expect.poll(async () => apart(page, was, await seen(where)), { message: which }).toBeGreaterThan(8)
+  }
+  for (const [what, which] of [['Mask', 'None'], ['Glasses', 'None'], ['Headwear', 'None'], ['Hair', 'My own']] as const) await choose(what, which)
+  await expect.poll(async () => apart(page, before, await face())).toBeLessThan(1)
+  expect(problems).toEqual([])
+})
+
 test('its face can be chosen, by keyboard too', async ({ page }) => {
   test.slow()
   await page.emulateMedia({ reducedMotion: 'reduce' })

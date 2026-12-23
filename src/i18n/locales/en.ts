@@ -272,6 +272,10 @@ export const en: Dictionary = {
     credit: 'Head: ICT-FaceKit (MIT) · Clothes: MakeHuman community',
     choose: {
       view: { name: 'View', of: { near: 'Close', waist: 'Waist up', whole: 'Full figure', far: 'From 10 m' } },
+      hair: { name: 'Hair', of: { own: 'My own', buzz: 'Buzz cut', side: 'Side part', quiff: 'Quiff', curly: 'Curly', long: 'Long' } },
+      headwear: { name: 'Headwear', of: { none: 'None', doppi: 'Doppi', cap: 'Cap', beanie: 'Beanie', hat: 'Hat' } },
+      glasses: { name: 'Glasses', of: { none: 'None', clear: 'Clear', round: 'Round', dark: 'Sunglasses' } },
+      mask: { name: 'Mask', of: { none: 'None', medical: 'Surgical', black: 'Black' } },
       clothes: { name: 'Clothes', of: { jumper: 'Jumper', tshirt: 'T-shirt', shirt: 'Shirt', jacket: 'Jacket', suit: 'Suit', sport: 'Tracksuit' } },
       face: {
         name: 'Expression',

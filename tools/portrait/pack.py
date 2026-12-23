@@ -1,5 +1,6 @@
 # Packs whole numbers so that gzip has something to find: what is written is how far each differs from the one before.
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 def zig(d): d=d.astype(np.int32); return ((d<<1)^(d>>31)).astype(np.uint32)&0xffff
 def planes(z): z=z.astype('<u2').reshape(-1); return (z&255).astype('u1').tobytes()+(z>>8).astype('u1').tobytes()
 def rows(a,shift=0,delta=True):
@@ -40,3 +41,7 @@ def morton(p,cell):
     for b in range(10):
         for c in range(3): k|=((q[:,c]>>b)&1)<<(3*b+c)
     return np.argsort(k,kind='stable')
+def rim(P,F,values,n=1024,soft=.05):
+    """Where the head's own skin ends below: n places round the neck, from behind over the right side to behind again, with how high the edge is there and its values."""
+    p=np.unique(P.round(4),axis=0,return_inverse=True)[1].reshape(-1); e=np.sort(p[np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]])],1); u,c=np.unique(e,axis=0,return_counts=True); at=np.zeros(p.max()+1,int); at[p]=np.arange(len(P)); b=at[np.unique(u[c==1])]; b=b[P[b,1]<-8]
+    th=np.arctan2(P[b,0],P[b,2]+.2); a=(np.arange(n)+.5)/n*2*np.pi-np.pi; o=np.argsort(th); x=np.r_[th[o]-2*np.pi,th[o],th[o]+2*np.pi]; t=np.c_[P[b,1],values[b]][o]; return np.stack([gaussian_filter1d(np.interp(a,x,np.tile(t[:,k],3)),soft/(2*np.pi)*n,mode='wrap') for k in range(t.shape[1])],1)

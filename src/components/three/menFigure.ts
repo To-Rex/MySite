@@ -159,21 +159,25 @@ export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: {
 /** Whether a collar stands round the neck, and shades it. */
 export const COLLAR = { collar: { value: 1 } }
 
+/** How much of the shade of hair cut short is on the scalp: none under the hair as it is, whose photographs have it. */
+export const CROPPED = { cropped: { value: 0 } }
+
 /** `face` is for the head, whose skin folds and has a collar round it; without, it is for the hands. */
 export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({ map, roughness: 0.52, ior: 1.4, envMapIntensity: 0.75 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, FOLDS, COLLAR)
+    Object.assign(shader.uniforms, FOLDS, COLLAR, CROPPED)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float collar;\nattribute ${face ? 'vec3 look' : 'float open'};\nvarying vec3 vLook;`)
+      .replace('#include <common>', `#include <common>\nuniform float collar;\nattribute ${face ? 'vec3 look;\nattribute float grown' : 'float open'};\nvarying vec3 vLook;\nvarying float vGrown;`)
       .replace(
         '#include <begin_vertex>',
         face
           ? /* glsl */ `#include <begin_vertex>
         vec3 rest = (modelMatrix * vec4(position, 1.0)).xyz;
         float hem = -8.5 - rest.z * (0.3615 + 0.0343 * rest.z) - rest.y;
-        vLook = vec3(clamp(look.x * (1.0 - 0.6 * collar * smoothstep(-0.9, 0.3, hem)) + shift.w, 0.0, 1.0), look.yz);`
-          : '#include <begin_vertex>\nvLook = vec3(open, 0.0, 0.15);',
+        vLook = vec3(clamp(look.x * (1.0 - 0.6 * collar * smoothstep(-0.9, 0.3, hem)) + shift.w, 0.0, 1.0), look.yz);
+        vGrown = grown;`
+          : '#include <begin_vertex>\nvLook = vec3(open, 0.0, 0.15);\nvGrown = 0.0;',
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -181,6 +185,8 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         /* glsl */ `#include <common>
         // x: how open to the room a place is, y: how thin (the ears), z: how oily.
         varying vec3 vLook;
+        varying float vGrown;
+        uniform float cropped;
         uniform sampler2D folds;
         uniform vec3 folded;`,
       )
@@ -190,7 +196,8 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
           ? '#include <map_fragment>'
           : /* glsl */ `#include <map_fragment>
         if (folded.x + folded.y + folded.z > 0.002 && vMapUv.x < 0.8)
-          diffuseColor.rgb *= exp(dot(vec3(fold(0.0), fold(1.0), fold(2.0)), folded) * vec3(1.35, 1.6, 1.65));`,
+          diffuseColor.rgb *= exp(dot(vec3(fold(0.0), fold(1.0), fold(2.0)), folded) * vec3(1.35, 1.6, 1.65));
+        diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, vec3(0.05, 0.039, 0.033)), vGrown * cropped);`,
       )
       .replace(
         '#include <map_pars_fragment>',
@@ -414,6 +421,8 @@ interface Strands {
   shine: number
   /** Whether the light on it depends on the scalp under it. */
   scalp: boolean
+  /** Whether it is long enough to lie elsewhere than where it grows, and be lit as it lies. */
+  laid?: boolean
 }
 
 /** Every hair is a ribbon that faces whoever looks, thinning to its tip along a curve of three points; a short one is finer. */
@@ -455,7 +464,7 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
     // Too many to sort, and of one colour, so that the order they are laid over each other in does not show.
     transparent: true,
     depthWrite: false,
-    defines: { CHILDREN: children, ...(o.scalp ? { SCALP: 1 } : {}) },
+    defines: { CHILDREN: children, ...(o.scalp ? { SCALP: 1 } : {}), ...(o.laid ? { LAID: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec3 root, bend, tip;
       uniform vec3 low;
@@ -471,7 +480,11 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
         // The hairs beside the one that was measured: each from its own root, meeting it a little at the tip.
         vec3 aside = vec3(own(id), own(id + 0.37), own(id + 0.71)) * 2.0 - 1.0;
         if (gl_InstanceID % CHILDREN > 0) { a += aside * spread; b += aside * spread * 1.1; c += aside.zxy * spread * 1.5; }
-        vScalp = normalize(a - vec3(0.0, 1.5, -0.5));
+        #ifdef LAID
+          vScalp = normalize(mix(mix(a, b, t), mix(b, c, t), t) - vec3(0.0, 1.5, -0.5));
+        #else
+          vScalp = normalize(a - vec3(0.0, 1.5, -0.5));
+        #endif
         #ifndef AT_REST
           vScalp = turned(vScalp, a);
           a = moved(a); b = moved(b); c = moved(c);
@@ -482,7 +495,12 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
         vec3 side = normalize(cross(along, away));
         // Never drawn thinner than a pixel can show, or it breaks into dots: what is thinner than that is fainter instead.
         float thin = min(width, 0.02 * distance(a, c)) * (1.0 - 0.8 * t * t), wide = max(thin, pixel * length(away) * 0.9);
-        vThin = thin / wide;
+        // Those on the far side of the head would be drawn over the near ones along its edge.
+        #ifdef LAID
+          vThin = thin / wide * smoothstep(-0.85, -0.45, dot(vScalp, normalize(away)));
+        #else
+          vThin = thin / wide * smoothstep(-0.5, -0.12, dot(vScalp, normalize(away)));
+        #endif
         vAlong = along;
         vAt = at;
         vUp = t;
@@ -498,7 +516,12 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
       vec3 lit(vec3 along, vec3 to, vec3 eye, vec3 lamp) {
         float tl = dot(along, to);
         vec3 h = normalize(to + eye);
-        float th = dot(along + vScalp * (vOwn - 0.5) * 0.22, h);
+        #ifdef LAID
+          // Long hair lies side by side: its gleam would be one sheet, but that no two lie quite alike.
+          float th = dot(along + vScalp * (vOwn - 0.5) * 0.5, h);
+        #else
+          float th = dot(along + vScalp * (vOwn - 0.5) * 0.22, h);
+        #endif
         float gleam = pow(sqrt(max(0.0, 1.0 - th * th)), 110.0) * 0.55 + pow(sqrt(max(0.0, 1.0 - th * th)), 24.0) * 0.07;
         #ifdef SCALP
           float open = smoothstep(-0.25, 0.75, dot(vScalp, to));
@@ -558,6 +581,15 @@ export interface Figure {
   bust: THREE.Mesh
   /** What grows on the skin, and goes where it goes. */
   tufts: Record<'brows' | 'lashes', Grown>
+  /** The hair as it is, and how to grow it out of other rows, counted from another corner. */
+  hair: Grown & { grow: (rows: Uint16Array<ArrayBuffer>, low: Vec, laid: boolean) => THREE.Mesh }
+  /** Where every corner of the skin is at rest, in centimetres. */
+  rest: () => Float32Array
+  /** The skin as it is now, and what is seen of the mouth: menLife.ts puts its own here. */
+  surfaces: () => Float32Array[]
+  /** To be told when a face has changed. Returns how not to be. */
+  onStir: (listener: () => void) => () => void
+  stirred: () => void
   dispose: () => void
 }
 
@@ -584,8 +616,10 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     geometry.setAttribute('position', new THREE.BufferAttribute(padded(file.part(`${name}Position`), 3), 4, true))
     geometry.setAttribute('normal', new THREE.BufferAttribute(directions(file.part(`${name}Normal`)), 4, true))
     geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${name}Uv`), 2, true))
-    if (name === 'head') geometry.setAttribute('look', new THREE.BufferAttribute(padded(file.part('headLook'), 3), 4, true))
-    else geometry.setAttribute('open', new THREE.BufferAttribute(file.part('bodyOpen'), 2, true))
+    if (name === 'head') {
+      geometry.setAttribute('look', new THREE.BufferAttribute(padded(file.part('headLook'), 3), 4, true))
+      geometry.setAttribute('grown', new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position!.count), 1, true))
+    } else geometry.setAttribute('open', new THREE.BufferAttribute(file.part('bodyOpen'), 2, true))
     geometry.setIndex(new THREE.BufferAttribute(file.part(`${name}Index`), 1))
     const mesh = new THREE.Mesh(geometry, material)
     // The file's 16 bits run over one cube around everything.
@@ -620,7 +654,12 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     root.add(mesh)
     return { points, mesh }
   }
-  root.add(strands(file, tufts(file, 'hair'), { ...HAIR[tier], spread: 0.16, color: '#0d0b0b', shine: 0.05, scalp: true }))
+  const locks = tufts(file, 'hair')
+  const grow = (rows: Uint16Array<ArrayBuffer>, low: Vec, laid: boolean) => strands({ low, span: file.span }, rows, { ...HAIR[tier], ...(laid ? { bends: HAIR[tier].bends + 3 } : {}), spread: 0.16, color: '#0d0b0b', shine: 0.05, scalp: true, laid })
+  const hair = { points: locks, mesh: grow(locks, file.low, false), grow }
+  root.add(hair.mesh)
+  const rest = Float32Array.from(file.part('headPosition'), (v, i) => file.low[i % 3]! + (v / 65535) * file.span)
+  const listeners = new Set<() => void>()
 
   return {
     root,
@@ -628,6 +667,14 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     head,
     eyes,
     bust,
+    hair,
+    rest: () => rest,
+    surfaces: () => [rest],
+    onStir: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    stirred: () => listeners.forEach((tell) => tell()),
     tufts: {
       brows: grown('brows', { bends: 3, width: 0.0075, color: '#17110e', shine: 0.03, scalp: false }),
       lashes: grown('lashes', { bends: 5, width: 0.011, color: '#0f0b0a', shine: 0.015, scalp: false }),
