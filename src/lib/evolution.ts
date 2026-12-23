@@ -22,7 +22,7 @@ export const ERA_FROM: Record<Era, number> = { fire: 0, hunt: 0.2, field: 0.47, 
 
 /**
  * Where on the walk each era's still is taken: what is shown until the scene
- * is ready (`content/walkStills.ts`, `scripts/walk-stills.mjs`).
+ * is ready (`content/walkStills.ts`, `scripts/stills.mjs`).
  */
 export const STILL_AT: Record<Era, number> = { fire: 0, hunt: 0.33, field: 0.57, city: 0.78, now: 0.9 }
 

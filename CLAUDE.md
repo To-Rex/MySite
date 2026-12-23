@@ -6,8 +6,8 @@ Everything 3D is procedural, and so is all the sound, with two exceptions: the l
 other people made, or are made here from CC0 and CC BY photographs (`tools/car-models/photo/`). Both are prepared to
 one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic); and the portrait at `/men` is made
 from photographs of its subject (`tools/portrait/`, `src/assets/men/`). **Those photographs are private: never commit them,
-nor send them anywhere.** The only other pictures are of the walk itself, shown
-until its scene is ready (`src/assets/walk/`, remade with `npm run stills`). There are no other model, texture or audio files.
+nor send them anywhere.** The only other pictures are of the walk and the portrait themselves, shown
+until their scenes are ready (`src/assets/walk/`, `src/assets/men/still-*`, remade with `npm run stills`). There are no other model, texture or audio files.
 
 ## Commands
 
@@ -20,7 +20,7 @@ npm run build      # tsc + vite build + dist/_headers (CSP) + robots/sitemap rew
 npm run test:dist  # tests on dist/ — needs the build
 npm run test:e2e   # Playwright against dist/ with production headers, desktop + phone (~1 min)
 npm run shots      # screenshots of every section into test-results/shots/ (not a test)
-npm run stills     # retakes the walk's stand-in pictures from dist/; after the walk's look changes
+npm run stills     # retakes the walk's and /men's stand-in pictures from dist/ (`-- men` for one); after their look changes
 npm run verify     # all of the above in order; what CI runs
 ```
 
@@ -53,7 +53,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | `Valley.tsx`, `ValleyScene.tsx`, `valley*.ts(x)`, `lib/valley.ts`, `glowPass.ts` | The extinction cinematic (The cast, The crater, The fire, The meadow, The ranges, What it costs, Quality, Sound) |
 | `404.html`, `NotFound*.tsx`, `notFound*.ts`, `lib/notFound.ts` | The 404 page |
 | `src/features/sound/*` | The 404 page → Sound · The extinction cinematic → Sound |
-| `men.html`, `Men*.tsx`, `menFigure.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
+| `men.html`, `Men*.tsx`, `menFigure.ts`, `lib/menFiles.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |

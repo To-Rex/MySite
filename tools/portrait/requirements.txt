@@ -4,3 +4,4 @@ pillow
 torch
 rembg
 onnxruntime
+scikit-image

@@ -1,3 +1,4 @@
+# What every step shares: the model, its layout, and a small rasteriser.
 import numpy as np, json, os, sys
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../car-models/photo'))
 from car import raster

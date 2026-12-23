@@ -30,7 +30,7 @@ npm test          # unit tests — reads the source, takes a few seconds
 npm run test:dist # tests on the build output — run `npm run build` first
 npm run test:e2e  # browser tests against dist/, on a desktop and a phone
 npm run shots     # a screenshot of every section into test-results/shots/
-npm run stills    # takes the pictures the long walk shows until it is ready (after a build)
+npm run stills    # takes the pictures the long walk and /men show until they are ready (after a build)
 npm run verify    # everything above, in order — the same thing CI runs
 ```
 
@@ -1906,7 +1906,7 @@ energy where it should, but whether it is frightening is for someone to listen t
 ### The /men page
 
 `/men` is a portrait: the head and shoulders of the person the site is about,
-made from seven of their own photographs, which a visitor can turn and come
+made from twenty-three of their own photographs, which a visitor can turn and come
 close to. It is reached by typing the address. Nothing on the site links to it,
 it says `noindex`, and it is in neither the sitemap nor `robots.txt` (naming it
 there would be telling everybody). That hides it from search, not from people:
@@ -1919,21 +1919,42 @@ carry the other. Netlify answers `/men` with `dist/men.html`, and
 `MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
 lamps, `menFigure.ts` the person.
 
-**The two files.** `src/assets/men/head.bin.gz` (1 MB) is numbers: a JSON
-header, then arrays of 16 bits for the head, the jumper, the eyes' lids and three
-points for every hair. `skin.webp` (260 kB) is the colour of the skin with the light
+**Nobody waits for it.** `men.html` opens with a picture of the portrait, taken from the
+scene itself (`npm run stills -- men`, with nothing behind it, so that it lies on the paper roll of
+either theme): one for a wide window, one for a phone, laid by CSS exactly where the scene
+will draw the same thing. So there is a face on the page before any script has
+run. The document itself also asks for everything the portrait is made of, both files and
+the scene's code (the `men-scene` plugin in `vite.config.ts` adds the hashed names), rather than
+each when the last has finished: that alone was a third of the wait. `lib/menFiles.ts`
+reads the two files as they arrive and counts, and the page says how much has come
+where the hint will be. `WEIGHT` in it is what they weigh, because a server does not always say; a
+unit test weighs them. The scene fades in over the picture, which is then taken away, and only then does
+the camera begin to move. Without WebGL the picture stays, with a line that says why it does not turn.
+
+**The two files.** `src/assets/men/head.bin.gz` (0.4 MB) is numbers: a JSON
+header, then tables of 16 bits for the head, the jumper and three points for every hair. It was
+a megabyte of the same numbers. What is written now is the step from each row to the next, with
+neighbours on the head next to each other in the file, the low bytes together and then the high ones, which is
+what gzip can do something with; directions are two numbers instead of three, and a hair is where it
+stands and how far it goes from there. `readHead` in `menFigure.ts` undoes it, `tools/portrait/pack.py` does it.
+`skin.webp` (270 kB) is the colour of the skin with the light
 of the room taken out, so that the lamps here can light it again. `tools/portrait/`
 makes both; its README says how, and why the photographs are not in the repo.
 The shape starts from ICT-FaceKit's head (MIT), so the page links to
 `public/men-licence.txt`, which has to stay.
 
-**What made it look heavier than the photographs.** Four things. In profile the outermost edge of the head had been fitted to the photograph's
-outline, and beside the mouth that edge is the cheek, so the cheeks were pulled out to where the
-lips are: `fit.py` now ties the middle of the face to its own traced line. The camera stood
-farther off than the one that took the photographs, which flattens a face, so it stands 58 cm
-away. Neutral tone mapping took a constant from every colour, which on brown skin is a
-heavier, redder jaw, so it is linear. And the underside of the chin was as light as the chin, which reads as
-a second one: `build.py` shades it, and `atlas.py` carries the beard on under it.
+**Hair, brows, lashes, eyes, jumper and skin are each a mesh and a material of their own**, by name in the file,
+so that one of them can one day be another without the rest being touched.
+
+**What made it look unlike the photographs.** The shape was bent on to outlines, and an outline says nothing
+of what is inside it: cheeks 2 to 4 mm too full, the bridge of the nose too deep, a wing of it too wide. It is now measured: the same
+spots of skin are found in photograph after photograph, and where the lines from the cameras to one spot meet is where it is
+(`tools/portrait/README.md`). The surface is within a third of a millimetre of those points. The camera
+stands 58 cm away, as the one that took the photographs did, because from farther a face is flatter and wider.
+Tone mapping is linear: the neutral curve took a constant from every colour, which on brown skin is a heavier,
+redder jaw. The underside of the chin is shaded by `build.py`, or it reads as a second one.
+Lashes that lay across the lids in the photographs are taken off the skin by `atlas.py`, because the lashes here are real ones and
+those were seen twice; so are the shade on the wings of the nose and behind the ears, which the lamps make here.
 
 **Skin.** Light goes into skin and comes out beside where it went in, the red of
 it furthest. So the diffuse part is worked out once for each colour, red with a
@@ -1949,7 +1970,10 @@ photographed: in the photographs it is full of reflections. The view is bent at
 the dome over it, so it stays behind the surface when the camera goes round.
 
 **Hair.** 21 000 measured hairs and up to three more beside each, every one a ribbon that faces
-the camera and is never thinner than a pixel can show. Their shine is Kajiya and Kay's.
+the camera. None is drawn thinner than a pixel can show, or it breaks into dots; a hair that is
+thinner is fainter instead, by as much. That is what makes it, the brows and the lashes soft: as solid ribbons
+they were wire, and a head of them was black. They are laid over each other unsorted, which does not show, for they are one
+colour. The black is measured too: hair in the photographs is a dark grey-brown with a grey shine. Their shine is Kajiya and Kay's.
 Where they start is read off the photographs; which way they go is from the
 whorl outward and down.
 

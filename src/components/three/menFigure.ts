@@ -1,20 +1,13 @@
 import * as THREE from 'three'
 import type { DeviceTier } from '@/hooks/useDeviceTier'
-import headUrl from '@/assets/men/head.bin.gz?url'
-import skinUrl from '@/assets/men/skin.webp'
+import { menFiles } from '@/lib/menFiles'
 
 /**
  * The person of the `/men` page: a head, a jumper, two eyes and every hair,
- * out of two files made from seven photographs (README → The /men page). The
- * first is numbers only, the second the skin's own colour with the light of
+ * out of two files made from twenty-three photographs (README → The /men page).
+ * The first is numbers only, the second the skin's own colour with the light of
  * the room taken out of it, so that the lamps here can light it again.
  */
-
-interface Slice {
-  type: 'Uint16Array' | 'Int16Array' | 'Uint8Array'
-  at: number
-  length: number
-}
 
 type Vec = [number, number, number]
 
@@ -25,38 +18,113 @@ interface Eye {
   lower: Vec[]
 }
 
-type Part = `${'head' | 'body'}${'Position' | 'Normal' | 'Uv' | 'Index'}` | 'headLook' | 'hair' | 'brows' | 'lashes'
+type Tuft = 'hair' | 'brows' | 'lashes'
+type Part = `${'head' | 'body'}${'Position' | 'Normal' | 'Uv' | 'Index'}` | 'headLook' | `${Tuft}${'Root' | 'Way'}`
+
+/** One table of the file: `count` rows of `stride` numbers, without their last `shift` bits. No stride, and it is an index. */
+interface Slice {
+  at: number
+  count: number
+  stride?: number
+  shift?: number
+  /** Written as they are, not as steps from row to row. */
+  plain?: 1
+}
 
 export interface HeadFile {
   low: Vec
   span: number
   eyes: Eye[]
-  arrays: Record<Part, Slice>
-  buffer: ArrayBuffer
-  base: number
+  part: (name: Part) => Uint16Array<ArrayBuffer>
 }
 
-/** The file: the length of a JSON header, the header, then the arrays it names. */
+/**
+ * The file: the length of a JSON header, the header, then the tables it names.
+ * Neighbours in a table are neighbours on the head, so what is written is the
+ * step from one to the next, the low bytes of a column together and then its
+ * high ones: that is what makes a megabyte of numbers pack into four tenths.
+ */
 export function readHead(buffer: ArrayBuffer): HeadFile {
   const length = new DataView(buffer).getUint32(0, true)
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as Omit<HeadFile, 'buffer' | 'base'>
-  return { ...header, buffer, base: 4 + length }
+  const { arrays, ...rest } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as Omit<HeadFile, 'part'> & { arrays: Record<Part, Slice> }
+  const part = (name: Part) => {
+    const { at, count, stride = 1, shift = 0, plain } = arrays[name]
+    const all = count * stride
+    const bytes = new Uint8Array(buffer, 4 + length + at, all * 2)
+    const out = new Uint16Array(all)
+    if (!arrays[name].stride) {
+      // Corners are numbered as they are first met; written is how far each is behind the next new one.
+      for (let i = 0, next = 0; i < all; i++) if ((out[i] = next - (bytes[i]! | (bytes[all + i]! << 8))) === next) next++
+      return out
+    }
+    let i = 0
+    for (let column = 0; column < stride; column++) {
+      for (let row = 0, sum = 0; row < count; row++, i++) {
+        const step = bytes[i]! | (bytes[all + i]! << 8)
+        const signed = (step >>> 1) ^ -(step & 1)
+        sum = plain ? signed : sum + signed
+        out[row * stride + column] = sum << shift
+      }
+    }
+    return out
+  }
+  return { ...rest, part }
 }
 
-const VIEWS = { Uint16Array, Int16Array, Uint8Array }
-
-export function part(file: HeadFile, name: Part): Uint16Array | Int16Array | Uint8Array {
-  const { type, at, length } = file.arrays[name]
-  return new VIEWS[type](file.buffer, file.base + at, length)
+/** The same rows with room after each, up to the four numbers a graphics card reads at once. */
+function padded(rows: Uint16Array, stride: number): Uint16Array<ArrayBuffer> {
+  const out = new Uint16Array((rows.length / stride) * 4)
+  for (let i = 0, o = 0; i < rows.length; i += stride, o += 4) for (let k = 0; k < stride; k++) out[o + k] = rows[i + k]!
+  return out
 }
 
-async function download(): Promise<HeadFile> {
-  const response = await fetch(headUrl)
-  if (!response.ok) throw new Error(`${headUrl}: ${response.status}`)
-  const bytes = new Uint8Array(await response.arrayBuffer())
+/** A direction is written as where it lands on a square: an octahedron unfolded. */
+function directions(square: Uint16Array): Int16Array<ArrayBuffer> {
+  const out = new Int16Array(square.length * 2)
+  for (let i = 0, o = 0; i < square.length; i += 2, o += 4) {
+    let x = square[i]! / 32767.5 - 1
+    let y = square[i + 1]! / 32767.5 - 1
+    const z = 1 - Math.abs(x) - Math.abs(y)
+    const over = Math.max(0, -z)
+    x -= Math.sign(x) * over
+    y -= Math.sign(y) * over
+    const size = 32767 / Math.hypot(x, y, z)
+    out.set([x * size, y * size, z * size], o)
+  }
+  return out
+}
+
+/** Every hair as three points, out of where it stands and how far it goes from there. */
+export function tufts(file: HeadFile, name: Tuft): Uint16Array<ArrayBuffer> {
+  const root = file.part(`${name}Root`)
+  const way = file.part(`${name}Way`)
+  const out = new Uint16Array(root.length * 3)
+  for (let i = 0, o = 0; i < root.length; i += 3, o += 9) {
+    for (let k = 0; k < 3; k++) {
+      out[o + k] = root[i + k]!
+      out[o + 3 + k] = root[i + k]! + way[i * 2 + k]!
+      out[o + 6 + k] = root[i + k]! + way[i * 2 + 3 + k]!
+    }
+  }
+  return out
+}
+
+async function unpack(file: Promise<Blob>): Promise<HeadFile> {
+  const blob = await file
   // A server may have unpacked it on the way: gzip gives itself away by its first two bytes.
-  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return readHead(bytes.buffer)
-  return readHead(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const [first, second] = new Uint8Array(await blob.slice(0, 2).arrayBuffer())
+  if (first !== 0x1f || second !== 0x8b) return readHead(await blob.arrayBuffer())
+  return readHead(await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+}
+
+/** Decoded off the page's own thread, which has a figure to put together meanwhile. */
+async function paint(file: Promise<Blob>): Promise<THREE.Texture> {
+  const texture = new THREE.Texture(await createImageBitmap(await file))
+  // Browsers disagree on turning a bitmap over, so the file's coordinates are read from the top instead.
+  texture.flipY = false
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.needsUpdate = true
+  return texture
 }
 
 /** How much of the hair is drawn, and how smoothly each one bends. */
@@ -252,7 +320,7 @@ function eyeMaterial(eye: Eye, turned: THREE.Quaternion): THREE.MeshPhysicalMate
         /* glsl */ `
         vec3 into = normalize(vAt - vFrom);
         float r = length(vAt.xy);
-        vec3 white = mix(vec3(0.56, 0.5, 0.45), vec3(0.62, 0.36, 0.29), smoothstep(0.25, 0.95, dot(normalize(vAt), nose)) * 0.75);
+        vec3 white = mix(vec3(0.45, 0.425, 0.39), vec3(0.54, 0.33, 0.27), smoothstep(0.45, 1.0, dot(normalize(vAt), nose)) * 0.6);
         float vein = smoothstep(0.80, 0.98, 1.0 - abs(cloud(vec2(atan(vAt.y, vAt.x) * 5.0, r * 2.5) + cloud(vAt.xy * 6.0)) - 0.5) * 2.0);
         white = mix(white, vec3(0.5, 0.16, 0.12), vein * 0.2 * smoothstep(0.75, 1.3, r));
         // Through the clear dome, bent as water bends it, down to the iris lying flat behind.
@@ -262,14 +330,14 @@ function eyeMaterial(eye: Eye, turned: THREE.Quaternion): THREE.MeshPhysicalMate
         float d = length(q) / ${IRIS.toFixed(3)};
         float angle = atan(q.y, q.x);
         float fibres = cloud(vec2(angle * 26.0, d * 3.0)) * 0.6 + cloud(vec2(angle * 61.0, d * 5.0)) * 0.4;
-        vec3 brown = mix(vec3(0.026, 0.014, 0.0095), vec3(0.07, 0.04, 0.024), fibres * smoothstep(1.0, 0.45, d));
-        brown = mix(brown, vec3(0.075, 0.036, 0.018), smoothstep(0.62, 0.42, d) * 0.5);
+        vec3 brown = mix(vec3(0.02, 0.0115, 0.008), vec3(0.052, 0.03, 0.019), fibres * smoothstep(1.0, 0.45, d));
+        brown = mix(brown, vec3(0.056, 0.028, 0.015), smoothstep(0.62, 0.42, d) * 0.5);
         brown *= mix(0.22, 1.0, smoothstep(1.02, 0.80, d));
         brown = mix(vec3(0.0025), brown, smoothstep(0.33, 0.37, d + fibres * 0.02));
         diffuseColor.rgb = mix(brown, white, smoothstep(${(IRIS * 0.93).toFixed(3)}, ${(IRIS * 1.07).toFixed(3)}, r));
         float nearUp = 9.0, nearLow = 9.0;
         for (int i = 0; i < 7; i++) { nearUp = min(nearUp, away(vAt, upper[i], upper[i + 1])); nearLow = min(nearLow, away(vAt, lower[i], lower[i + 1])); }
-        float shade = mix(0.36, 1.0, smoothstep(0.0, 0.5, nearUp)) * mix(0.5, 1.0, smoothstep(0.0, 0.2, nearLow));
+        float shade = mix(0.2, 1.0, smoothstep(0.0, 0.55, nearUp)) * mix(0.5, 1.0, smoothstep(0.0, 0.2, nearLow));
         diffuseColor.rgb *= vec3(pow(shade, 0.85), shade, shade);`,
       )
       .replace('#include <aomap_fragment>', '// The board under the chin is for the skin: seen in the eye it would cloud it.\nreflectedLight.indirectSpecular *= smoothstep(0.05, 0.42, nearUp) * smoothstep(-0.25, 0.1, reflect(-geometryViewDir, normal).y);\nreflectedLight.directSpecular *= smoothstep(0.02, 0.2, nearUp);')
@@ -290,8 +358,8 @@ interface Strands {
 }
 
 /** Every hair is a ribbon that faces whoever looks, thinning to its tip along a curve of three points. */
-function strands(file: HeadFile, name: 'hair' | 'brows' | 'lashes', o: Strands): THREE.Mesh {
-  const all = part(file, name) as Uint16Array
+function strands(file: HeadFile, name: Tuft, o: Strands): THREE.Mesh {
+  const all = tufts(file, name)
   const each = 9
   const every = o.every ?? 1
   const count = Math.floor(all.length / each / every)
@@ -325,13 +393,16 @@ function strands(file: HeadFile, name: 'hair' | 'brows' | 'lashes', o: Strands):
       fill: { value: FILL.clone().normalize() },
       rim: { value: RIM.clone().normalize() },
     },
+    // Too many to sort, and of one colour, so that the order they are laid over each other in does not show.
+    transparent: true,
+    depthWrite: false,
     defines: { CHILDREN: children, ...(o.scalp ? { SCALP: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec3 root, bend, tip;
       uniform vec3 low;
       uniform float span, width, spread, pixel;
       varying vec3 vAlong, vAt, vScalp;
-      varying float vUp, vOwn;
+      varying float vUp, vOwn, vThin;
       float own(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
       void main() {
         float t = position.y;
@@ -344,8 +415,9 @@ function strands(file: HeadFile, name: 'hair' | 'brows' | 'lashes', o: Strands):
         vec3 along = normalize(mix(b - a, c - b, t) + 1e-5);
         vec3 away = cameraPosition - at;
         vec3 side = normalize(cross(along, away));
-        // Never thinner than a pixel can show, or it breaks into dots.
-        float wide = max(width * (1.0 - 0.75 * t * t), pixel * length(away) * 0.55);
+        // Never drawn thinner than a pixel can show, or it breaks into dots: what is thinner than that is fainter instead.
+        float thin = width * (1.0 - 0.8 * t * t), wide = max(thin, pixel * length(away) * 0.9);
+        vThin = thin / wide;
         vAlong = along;
         vAt = at;
         vScalp = normalize(a - vec3(0.0, 1.5, -0.5));
@@ -357,7 +429,7 @@ function strands(file: HeadFile, name: 'hair' | 'brows' | 'lashes', o: Strands):
       uniform vec3 color, key, fill, rim;
       uniform float shine;
       varying vec3 vAlong, vAt, vScalp;
-      varying float vUp, vOwn;
+      varying float vUp, vOwn, vThin;
       // Kajiya and Kay: a hair is a thin cylinder, and shines in a cone about itself.
       vec3 lit(vec3 along, vec3 to, vec3 eye, vec3 lamp) {
         float tl = dot(along, to);
@@ -381,7 +453,7 @@ function strands(file: HeadFile, name: 'hair' | 'brows' | 'lashes', o: Strands):
           vec3 room = vec3(0.6);
         #endif
         vec3 sum = color * room * 0.9 + lit(along, key, eye, vec3(2.3, 2.2, 2.05)) + lit(along, fill, eye, vec3(0.4, 0.42, 0.46)) + lit(along, rim, eye, vec3(1.5, 1.55, 1.7));
-        gl_FragColor = vec4(sum * deep * (0.72 + 0.56 * vOwn), 1.0);
+        gl_FragColor = vec4(sum * deep * (0.72 + 0.56 * vOwn), vThin);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -389,7 +461,11 @@ function strands(file: HeadFile, name: 'hair' | 'brows' | 'lashes', o: Strands):
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false
   mesh.castShadow = true
+  // After the jumper, which is drawn with the transparent things too.
+  mesh.renderOrder = 1
   const shade = material.clone()
+  // In the shadow a hair is as wide as the shadow's own points, no wider.
+  shade.uniforms.pixel!.value = 0.004
   shade.fragmentShader = 'void main() { gl_FragColor = vec4(1.0); }'
   mesh.customDepthMaterial = shade
   mesh.onBeforeRender = (renderer, _scene, camera) => {
@@ -413,18 +489,18 @@ export interface Figure {
 }
 
 export async function createFigure(tier: keyof typeof HAIR, anisotropy: number): Promise<Figure> {
-  const [file, skin] = await Promise.all([download(), new THREE.TextureLoader().loadAsync(skinUrl)])
-  skin.colorSpace = THREE.SRGBColorSpace
+  const files = menFiles()
+  const [file, skin] = await Promise.all([unpack(files.head), paint(files.skin)])
   skin.anisotropy = Math.min(8, anisotropy)
   const root = new THREE.Group()
 
   const solid = (name: 'head' | 'body', material: THREE.Material) => {
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(part(file, `${name}Position`), 4, true))
-    geometry.setAttribute('normal', new THREE.BufferAttribute(part(file, `${name}Normal`), 4, true))
-    geometry.setAttribute('uv', new THREE.BufferAttribute(part(file, `${name}Uv`), 2, true))
-    if (name === 'head') geometry.setAttribute('look', new THREE.BufferAttribute(part(file, 'headLook'), 4, true))
-    geometry.setIndex(new THREE.BufferAttribute(part(file, `${name}Index`), 1))
+    geometry.setAttribute('position', new THREE.BufferAttribute(padded(file.part(`${name}Position`), 3), 4, true))
+    geometry.setAttribute('normal', new THREE.BufferAttribute(directions(file.part(`${name}Normal`)), 4, true))
+    geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${name}Uv`), 2, true))
+    if (name === 'head') geometry.setAttribute('look', new THREE.BufferAttribute(padded(file.part('headLook'), 3), 4, true))
+    geometry.setIndex(new THREE.BufferAttribute(file.part(`${name}Index`), 1))
     const mesh = new THREE.Mesh(geometry, material)
     // The file's 16 bits run over one cube around everything.
     mesh.scale.setScalar(file.span)
@@ -448,14 +524,15 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
 
   const hair = HAIR[tier]
   root.add(
-    strands(file, 'hair', { ...hair, spread: 0.16, color: '#070707', shine: 0.062, scalp: true }),
-    strands(file, 'brows', { bends: 3, width: 0.008, color: '#080605', shine: 0.02, scalp: false }),
-    strands(file, 'lashes', { bends: 5, width: 0.011, color: '#030303', shine: 0.012, scalp: false }),
+    strands(file, 'hair', { ...hair, spread: 0.16, color: '#0d0b0b', shine: 0.05, scalp: true }),
+    strands(file, 'brows', { bends: 3, width: 0.0075, color: '#17110e', shine: 0.03, scalp: false }),
+    strands(file, 'lashes', { bends: 5, width: 0.0095, color: '#0f0b0a', shine: 0.015, scalp: false }),
   )
 
   return {
     root,
     dispose: () => {
+      ;(skin.image as ImageBitmap).close()
       skin.dispose()
       root.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return

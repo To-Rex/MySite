@@ -1,6 +1,7 @@
 # After the anatomical fit: bends the head freely, as little as it can, onto curves traced by hand, the ears, the outlines, and whatever pairs of points there are.
 import sys, scipy.sparse as sp, scipy.sparse.linalg as spl
 from scipy.sparse.csgraph import dijkstra
+import fit
 from fit import *
 f4=F4[:11144]; E=np.concatenate([np.stack([f4[:,a],np.where(f4[:,b_]<0,f4[:,0],f4[:,b_])],-1) for a,b_ in((0,1),(1,2),(2,3),(3,0))]); E=E[(E>=0).all(1)&(E[:,0]!=E[:,1])]; E=np.unique(np.sort(E,1),axis=0)
 A=sp.coo_matrix((np.ones(len(E)),(E[:,0],E[:,1])),(NV,NV)); A=(A+A.T).tocsr(); deg=np.asarray(A.sum(1)).ravel(); L1=sp.diags(np.where(deg>0,1.,0))-sp.diags(1/np.maximum(deg,1))@A; L2=(L1@L1).tocsr()
@@ -49,7 +50,7 @@ def rows(X,v,pose_v,extra=()):
     if v in JAW: d,i=cKDTree(q:=dense(JAW[v])).query(p[jaw]); t=np.gradient(q,axis=0)[i]; n=np.stack([t[:,1],-t[:,0]],-1); n/=np.linalg.norm(n,axis=1,keepdims=True)+1e-9; k=(i>3)&(i<len(q)-4); R.append((np.stack([jaw[k]]*3,-1),np.tile([1.,0,0],(k.sum(),1)),q[i][k],n[k],np.full(k.sum(),.03)))
     if v in lm:
         k=np.array(range(17,68)) if v!=3 else np.array(range(17,36)); i=np.array(L68)[k]; w_=np.where(k<27,.03,np.where(k<31,.12,np.where(k<36,.02,.08))); R.append((np.stack([i]*3,-1),np.tile([1.,0,0],(len(i),1)),lm[v][np.array(MP68)[k]],np.full((len(i),2),np.nan),w_))
-    else:
+    elif v in side:
         i=np.array([a for a,_ in side[v]]); R.append((np.stack([i]*3,-1),np.tile([1.,0,0],(len(i),1)),np.array([c for _,c in side[v]],float),np.full((len(i),2),np.nan),np.where(np.arange(len(i))<11,.12,.05)))
     m=[a.numpy() for a in matches(torch.tensor(X,dtype=torch.float32),v)]; R.append((m[0],m[1],m[2],m[3],np.where(m[4]>1,.4,np.where(m[4]==1,.14,.04))))
     R+=list(extra)
@@ -60,13 +61,13 @@ def plate(X):
     for a,b_,c in ((0,1,2),(1,2,0),(2,0,1)):
         u=X[T[:,a]]-X[T[:,c]]; w=X[T[:,b_]]-X[T[:,c]]; ar=np.linalg.norm(np.cross(u,w),axis=1); k=np.clip((u*w).sum(1)/np.maximum(ar,1e-6),.05,4)/2; I+=[T[:,a],T[:,b_]]; J+=[T[:,b_],T[:,a]]; C+=[k,k]; np.add.at(A3,T[:,a],ar/6)
     Q=sp.coo_matrix((np.concatenate(C),(np.concatenate(I),np.concatenate(J))),(NV,NV)).tocsr(); return sp.diags(np.asarray(Q.sum(1)).ravel())-Q,np.maximum(A3,1e-3)
-S_,AREA=plate(B[:NV]); soft=np.zeros(NV); soft[LIPS]=1; soft[4550:5511]=1; soft[(np.abs(B[:NV,0])>6.5)&(np.abs(B[:NV,2])<5)]=1; soft[np.unique(np.concatenate([path(l(36,37,38,39,40,41,36)),path(l(42,43,44,45,46,47,42))]))]=1
+S_,AREA=plate(B[:NV]); soft=np.zeros(NV); soft[LIPS]=1; soft[4550:5511]=1; soft[dijkstra(G,indices=np.r_[rim,mir[rim]],min_only=True)<1.7]=1; soft[np.unique(np.concatenate([path(l(36,37,38,39,40,41,36)),path(l(42,43,44,45,46,47,42))]))]=1
 for _ in range(3): soft=np.maximum(soft*(soft==1),(A@soft)/np.maximum(deg,1))
 def stiff(plain,fine): return np.exp(np.log(plain)*(1-soft)+np.log(fine)*soft)
-def solve(X0,off,D,pose,lam=(40.,1.),lam1=2.,mu=.1,extra={},views=VIEWS,it=1):
+def solve(X0,off,D,pose,lam=(40.,1.),lam1=2.,mu=.1,extra={},views=VIEWS,it=1,cloud=None):
     AA=sp.csr_matrix((3*NV,3*NV)); bb=np.zeros(3*NV); st={}
     for v in views:
-        X=X0+D+off[v]; t,bc,c,n,w=rows(X,v,pose[v],extra.get(v,())); R=rodr(pose[v][:3]).numpy().astype(float); q=(X[t]*bc[...,None]).sum(1); Y=q@R.T+pose[v][3:].numpy(); z=-Y[:,2]
+        X=X0+D+off[v]; t,bc,c,n,w=rows(X,v,pose[v],extra.get(v,())); R=rodr(pose[v][:3]).numpy().astype(float); q=(X[t]*bc[...,None]).sum(1); Y=q@R.T+pose[v][3:6].numpy(); z=-Y[:,2]; FOC=float(pose[v][6]) if len(pose[v])>6 else fit.FOC
         J=np.zeros((len(t),2,3)); J[:,0,0]=FOC/z; J[:,0,2]=FOC*Y[:,0]/z**2; J[:,1,1]=-FOC/z; J[:,1,2]=-FOC*Y[:,1]/z**2; J=J@R
         p=np.stack([W/2+FOC*Y[:,0]/z,H/2-FOC*Y[:,1]/z],-1); r=c-p
         two=np.isnan(n[:,0]); k1=np.where(~two)[0]; k2=np.where(two)[0]
@@ -74,12 +75,14 @@ def solve(X0,off,D,pose,lam=(40.,1.),lam1=2.,mu=.1,extra={},views=VIEWS,it=1):
         ww=ww/np.sqrt(1+(rr*ww/2.)**2)
         I=np.repeat(np.arange(len(ix)),9); co=(t[ix][:,:,None]*3+np.arange(3)).reshape(-1); va=(bc[ix][:,:,None]*Jr[:,None,:]*ww[:,None,None]).reshape(-1)
         S=sp.csr_matrix((va,(I,co)),(len(ix),3*NV)); AA=AA+S.T@S; Dv=D.reshape(-1); bb+=S.T@(rr*ww+S@Dv); st[v]=(round(float(np.abs(rr[:len(k1)]).mean()),1),round(float(np.abs(rr[len(k1):]).mean()),1))
+    if cloud is not None:  # points measured in space: (triangle's corners, barycentrics, point, normal, weight in 1/cm)
+        t,bc,Q,n,w=cloud; q=((X0+D)[t]*bc[...,None]).sum(1); rr=((Q-q)*n).sum(1); w=w/np.sqrt(1+(rr/.12)**2); S=sp.csr_matrix(((bc[:,:,None]*n[:,None]*w[:,None,None]).reshape(-1),(np.repeat(np.arange(len(t)),9),(t[:,:,None]*3+np.arange(3)).reshape(-1))),(len(t),3*NV)); AA=AA+S.T@S; bb+=S.T@(rr*w+S@D.reshape(-1)); st['cloud']=np.percentile(np.abs(rr),[50,90]).round(3).tolist()
     Rg=sp.kron(S_.T@sp.diags(stiff(*lam)/AREA)@S_+lam1*S_+mu**2*sp.eye(NV),sp.eye(3)); D=spl.spsolve((AA+Rg).tocsc(),bb).reshape(-1,3); return D,st
 def repose(X,v,p0,extra=()):
     from scipy.optimize import least_squares
     t,bc,c,n,w=rows(X,v,p0,extra); q=(X[t]*bc[...,None]).sum(1); two=np.isnan(n[:,0]); n0=np.nan_to_num(n)
     from scipy.spatial.transform import Rotation as Ro
-    def res(p): Y=q@Ro.from_rotvec(p[:3]).as_matrix().T+p[3:]; z=-Y[:,2]; r=np.stack([W/2+FOC*Y[:,0]/z,H/2-FOC*Y[:,1]/z],-1)-c; return np.concatenate([(r*n0).sum(1)[~two]*w[~two],r[two,0]*w[two],r[two,1]*w[two]])
+    def res(p): Y=q@Ro.from_rotvec(p[:3]).as_matrix().T+p[3:6]; z=-Y[:,2]; FOC=p[6] if len(p)>6 else fit.FOC; r=np.stack([W/2+FOC*Y[:,0]/z,H/2-FOC*Y[:,1]/z],-1)-c; return np.concatenate([(r*n0).sum(1)[~two]*w[~two],r[two,0]*w[two],r[two,1]*w[two]])
     return torch.tensor(least_squares(res,p0.numpy().astype(float),loss='soft_l1',x_scale=[.05]*3+[1]*3).x,dtype=torch.float32)
 def load():
     d=torch.load('w/fit.pt'); wi.data=d['wi']; [we[k].data.copy_(v) for k,v in d['we'].items()]
@@ -88,7 +91,7 @@ def load():
 if __name__=='__main__':
     X0,off,ps=load(); D=np.zeros_like(X0)
     for k in range(5):
-        pose.update(ps); D,st=solve(X0,off,D,ps); 
+        pose.update(ps); D,st=solve(X0,off,D,ps);
         for v in VIEWS: ps[v]=repose(X0+D+off[v],v,ps[v])
         print(k,st,'max bend cm',round(float(np.linalg.norm(D,axis=1).max()),2),flush=True)
     np.savez('w/free.npz',X0=X0,D=D,**{f'o{v}':off[v] for v in VIEWS},**{f'p{v}':ps[v].numpy() for v in VIEWS})

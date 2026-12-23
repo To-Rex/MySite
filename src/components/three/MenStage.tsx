@@ -1,46 +1,49 @@
-import { Component, Suspense, lazy, useCallback, useState, type ReactNode } from 'react'
-import { useDeviceTier, supportsWebGL } from '@/hooks/useDeviceTier'
+import { Component, Suspense, lazy, type ReactNode } from 'react'
+import { useDeviceTier } from '@/hooks/useDeviceTier'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useI18n } from '@/i18n/context'
 
-/** Free of three.js, like the other gates: the name is on screen before the renderer has been downloaded. */
+/** Free of three.js, like the other gates: the name and a picture are on screen before the renderer has been downloaded. */
 const MenScene = lazy(() => import('./MenScene'))
 
-/** Without a scene (no WebGL, no file, no context) the page says so instead of staying empty. */
-class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+/** Without a scene (no file, no context) the picture stays, and the page says why it does not turn. */
+class SceneBoundary extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
   override state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
   }
 
+  override componentDidCatch() {
+    this.props.onFail()
+  }
+
   override render() {
-    return this.state.failed ? this.props.fallback : this.props.children
+    return this.state.failed ? null : this.props.children
   }
 }
 
-const Words = ({ children }: { children: ReactNode }) => (
-  <p role="status" className="pointer-events-none fixed inset-0 grid place-items-center px-6 text-center text-sm text-fg-2">
-    {children}
-  </p>
-)
+export type StageState = 'loading' | 'ready' | 'failed'
 
-export function MenStage({ onNear }: { onNear: (near: boolean) => void }) {
+interface MenStageProps {
+  state: StageState
+  onState: (state: StageState) => void
+  onNear: (near: boolean) => void
+}
+
+export function MenStage({ state, onState, onNear }: MenStageProps) {
   const { t } = useI18n()
   const tier = useDeviceTier()
   const reduced = useReducedMotion()
-  const [ready, setReady] = useState(false)
-  const onReady = useCallback(() => setReady(true), [])
-  const failed = <Words>{t.men.failed}</Words>
-  if (!supportsWebGL()) return failed
   return (
-    <SceneBoundary fallback={failed}>
-      {!ready && <Words>{t.men.loading}</Words>}
-      <div className="men-stage fixed inset-0" data-ready={ready} role="img" aria-label={t.men.sceneLabel} data-cursor="drag">
-        <Suspense fallback={null}>
-          <MenScene tier={tier} reducedMotion={reduced} onReady={onReady} onNear={onNear} />
-        </Suspense>
-      </div>
-    </SceneBoundary>
+    <div className="men-stage fixed inset-0" data-ready={state === 'ready'} role="img" aria-label={t.men.sceneLabel} data-cursor={state === 'ready' ? 'drag' : undefined}>
+      {state !== 'failed' && (
+        <SceneBoundary onFail={() => onState('failed')}>
+          <Suspense fallback={null}>
+            <MenScene tier={tier} reducedMotion={reduced} shown={state === 'ready'} onReady={() => onState('ready')} onNear={onNear} />
+          </Suspense>
+        </SceneBoundary>
+      )}
+    </div>
   )
 }

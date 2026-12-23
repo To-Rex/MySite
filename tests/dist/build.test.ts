@@ -242,10 +242,22 @@ describe('Google Search Console', () => {
 describe('men.html', () => {
   const page = () => read('men.html')
 
-  it('loads no three.js until the name is on screen', () => {
-    const chunks = upFront(page())
+  it('asks for the scene at once, and waits for none of it before the name is on screen', () => {
+    const asked = [...page().matchAll(/<link rel="modulepreload"[^>]*href="\/assets\/([^"]+)"/g)].map((match) => match[1]!)
+    expect(asked.some((name) => /^MenScene-/.test(name))).toBe(true)
+    expect(asked.some((name) => /^three-/.test(name))).toBe(true)
+    // What the page's own script imports is what has to be here before it runs.
+    const chunks = upFront(page().replace(/<link rel="modulepreload"[^>]*>/g, ''))
     expect(chunks.some((name) => /^men-/.test(name))).toBe(true)
-    expect(chunks.filter((name) => /^three-/.test(name))).toEqual([])
+    expect(chunks.filter((name) => /^(three|MenScene)-/.test(name))).toEqual([])
+  })
+
+  it('opens with a picture of the portrait, and asks for its files before any script has run', () => {
+    const asked = [...page().matchAll(/<link rel="preload"[^>]*href="\/assets\/([^"]+)"/g)].map((match) => match[1]!)
+    expect(asked.map((name) => name.split(/[-.]/)[0]).sort()).toEqual(['head', 'skin', 'still', 'still'])
+    for (const name of asked) expect(assets, name).toContain(name)
+    const shown = [...page().matchAll(/<(?:img|source)\b[^>]*(?:src|srcset)="\/assets\/([^"]+)"/g)].map((match) => match[1]!)
+    expect(shown.sort()).toEqual(asked.filter((name) => name.startsWith('still-')).sort())
   })
 
   it('is reached only by typing the address', () => {
@@ -254,9 +266,13 @@ describe('men.html', () => {
     for (const name of assets.filter((asset) => /^index-.*\.js$/.test(asset))) expect(read('assets', name), name).not.toMatch(/["'`]\/men["'`/]/)
   })
 
-  it('ships the portrait in little more than a megabyte', () => {
-    const files = assets.filter((name) => /^(head\.bin|skin)-/.test(name))
+  it('ships the portrait in little more than half a megabyte, and the picture of it in much less', () => {
+    const weigh = (pattern: RegExp) => assets.filter((name) => pattern.test(name)).map((name) => kB(statSync(join(ASSETS, name)).size))
+    const files = weigh(/^(head\.bin|skin)-/)
     expect(files).toHaveLength(2)
-    expect(kB(files.reduce((sum, name) => sum + statSync(join(ASSETS, name)).size, 0))).toBeLessThan(1300)
+    expect(files[0]! + files[1]!).toBeLessThan(750)
+    const stills = weigh(/^still-/)
+    expect(stills).toHaveLength(2)
+    for (const still of stills) expect(still).toBeLessThan(130)
   })
 })

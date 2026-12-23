@@ -16,6 +16,32 @@ test('typing /men gets the portrait, under the production policy', async ({ page
   expect(problems).toEqual([])
 })
 
+test('a picture of it stands in while it loads, and the page says how much has come', async ({ page }) => {
+  test.slow()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/assets\/head\.bin-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/men?lang=en')
+  const still = page.locator('.men-still img')
+  await expect.poll(() => still.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+  // It is as high as the window, or in a narrow one as wide: where the scene will draw the same thing.
+  const [box, { width, height }] = [(await still.boundingBox())!, page.viewportSize()!]
+  if (width / height > 0.72) expect(box.height).toBeCloseTo(height, 0)
+  else expect(box.width).toBeCloseTo(width, 0)
+  const bar = page.getByRole('progressbar', { name: 'Loading the portrait' })
+  // The skin has come and the head has not.
+  await expect.poll(async () => Number(await bar.getAttribute('aria-valuenow'))).toBeGreaterThan(20)
+  expect(Number(await bar.getAttribute('aria-valuenow'))).toBeLessThan(60)
+  await expect(page.locator(stage)).toHaveCount(0)
+  release()
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  await expect(bar).toHaveCount(0)
+  await expect(page.locator('.men-still')).toHaveCSS('opacity', '0')
+})
+
 /** How far apart two pictures are, 0 to 255: two of the same still page differ by one or two, for the browser dithers. */
 const apart = (page: Page, a: Buffer, b: Buffer) =>
   page.evaluate(

@@ -518,6 +518,27 @@
 [data-theme='light'] .men-backdrop {
   background: radial-gradient(75vmax 75vmax at 50% 42%, #f4f3f1, #d3d1cd 58%, #b3b0ab);
 }
+/* The picture of it that men.html opens with, taken from the scene (npm run stills) and laid exactly where the scene
+   will draw it: as high as the window, and in a narrow one as wide. It leaves once the scene has faded in over it. */
+.men-still img {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  translate: -50% -50%;
+}
+@media (max-aspect-ratio: 18/25) {
+  .men-still img {
+    height: auto;
+    width: 100%;
+  }
+}
+body:has(.men-stage[data-ready='true']) .men-still {
+  opacity: 0;
+  transition: opacity 0.3s 0.5s;
+}
 /* The jumper goes out of the light before it reaches the name written over it. */
 .men-scrim {
   background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent) 38%, transparent);
@@ -526,7 +547,7 @@
   opacity: 0;
   cursor: grab;
   touch-action: none;
-  transition: opacity 0.9s var(--ease-out);
+  transition: opacity 0.5s;
 }
 .men-stage[data-ready='true'] {
   opacity: 1;

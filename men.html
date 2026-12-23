@@ -12,6 +12,11 @@
     <title>Dilşodjon Haydarov · 3D portret</title>
     <meta name="description" content="Dilşodjon Haydarovning uç ölçamli portreti: uni aylantirib köriş mumkin." />
     <meta name="robots" content="noindex" />
+    <!-- A picture of the portrait first, then what the portrait is made of, all of it asked for before any script has run. -->
+    <link rel="preload" as="image" href="/src/assets/men/still-wide.webp" media="(min-aspect-ratio: 18/25)" fetchpriority="high" />
+    <link rel="preload" as="image" href="/src/assets/men/still-tall.webp" media="not all and (min-aspect-ratio: 18/25)" fetchpriority="high" />
+    <link rel="preload" as="fetch" href="/src/assets/men/head.bin.gz" crossorigin fetchpriority="low" />
+    <link rel="preload" as="fetch" href="/src/assets/men/skin.webp" crossorigin fetchpriority="low" />
 
     <script>
       // Apply persisted theme + language before first paint to avoid flashes.
@@ -34,6 +39,11 @@
     </script>
   </head>
   <body>
+    <div class="men-backdrop fixed inset-0" aria-hidden="true"></div>
+    <picture class="men-still">
+      <source media="(min-aspect-ratio: 18/25)" srcset="/src/assets/men/still-wide.webp" />
+      <img src="/src/assets/men/still-tall.webp" alt="" />
+    </picture>
     <div id="root"></div>
     <noscript>
       <div style="font-family: system-ui, sans-serif; padding: 2rem; text-align: center">

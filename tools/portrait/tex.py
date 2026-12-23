@@ -17,11 +17,18 @@ def photo(v):
     if v not in IM: IM[v]=(np.array(Image.open(f'w/{v}.png')).astype(np.float32)/255)**2.2
     return IM[v]
 def sample(v,p): return np.stack([map_coordinates(photo(v)[...,c],[p[:,1]-.5,p[:,0]-.5],order=1,mode='nearest') for c in range(3)],-1)
-def look(tx,X,v,ps):
+OFF={}
+def shift(v,pt):
+    """Where it really is in the photograph: what align.py measured."""
+    if v not in OFF: return pt
+    o=OFF[v]; i=[pt[:,1]/8-.5,pt[:,0]/8-.5]; return pt+np.stack([map_coordinates(o[...,c],i,order=1,mode='nearest') for c in (0,1)],-1)
+def look(tx,X,v,ps,clear=5):
     """Colour, how squarely it is seen (0 if it is not)."""
     q=tx.at(X); n=tx.at(normals(X,T)); n/=np.linalg.norm(n,axis=1,keepdims=True)+1e-9
-    pt,z=proj(torch.tensor(q,dtype=torch.float32),ps[v]); pt,z=pt.numpy(),z.numpy(); R=rodr(ps[v][:3]).numpy(); eye=-R.T@ps[v][3:].numpy(); d=eye-q; d/=np.linalg.norm(d,axis=1,keepdims=True); f=(n*d).sum(1)
-    D=seen(X,v,ps); i=np.clip((pt*.5).astype(int),0,[D.shape[1]-1,D.shape[0]-1]); vis=z<D[i[:,1],i[:,0]]+.25; m=np.array(Image.open(f'w/mask{v}.png')); j=np.clip((pt*.5).astype(int),0,[m.shape[1]-1,m.shape[0]-1]); inside=(m[j[:,1],j[:,0]]>200)|(v==4)
+    pt,z=proj(torch.tensor(q,dtype=torch.float32),ps[v]); pt,z=pt.numpy(),z.numpy(); R=rodr(ps[v][:3]).numpy(); eye=-R.T@ps[v][3:6].numpy(); d=eye-q; d/=np.linalg.norm(d,axis=1,keepdims=True); f=(n*d).sum(1)
+    from scipy.ndimage import minimum_filter
+    D=seen(X,v,ps); i=np.clip((pt*.5).astype(int),0,[D.shape[1]-1,D.shape[0]-1]); vis=(z<D[i[:,1],i[:,0]]+.12)&(z<minimum_filter(D,2*clear+1)[i[:,1],i[:,0]]+.4)&(pt>12).all(1)&(pt[:,0]<W-12)&(pt[:,1]<H-12)
+    m=np.full((H//2,W//2),255,np.uint8) if v in (4,18,20,21,22) else minimum_filter(np.array(Image.open(f'w/mask{v}.png')),5); pt=shift(v,pt); j=np.clip((pt*.5).astype(int),0,[m.shape[1]-1,m.shape[0]-1]); inside=m[j[:,1],j[:,0]]>200
     return sample(v,pt),np.where(vis&inside,np.clip(f,0,1),0),n
 def render(X,t3,u3,img,R,c,scale,WW,HH,light=False):
     V=(X-np.array(c))@R.T; P=np.stack([WW/2+V[:,0]*scale,HH/2-V[:,1]*scale],-1); t,b,cc,_=raster(P,-V[:,2],T,WW,HH); on=t>=0; w=np.stack([1-b[on]-cc[on],b[on],cc[on]],-1); u=(u3[t[on]]*w[...,None]).sum(1); S=img.shape[0]

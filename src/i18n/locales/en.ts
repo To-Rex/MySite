@@ -266,7 +266,7 @@ export const en: Dictionary = {
     metaTitle: 'Dilshodjon Haydarov · 3D portrait',
     metaDescription: 'A three-dimensional portrait of Dilshodjon Haydarov that you can turn around.',
     hint: 'Drag to turn, zoom to come closer',
-    loading: 'Getting the portrait ready…',
+    loading: 'Loading the portrait',
     failed: 'This browser could not show the 3D portrait.',
     sceneLabel: 'A three-dimensional portrait of Dilshodjon Haydarov: short black hair, a black jumper, a calm look',
     credit: 'Head model based on ICT-FaceKit, MIT licence',

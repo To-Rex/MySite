@@ -9,6 +9,8 @@ import { KEY, carried, createFigure, type Figure } from './menFigure'
 interface MenSceneProps {
   tier: DeviceTier
   reducedMotion: boolean
+  /** Whether the page has put it in the place of the picture. */
+  shown: boolean
   onReady: () => void
   /** Told whenever the camera comes near enough for the face to need the whole window, and when it leaves again. */
   onNear: (near: boolean) => void
@@ -92,18 +94,19 @@ function SideLamp() {
 }
 
 /** The camera is what moves: a slow sway until somebody takes hold of it. */
-function Turn({ still, reducedMotion, onHold, onNear }: { still: boolean; onHold: () => void } & Pick<MenSceneProps, 'reducedMotion' | 'onNear'>) {
+function Turn({ still, reducedMotion, shown, onHold, onNear }: { still: boolean; onHold: () => void } & Pick<MenSceneProps, 'reducedMotion' | 'shown' | 'onNear'>) {
   const controls = useRef<Controls>(null)
   const { camera, size } = useThree()
-  const time = useRef(0)
+  // Not until the picture it comes in place of, taken from straight ahead, is out of sight.
+  const time = useRef(-1)
   const distance = distanceFor(size.width / Math.max(1, size.height))
   useEffect(() => {
     camera.position.sub(TARGET).setLength(distance).add(TARGET)
   }, [camera, distance])
   useFrame((_, delta) => {
-    if (still || !controls.current) return
+    if (still || !shown || !controls.current) return
     time.current += finite(Math.min(delta, 0.25), 0)
-    controls.current.setAzimuthalAngle(Math.sin(time.current * 0.28) * 0.5)
+    controls.current.setAzimuthalAngle(Math.sin(Math.max(0, time.current) * 0.28) * 0.5)
   })
   return (
     <OrbitControls
@@ -124,7 +127,7 @@ function Turn({ still, reducedMotion, onHold, onNear }: { still: boolean; onHold
   )
 }
 
-export default function MenScene({ tier, reducedMotion, onReady, onNear }: MenSceneProps) {
+export default function MenScene({ tier, reducedMotion, shown, onReady, onNear }: MenSceneProps) {
   // No card at all, only the processor: half the pixels each way, no shadows, and a third of the hair.
   const drawnByHand = gpuClass() === 'software'
   const [dpr, setDpr] = useState(() => (drawnByHand ? 0.5 : Math.min(window.devicePixelRatio, tier === 'low' ? 1.5 : 2)))
@@ -160,7 +163,7 @@ export default function MenScene({ tier, reducedMotion, onReady, onNear }: MenSc
       <directionalLight position={[-22, 26, -40]} intensity={0.8} color="#eaf1ff" {...shade} />
       <SideLamp />
       <Person tier={tier} sparse={drawnByHand} onReady={onReady} />
-      <Turn still={still} reducedMotion={reducedMotion} onHold={() => setHeld(true)} onNear={onNear} />
+      <Turn still={still} reducedMotion={reducedMotion} shown={shown} onHold={() => setHeld(true)} onNear={onNear} />
     </Canvas>
   )
 }

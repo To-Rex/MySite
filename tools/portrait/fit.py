@@ -24,7 +24,7 @@ VIEWS=[1,2,3,5,7]
 def rodr(r):
     th=torch.sqrt((r**2).sum()+1e-12); k=r/th; K=torch.stack([torch.stack([0*th,-k[2],k[1]]),torch.stack([k[2],0*th,-k[0]]),torch.stack([-k[1],k[0],0*th])]); return torch.eye(3)+torch.sin(th)*K+(1-torch.cos(th))*K@K
 def proj(X,p):
-    Y=X@rodr(p[:3]).T+p[3:]; z=-Y[:,2]; return torch.stack([W/2+FOC*Y[:,0]/z,H/2-FOC*Y[:,1]/z],-1),z
+    Y=X@rodr(p[:3]).T+p[3:6]; z=-Y[:,2]; f=p[6] if len(p)>6 else FOC; return torch.stack([W/2+f*Y[:,0]/z,H/2-f*Y[:,1]/z],-1),z  # a seventh number is the lens, where it is another one
 pose={1:[.25,0,0,0,-2,-46],2:[0,0,0,0,-2,-42],3:[0,0,0,0,-2,-42],5:[0,1.6,0,3,0,-50],7:[0,-1.6,0,3,2,-50]}
 pose={k:torch.tensor(v,dtype=torch.float32,requires_grad=True) for k,v in pose.items()}
 wi=torch.zeros(nid,requires_grad=True); we={g:torch.zeros(len(ex),requires_grad=True) for g in 'abs'}; grp={1:'a',2:'b',3:'b',5:'s',7:'s'}

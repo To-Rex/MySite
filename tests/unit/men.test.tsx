@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { part, readHead } from '@/components/three/menFigure'
+import { readHead, tufts } from '@/components/three/menFigure'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
+import { WEIGHT } from '@/lib/menFiles'
 import { Men } from '@/sections/Men'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 
@@ -52,19 +53,26 @@ describe('the file the portrait is read from', () => {
   const file = readHead(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
 
   it.each(['head', 'body'] as const)('has every corner of the %s it points to', (name) => {
-    const vertices = part(file, `${name}Position`).length / 4
-    expect(part(file, `${name}Normal`).length / 4).toBe(vertices)
-    expect(part(file, `${name}Uv`).length / 2).toBe(vertices)
-    const index = Array.from(part(file, `${name}Index`))
+    const vertices = file.part(`${name}Position`).length / 3
+    expect(vertices).toBeGreaterThan(5000)
+    expect(file.part(`${name}Normal`).length / 2).toBe(vertices)
+    expect(file.part(`${name}Uv`).length / 2).toBe(vertices)
+    const index = file.part(`${name}Index`)
     expect(index.length % 3).toBe(0)
-    expect(index.every((i) => i < vertices)).toBe(true)
+    // Every corner is used, the first of them first: that is how they are numbered.
+    expect(new Set(index).size).toBe(vertices)
+    expect(index.reduce((most, i) => Math.max(most, i))).toBe(vertices - 1)
+    expect(index[0]).toBe(0)
   })
 
-  it('has hair, brows and lashes, three points to each', () => {
-    for (const [name, least] of [['hair', 15000], ['brows', 200], ['lashes', 150]] as const) {
-      const points = part(file, name)
+  it('has hair, brows and lashes, three points to each, none far from where it grows', () => {
+    for (const [name, least, longest] of [['hair', 15000, 4], ['brows', 200, 1.2], ['lashes', 150, 1.2]] as const) {
+      const points = tufts(file, name)
       expect(points.length % 9, name).toBe(0)
       expect(points.length / 9, name).toBeGreaterThan(least)
+      let most = 0
+      for (let i = 0; i < points.length; i += 9) most = Math.max(most, Math.hypot(points[i + 6]! - points[i]!, points[i + 7]! - points[i + 1]!, points[i + 8]! - points[i + 2]!))
+      expect((most / 65535) * file.span, name).toBeLessThan(longest)
     }
   })
 
@@ -77,11 +85,16 @@ describe('the file the portrait is read from', () => {
     }
   })
 
-  it('carries nothing of the photographs but the skin', () => {
+  it('weighs what the page counts its loading by', () => {
+    const weigh = (name: string) => statSync(resolve(process.cwd(), 'src/assets/men', name)).size
+    expect(WEIGHT).toEqual({ head: weigh('head.bin.gz'), skin: weigh('skin.webp') })
+  })
+
+  it.each(['skin.webp', 'still-wide.webp', 'still-tall.webp'])('says nothing in %s of the photographs it came from', (name) => {
     // The originals knew where they were taken. A WebP keeps such things in chunks of these names.
-    const skin = asset('skin.webp').toString('latin1')
+    const picture = asset(name).toString('latin1')
     for (const chunk of ['EXIF', 'XMP ', 'GPS', 'Apple', 'iPhone']) {
-      expect(skin.slice(0, 64).includes(chunk) || skin.includes(`${chunk}\0`), chunk).toBe(false)
+      expect(picture.slice(0, 64).includes(chunk) || picture.includes(`${chunk}\0`), chunk).toBe(false)
     }
   })
 })

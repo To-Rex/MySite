@@ -1,14 +1,34 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { site } from '@/config/site'
 import { isLanguage, useI18n } from '@/i18n/context'
 import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
-import { MenStage } from '@/components/three/MenStage'
+import { MenStage, type StageState } from '@/components/three/MenStage'
+import { supportsWebGL } from '@/hooks/useDeviceTier'
+import { menProgress, onMenProgress } from '@/lib/menFiles'
+
+/** How much of the portrait has come, while a picture of it stands in. */
+function Loading() {
+  const { t } = useI18n()
+  const share = useSyncExternalStore(onMenProgress, menProgress)
+  return (
+    <div role="progressbar" aria-label={t.men.loading} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="w-[min(17rem,70vw)] text-sm">
+      <p className="flex justify-between gap-4">
+        <span className="text-fg-2">{t.men.loading}</span>
+        <span className="font-mono tabular-nums">{share}%</span>
+      </p>
+      <div className="mt-2 h-0.5 overflow-hidden rounded-full bg-fg/20">
+        <div className="h-full origin-left bg-fg" style={{ transform: `scaleX(${share / 100})` }} />
+      </div>
+    </div>
+  )
+}
 
 /** The portrait, the name under it, and the way home. Nothing on the site links here. */
 export function Men() {
   const { t, switching } = useI18n()
   const [near, setNear] = useState(false)
+  const [stage, setStage] = useState<StageState>(() => (supportsWebGL() ? 'loading' : 'failed'))
 
   // No <Seo>, as on the 404 page: this one is not indexed either.
   useEffect(() => {
@@ -23,9 +43,8 @@ export function Men() {
 
   return (
     <>
-      <div className="men-backdrop fixed inset-0" aria-hidden />
       <main id="main" className="lang-fade" data-switching={switching}>
-        <MenStage onNear={setNear} />
+        <MenStage state={stage} onState={setStage} onNear={setNear} />
         {/* Under the portrait where the window is tall, beside it where it is wide. */}
         <div className="men-scrim pointer-events-none fixed inset-x-0 bottom-0 h-[34svh] landscape:hidden" aria-hidden />
         <div
@@ -36,7 +55,16 @@ export function Men() {
             <span className="landscape:block">{site.firstName}</span> <span className="landscape:block">{site.lastName}</span>
           </h1>
           <p className="mt-1 text-sm text-fg-2 landscape:max-w-[22ch]">{t.hero.role}</p>
-          <p className="mt-3 text-xs text-fg-2 landscape:max-w-[24ch]">{t.men.hint}</p>
+          {/* As tall whichever of the three it is, so that the name above stays where it is. */}
+          <div className="mt-3 flex min-h-9 flex-col justify-end landscape:justify-start">
+            {stage === 'loading' && <Loading />}
+            {stage === 'ready' && <p className="text-xs text-fg-2 landscape:max-w-[24ch]">{t.men.hint}</p>}
+            {stage === 'failed' && (
+              <p role="status" className="text-sm text-fg-2 landscape:max-w-[24ch]">
+                {t.men.failed}
+              </p>
+            )}
+          </div>
           <p>
             <a href="/men-licence.txt" className="pointer-events-auto inline-block max-w-[34ch] py-1.5 text-[0.68rem] text-fg-3 underline-offset-4 hover:underline landscape:max-w-[24ch]">
               {t.men.credit}

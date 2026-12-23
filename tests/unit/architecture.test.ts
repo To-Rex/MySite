@@ -63,7 +63,8 @@ function closure(entry: string): { files: Map<string, string | null>; packages: 
   while (queue.length) {
     const file = queue.pop()!
     for (const specifier of staticImports(file)) {
-      if (/\.(css|svg|png|woff2?)$/.test(specifier)) continue
+      // The address of a file is not an import of what is in it.
+      if (/\.(css|svg|png|webp|woff2?)$|\?url$/.test(specifier)) continue
       const local = resolveLocal(file, specifier)
       if (!local) {
         if (!packages.has(specifier)) packages.set(specifier, file)
