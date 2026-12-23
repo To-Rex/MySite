@@ -1,34 +1,45 @@
 /**
- * The cars of the long walk's street that are drawn from models other people
- * made, and whose they are. Each is under a Creative Commons Attribution
- * licence, which asks for exactly this: the author, a link to the work, and the
- * licence, where the work is used. The site's footer lists them from here, and
+ * The cars of the long walk's street that are drawn from files, and whose work
+ * is in them: some are models other people made, the rest were made here out of
+ * photographs other people took. Most of it is under a Creative Commons
+ * Attribution licence, which asks for exactly this: the author, a link to the
+ * work, and the licence, where the work is used. The site's footer lists them from here, and
  * the walk loads the files from here — a car that is not listed is the walk's
  * own procedural one.
  *
  * The files in `public/models/cars/` are these models prepared for the walk
- * (README → The traffic): the badges and the plates taken off, most insides taken
- * out, the wheels separated, simplified and compressed. That is a change to the work,
- * which the licence allows and asks to be said; the footer says it. Each file
- * carries its own credit too, which a test holds to the one here.
+ * (README → The traffic). Of a model: the badges and the plates taken off, most insides taken
+ * out, the wheels separated, simplified and compressed. Of photographs: a body
+ * measured from them, and their pixels laid on it, without the badges and the
+ * plates. Either is a change to the work, which the licence allows and asks to be
+ * said; the footer says it. Each file carries the first of its credits too,
+ * which a test holds to the one here.
  *
  * Plain data: no three.js, so the footer can read it.
  */
-export interface CarModel {
-  /** Which of the walk's vehicles it is drawn for: a `VehicleKind`. */
-  kind: 'nexia' | 'damas' | 'matiz' | 'malibu' | 'zhiguli'
-  /** Which of the kind's two faces, where it has two (the Zhiguli: 0 the 2106's, 1 the 2107's). */
-  variant?: 0 | 1
-  /** Where the prepared file is served from: a binary glTF, gzipped. */
-  file: string
+export interface Credit {
   /** The work's title and its author, as they give them, and where it is. */
   title: string
   author: string
   url: string
-  licence: 'CC BY 4.0'
+  licence: 'CC BY 4.0' | 'CC0 1.0'
 }
 
-export const CC_BY = 'https://creativecommons.org/licenses/by/4.0/'
+export interface CarModel extends Credit {
+  /** Which of the walk's vehicles it is drawn for: a `VehicleKind`. */
+  kind: 'nexia' | 'damas' | 'matiz' | 'malibu' | 'zhiguli' | 'cobalt' | 'gentra' | 'byd' | 'bus'
+  /** Which of the kind's two faces, where it has two (the Zhiguli: 0 the 2106's, 1 the 2107's). */
+  variant?: 0 | 1
+  /** Where the prepared file is served from: a binary glTF, gzipped. */
+  file: string
+  /** The other photographs in it, where it was made here out of several; the credit above is the first of them. */
+  photographs?: readonly Credit[]
+}
+
+export const LICENCES: Record<Credit['licence'], string> = {
+  'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'CC0 1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+}
 
 /**
  * What a prepared file's materials may be, each by the role in its extras (or
@@ -96,5 +107,53 @@ export const CAR_MODELS: readonly CarModel[] = [
     author: 'prephonat',
     url: 'https://sketchfab.com/3d-models/91270dab9d1a47c7ba7ffaaf8c8b0beb',
     licence: 'CC BY 4.0',
+  },
+  {
+    kind: 'cobalt',
+    file: '/models/cars/cobalt.glb.gz',
+    title: '2017 Ravon R4 front',
+    author: 'Throwawayacc222',
+    url: 'https://commons.wikimedia.org/wiki/File:2017_Ravon_R4_front.jpg',
+    licence: 'CC0 1.0',
+    photographs: [
+      { title: '2017 Ravon R4 rear', author: 'Throwawayacc222', url: 'https://commons.wikimedia.org/wiki/File:2017_Ravon_R4_rear.jpg', licence: 'CC0 1.0' },
+      { title: '2016 Ravon R4 silver rear', author: 'Throwawayacc222', url: 'https://commons.wikimedia.org/wiki/File:2016_Ravon_R4_silver_rear.jpg', licence: 'CC0 1.0' },
+    ],
+  },
+  {
+    kind: 'gentra',
+    file: '/models/cars/gentra.glb.gz',
+    title: 'Daewoo Gentra J200 beige rear',
+    author: 'ddgek',
+    url: 'https://commons.wikimedia.org/wiki/File:Daewoo_Gentra_J200_beige_rear.jpg',
+    licence: 'CC BY 4.0',
+    photographs: [
+      { title: 'Daewoo Gentra J200 white front', author: 'ddgek', url: 'https://commons.wikimedia.org/wiki/File:Daewoo_Gentra_J200_white_front.jpg', licence: 'CC BY 4.0' },
+      { title: 'Moscow, Chevrolet Lacetti sedan, Aug 2025 01', author: 'Retired electrician', url: 'https://commons.wikimedia.org/wiki/File:Moscow,_Chevrolet_Lacetti_sedan,_Aug_2025_01.jpg', licence: 'CC0 1.0' },
+    ],
+  },
+  {
+    kind: 'byd',
+    file: '/models/cars/byd.glb.gz',
+    title: 'BYD Seal U DM-i (2025)',
+    author: 'Charles from Port Chester',
+    url: 'https://commons.wikimedia.org/wiki/File:BYD_Seal_U_DM-i_(2025)_(54725601813).jpg',
+    licence: 'CC0 1.0',
+    photographs: [
+      { title: 'BYD Seal U DM-i (2025)', author: 'Charles from Port Chester', url: 'https://commons.wikimedia.org/wiki/File:BYD_Seal_U_DM-i_(2025)_(54719728109).jpg', licence: 'CC0 1.0' },
+      { title: 'BYD Seal U EV 155326', author: 'Trop86', url: 'https://commons.wikimedia.org/wiki/File:BYD_Seal_U_EV_155326.jpg', licence: 'CC0 1.0' },
+    ],
+  },
+  {
+    kind: 'bus',
+    file: '/models/cars/bus.glb.gz',
+    title: 'Yutong ZK6126BEVG. Tashkent. Chimkent str. 02',
+    author: 'Jamshid Nurkulov',
+    url: 'https://commons.wikimedia.org/wiki/File:Yutong_ZK6126BEVG._Tashkent._Chimkent_str._02.jpg',
+    licence: 'CC BY 4.0',
+    photographs: [
+      { title: 'Yutong bus in Tashkent', author: 'Jamshid Nurkulov', url: 'https://commons.wikimedia.org/wiki/File:Yutong_bus_in_Tashkent.jpg', licence: 'CC BY 4.0' },
+      { title: 'Yutong E12LF Reims', author: 'Daiima', url: 'https://commons.wikimedia.org/wiki/File:Yutong_E12LF_Reims.jpg', licence: 'CC0 1.0' },
+    ],
   },
 ]

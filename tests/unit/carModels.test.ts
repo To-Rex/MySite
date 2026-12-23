@@ -2,11 +2,12 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { CAR_MODELS, CC_BY, MODEL_ROLES } from '@/content/carModels'
+import { CAR_MODELS, LICENCES, MODEL_ROLES } from '@/content/carModels'
 import { VEHICLE_KINDS } from '@/components/three/evoCarShapes'
 
 /**
- * The car models other people made: what is in `public/models/cars/` is what
+ * The cars that come from files — models other people made, and those made here
+ * from photographs: what is in `public/models/cars/` is what
  * the credits list, no more and no less; each file is what the walk expects of
  * it (README → The traffic); and none of it is heavy. The walk loads each file
  * once, in idle time; the whole street's worth stays within what a page can
@@ -98,12 +99,13 @@ describe('the car models', () => {
     for (const model of CAR_MODELS) {
       expect(model.file).toMatch(/^\/models\/cars\/[a-z0-9-]+\.glb\.gz$/)
       expect(VEHICLE_KINDS).toContain(model.kind)
-      expect(model.title.length).toBeGreaterThan(0)
-      expect(model.author.length).toBeGreaterThan(0)
-      expect(model.url).toMatch(/^https:\/\/sketchfab\.com\/3d-models\//)
-      expect(model.licence).toBe('CC BY 4.0')
+      for (const work of [model, ...(model.photographs ?? [])]) {
+        expect(work.title.length).toBeGreaterThan(0)
+        expect(work.author.length).toBeGreaterThan(0)
+        expect(work.url).toMatch(model.photographs ? /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/ : /^https:\/\/sketchfab\.com\/3d-models\//)
+        expect(LICENCES[work.licence]).toMatch(/^https:\/\/creativecommons\.org\//)
+      }
     }
-    expect(CC_BY).toBe('https://creativecommons.org/licenses/by/4.0/')
     // One model to a kind, or to each of its faces.
     const keys = CAR_MODELS.map((model) => `${model.kind}:${model.variant ?? '-'}`)
     expect(new Set(keys).size).toBe(keys.length)
@@ -142,12 +144,15 @@ describe('the car models', () => {
         const role = material.extras?.role
         expect(typeof role === 'string' ? (MODEL_ROLES as readonly string[]).includes(role) : MODEL_ROLES.some((each) => (material.name ?? '').startsWith(each)), `${file} ${material.name}`).toBe(true)
       }
-      // Pictures in it are WebP, and no bigger than 512 pixels a side.
+      // Pictures in it are WebP, and no bigger than 512 pixels a side; a car made from photographs is nearly all
+      // picture and has 1024, and the bus, with twelve metres of side, 2048 by 1024.
+      const across = !model.photographs ? 512 : model.kind === 'bus' ? 2048 : 1024
       for (const image of gltf.images ?? []) {
         expect(image.mimeType, file).toBe('image/webp')
         const view = gltf.bufferViews![image.bufferView!]!
         const [w, h] = webpSize(bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength))
-        expect(Math.max(w, h), file).toBeLessThanOrEqual(512)
+        expect(Math.max(w, h), file).toBeLessThanOrEqual(across)
+        expect(Math.min(w, h), file).toBeLessThanOrEqual(1024)
       }
       // What it says about itself: its measurements, its hubs, its plates, and its credit, which is the footer's.
       const extras = gltf.scenes[0]!.extras ?? {}
@@ -169,7 +174,7 @@ describe('the car models', () => {
       expect(credit.title, file).toBe(model.title)
       expect(credit.author, file).toBe(model.author)
       expect(credit.url, file).toBe(model.url)
-      expect(credit.license?.replace(/-/g, ' '), file).toMatch(/BY 4\.0/)
+      expect(credit.license?.replace(/-/g, ' '), file).toContain(model.licence.replace(/^CC /, ''))
     }
   })
 })

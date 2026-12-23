@@ -175,18 +175,17 @@ function mulberry(seed: number): () => number {
  * What is on the street, and how much of it: the tall sedan is a quarter of
  * everything; the eighties three-box, the smooth sedan, the tiny hatchback a
  * tenth or more each; the microvans, half of them minibuses on routes; the
- * electric crossovers that came in 2023; the long sedan; the old Soviet sedan,
- * still going; and a few other crossovers.
+ * electric crossovers that came in 2023; the long sedan; and the old Soviet
+ * sedan, still going.
  */
 export const MIX: readonly (readonly [Exclude<VehicleKind, 'bus'>, number])[] = [
-  ['cobalt', 0.24],
+  ['cobalt', 0.26],
   ['nexia', 0.12],
   ['gentra', 0.12],
   ['matiz', 0.12],
   ['damas', 0.1],
-  ['byd', 0.1],
-  ['crossover', 0.08],
-  ['malibu', 0.06],
+  ['byd', 0.14],
+  ['malibu', 0.08],
   ['zhiguli', 0.06],
 ]
 
@@ -288,7 +287,7 @@ function follow(v: number, cruise: number, gap: number, closing: number, standin
   return PULL * (free - near * near)
 }
 
-export function createTraffic(count: number, seed = 20261123): Traffic {
+export function createTraffic(count: number, seed = 34): Traffic {
   const random = mulberry(seed)
   const lanes: Vehicle[][] = LANES.map(() => [])
   const total = Math.max(0, Math.floor(count))
@@ -304,7 +303,6 @@ export function createTraffic(count: number, seed = 20261123): Traffic {
     nexia: [10, 13.5],
     cobalt: [10, 14],
     gentra: [10, 14],
-    crossover: [10, 14],
     byd: [10.5, 14.5],
     malibu: [10.5, 14.5],
   }

@@ -1007,18 +1007,24 @@ of, in the proportions it is: the tall Cobalt sedan, a quarter of everything; th
 square Nexia; the smooth Gentra; the Matiz; the Damas microvan, half of them
 minibuses on routes with a number card behind the windscreen; the BYD crossovers
 that arrived in 2023; the Malibu; the Zhiguli, twin round lamps or square ones,
-chrome bumpers and fifty summers on the paint; a few other crossovers and the
-city's lime-green buses that run on gas. Six in ten are white. The names are in
+chrome bumpers and fifty summers on the paint; and the city's black and green
+electric buses. Six in ten are white. The names are in
 identifiers and comments only: nothing drawn says one — no badges, a plain blank
 where a badge would be, plates with the country's layout and made-up numbers — and
 a test reads every string the traffic draws for them.
 
-A car is one of two things. Where somebody has modelled it well and published the
-model under CC BY 4.0, it is that model: the Nexia, the Damas, the Matiz, the Malibu,
-and the Zhiguli in both its faces, the 2106 and the 2107 — those whose files are in
-`public/models/cars/`. `src/content/carModels.ts` names each one, who made it and
-where it is, and the footer credits them with the licence and what was changed. A
-download is not used as it comes (the six weigh 96 MB as they come): each is
+Every one of them is a file in `public/models/cars/`, come by in one of two ways.
+Where somebody has modelled the car well and published the model under CC BY 4.0, it
+is that model: the Nexia, the Damas, the Matiz, the Malibu, and the Zhiguli in both
+its faces, the 2106 and the 2107. Nobody has published a Cobalt, a Gentra, a BYD Song
+Plus or Tashkent's Yutong bus that may be used here, so those four are made from free
+photographs (CC0 and CC BY, Wikimedia Commons): the same features are marked in
+several photographs of the car, the cameras and the points are solved together, a
+body is fitted to the points and to the car's outline in every one of them, and the
+photographs are laid back on it. The scripts are `tools/car-models/photo/`, and that
+folder's README says how it goes. `src/content/carModels.ts` names each one, who made it and
+where it is, and whose the photographs are; the footer credits them all with the
+licence and what was changed. A download is not used as it comes (the six weigh 96 MB as they come): each is
 prepared, outside the site, to one contract, which the walk relies on and
 `tests/unit/carModels.test.ts` reads every file for. The preparing is
 `tools/car-models/` — its own folder with its own dependencies, not part of the
@@ -1033,11 +1039,12 @@ in its own picture, with a mask of where the paint is in its emissive picture an
 gain that brings the paint's average shade up to one), `paint` (paint with no
 picture), `glass`, `chrome`, `trim`, `lamp_front`, `lamp_rear`, `lamp_turn`,
 `tyre`, `rim`, `wheel`, `cabin` (a dark box where an inside was taken out),
-`detail`. Badges, logos and the number plates gone; where the plates were, and the
+`detail`. The bus's mask also says, in blue, which of its windows are lit from the
+inside after dark. Badges, logos and the number plates gone; where the plates were, and the
 hubs, the wheel's radius, the car's measurements and its credit, in the scene's
 extras, the credit held by the test to the footer's. Under 10,500 triangles close
 up for the body and a wheel, under 2,700 far off; pictures WebP, no more than 512
-pixels a side; positions and normals quantized (`KHR_mesh_quantization`), texture
+pixels a side (1024 for a car made from photographs, 2048 by 1024 for the bus); positions and normals quantized (`KHR_mesh_quantization`), texture
 coordinates squeezed into [0, 1] (`KHR_texture_transform`). Three reads all of that
 with no decoder — the CSP allows no WebAssembly, so Draco, meshopt compression and
 KTX2 are out. A file is a few hundred kilobytes, gzipped; the test holds each to
@@ -1072,9 +1079,7 @@ where nobody is looking: out of shot, or 70 m off. Until then the car's own loft
 body stands in, and where WebGL is drawn by the CPU, where nothing is built ahead,
 nothing is loaded and it stays.
 
-Where there is no such model — the Cobalt, the Gentra, the BYD, the other
-crossovers, the bus — the body is lofted from photographs. Reference photographs
-come from Wikimedia Commons and stay out of the repository; the camera of each is
+That stand-in is lofted, for every kind there is. Reference photographs come from Wikimedia Commons and stay out of the repository; the camera of each is
 solved from the wheels and the number plate, whose sizes are known, the body's
 points are read off on the car's own plane, and the body is drawn back into the
 photograph from that camera to check. A loft is made to the real car's length,

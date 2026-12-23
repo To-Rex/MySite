@@ -2,9 +2,9 @@
 
 Personal brand site of Dilshodjon Haydarov (To-Rex), live at https://torexdev.uz on Netlify (repo `To-Rex/MySite`).
 React 19 · Vite 7 · TypeScript strict · Tailwind 4 · three.js / R3F / drei · motion · lenis.
-Everything 3D is procedural, and so is all the sound, with one exception: some of the long walk's cars are
-CC BY models other people made, prepared to a contract into `public/models/cars/` and credited in
-`src/content/carModels.ts` (README → The long walk → The traffic). The only pictures are of the walk itself, shown
+Everything 3D is procedural, and so is all the sound, with one exception: the long walk's cars are CC BY models
+other people made, or are made here from CC0 and CC BY photographs (`tools/car-models/photo/`). Both are prepared to
+one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic). The only pictures are of the walk itself, shown
 until its scene is ready (`src/assets/walk/`, remade with `npm run stills`). There are no other model, texture or audio files.
 
 ## Commands

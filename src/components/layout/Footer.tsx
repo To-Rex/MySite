@@ -2,12 +2,35 @@ import { useI18n } from '@/i18n/context'
 import { site } from '@/config/site'
 import { NAV_ITEMS } from '@/config/sections'
 import { socials } from '@/content/socials'
-import { CAR_MODELS, CC_BY } from '@/content/carModels'
+import { CAR_MODELS, LICENCES, type Credit } from '@/content/carModels'
 import { useScrollTo } from '@/hooks/useScrollTo'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { ThemeToggle } from './ThemeToggle'
 import { ArrowUp, ArrowUpRight } from '@/components/ui/Icons'
 import { Magnetic } from '@/components/ui/Magnetic'
+
+const CREDIT_LINK = 'underline decoration-border underline-offset-2 hover:text-fg-2'
+
+function Credits({ heading, works, by }: { heading: string; works: readonly Credit[]; by: string }) {
+  return (
+    <>
+      {heading}:{' '}
+      {works.map((work, index) => (
+        <span key={work.url}>
+          {index > 0 && ' · '}
+          <a href={work.url} target="_blank" rel="noopener noreferrer" className={CREDIT_LINK}>
+            {work.title}
+          </a>{' '}
+          {by} {work.author} (
+          <a href={LICENCES[work.licence]} target="_blank" rel="noopener noreferrer license" className={CREDIT_LINK}>
+            {work.licence}
+          </a>
+          )
+        </span>
+      ))}
+    </>
+  )
+}
 
 export function Footer() {
   const { t } = useI18n()
@@ -92,27 +115,13 @@ export function Footer() {
           </div>
         </div>
 
-        {CAR_MODELS.length > 0 && (
-          // The licence the street's car models are under asks for this, where they are used: who made each, where it is, the licence, and what was changed.
-          <p className="mt-10 max-w-[90ch] text-xs leading-relaxed text-fg-3">
-            {t.footer.models}:{' '}
-            {CAR_MODELS.map((model, index) => (
-              <span key={model.file}>
-                {index > 0 && ' · '}
-                <a href={model.url} target="_blank" rel="noopener noreferrer" className="underline decoration-border underline-offset-2 hover:text-fg-2">
-                  {model.title}
-                </a>{' '}
-                {t.footer.by} {model.author} (
-                <a href={CC_BY} target="_blank" rel="noopener noreferrer license" className="underline decoration-border underline-offset-2 hover:text-fg-2">
-                  {model.licence}
-                </a>
-                )
-              </span>
-            ))}
-            {' — '}
-            {t.footer.changed}.
-          </p>
-        )}
+        {/* The licences the street's cars are under ask for this, where they are used: who made each, where it is, the licence, and what was changed. */}
+        <p className="mt-10 max-w-[90ch] text-xs leading-relaxed text-fg-3">
+          <Credits heading={t.footer.models} works={CAR_MODELS.filter((model) => !model.photographs)} by={t.footer.by} />.{' '}
+          <Credits heading={t.footer.photographs} works={CAR_MODELS.flatMap((model) => (model.photographs ? [model, ...model.photographs] : []))} by={t.footer.by} />
+          {' — '}
+          {t.footer.changed}.
+        </p>
         <div className="mt-14 flex flex-col-reverse items-start justify-between gap-6 border-t border-border pt-6 sm:flex-row sm:items-center">
           <p className="font-mono text-[0.7rem] tracking-[0.12em] text-fg-3 uppercase">
             © {year} {site.name}. {t.footer.rights}

@@ -238,6 +238,7 @@ export const uz: Dictionary = {
     connect: 'Aloqa',
     preferences: 'Sozlamalar',
     models: '3D avtomobil modellari',
+    photographs: 'Suratlardan shu yerda yasalgan avtomobillar',
     by: 'muallif',
     changed: 'soddalashtirilgan, nishonlar va davlat raqamlari olib tashlangan',
   },

@@ -106,7 +106,7 @@ const LOD_HOLD = 4
 /**
  * The colours, in the order `evoTraffic.ts` names them in `PAINT`. White is not
  * paper white: in the sun it is the brightest thing on the street as it is.
- * The four after the bus's green are the old sedans' colours, faded.
+ * The four after the bus's silver are the old sedans' colours, faded.
  */
 const PAINTS: Record<keyof typeof PAINT, string> = {
   white: '#dcddd8',
@@ -116,7 +116,7 @@ const PAINTS: Record<keyof typeof PAINT, string> = {
   blue: '#1b2c4a',
   cherry: '#6e1a1f',
   beige: '#b0a184',
-  bus: '#7fbf24',
+  bus: '#a4a8ab',
   cream: '#d6d0bd',
   sand: '#bfae8c',
   paleBlue: '#8ea4b6',
@@ -1413,12 +1413,16 @@ const MODEL_FRAG = /* glsl */ `
  * shade times the car's colour, brought up to it by the file's gain — so the
  * dust and the rust stay where they are, and a white car is white. The gain
  * is the picture's, worked out on its stored (sRGB) values: so is the shade
- * here, and what it makes of the paint is taken back to linear light.
+ * here, and what it makes of the paint is taken back to linear light. Where
+ * the mask is bluer than it is red is a bus's windows, with its lights on inside.
  */
 const MODEL_SKIN = /* glsl */ `
   float evoMask = 1.0;
+  float evoInside = 0.0;
   #ifdef EVO_SKIN
-    evoMask = texture2D(emissiveMap, vEmissiveMapUv).r;
+    vec4 evoDrawn = texture2D(emissiveMap, vEmissiveMapUv);
+    evoMask = evoDrawn.r;
+    evoInside = max(evoDrawn.b - evoDrawn.r - 0.1, 0.0);
     float evoShade = dot(pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2)), vec3(0.2126, 0.7152, 0.0722));
     float evoLight = pow(min(evoShade * uPaintGain, 1.6), 2.2);
     diffuseColor.rgb = mix(diffuseColor.rgb, evoLight * vCarPaint, evoMask);
@@ -1429,7 +1433,7 @@ const MODEL_GLOW = /* glsl */ `
   #if defined(EVO_PAINT)
     totalEmissiveRadiance += evoModelGlow(diffuseColor.rgb, 0.05, 1.0, 900.0);
   #elif defined(EVO_SKIN)
-    totalEmissiveRadiance += evoModelGlow(diffuseColor.rgb, 0.05, mix(0.25, 1.0, evoMask), 900.0);
+    totalEmissiveRadiance += evoModelGlow(diffuseColor.rgb, 0.05, mix(0.25, 1.0, evoMask), 900.0) + diffuseColor.rgb * evoInside * uLamps * 3.0;
   #elif defined(EVO_GLASS)
     totalEmissiveRadiance += evoModelGlow(diffuseColor.rgb, 0.07, 1.0, 1500.0);
   #elif defined(EVO_CHROME)
@@ -2348,7 +2352,8 @@ export function createCars(air: Air & Arrivals, options: CarsOptions): Part & { 
       const back = model?.plates.back ?? null
       set(plates, i * 2, sprung, front ? front[0] : plateAt(shape, 1), front ? front[1] : shape.plates.front, front ? front[2] : 0, AHEAD, 1, PLATE_SIZE.tall, PLATE_SIZE.wide)
       set(plates, i * 2 + 1, sprung, back ? back[0] : plateAt(shape, -1), back ? back[1] : shape.plates.back, back ? back[2] : 0, ASTERN, 1, PLATE_SIZE.tall, PLATE_SIZE.wide)
-      if (isBus) set(plates, sign++, sprung, shape.length / 2 - 0.13, shape.height - 0.37, 0, AHEAD, 1, SIGN_SIZE.tall, SIGN_SIZE.wide)
+      // A bus's sign: behind the top of its windscreen, wherever its front is.
+      if (isBus) set(plates, sign++, sprung, front ? front[0] - 0.135 : shape.length / 2 - 0.13, front ? 2.64 : shape.height - 0.37, 0, AHEAD, 1, SIGN_SIZE.tall, SIGN_SIZE.wide)
       if (ownGlow !== false) {
         const headX = model?.head ? model.head[0] + 0.05 : shape.length / 2 + 0.05
         const headY = model?.head ? model.head[1] : shape.head.y

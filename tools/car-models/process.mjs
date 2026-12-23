@@ -351,11 +351,14 @@ const doc = new Document()
 doc.createBuffer()
 const out = doc.getRoot()
 const textures = new Map()
+/** How tall a picture is made: square, but for one that is not and has to stay so (the bus's). */
+const tallOf = (size, { width, height }) => (cfg.keepShape ? Math.round((size * height) / width) : size)
 async function texture(srcTex, size) {
   if (!srcTex) return null
   const k = `${srcTex.getName() || ''}:${srcTex.getURI() || ''}:${size}:${src.getRoot().listTextures().indexOf(srcTex)}`
   if (textures.has(k)) return textures.get(k)
-  const buf = await sharp(Buffer.from(srcTex.getImage())).resize(size, size, { fit: 'fill' }).webp({ quality: cfg.webpQuality ?? 78, effort: 6 }).toBuffer()
+  const picture = sharp(Buffer.from(srcTex.getImage()))
+  const buf = await picture.resize(size, tallOf(size, await picture.metadata()), { fit: 'fill' }).webp({ quality: cfg.webpQuality ?? 78, effort: 6 }).toBuffer()
   const t = doc.createTexture(k).setImage(new Uint8Array(buf)).setMimeType('image/webp')
   textures.set(k, t)
   return t
@@ -368,22 +371,27 @@ const materials = new Map()
  * The walk tints by the alpha: lum(rgb) × gain × paint colour, and leaves the
  * rest of the texture alone.
  */
-async function skin(srcTex, size) {
+async function skin(srcTex, size, given) {
   const { data, info } = await sharp(Buffer.from(srcTex.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true })
   const mask = Buffer.alloc(info.width * info.height)
+  const tall = tallOf(size, info)
+  // A skin made here comes with its mask, in the slot this one leaves it in; for the rest the config tells paint by its colour.
+  const drawn = given && (await sharp(Buffer.from(given.getImage())).resize(info.width, info.height, { fit: 'fill' }).toColourspace('b-w').raw().toBuffer())
   let sum = 0, n = 0
   for (let i = 0, j = 0; i < data.length; i += 3, j++) {
     const c = [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255]
     const [h, sat, v] = hsv(c)
     // How much of this texel is paint, 0 to 1: a soft mask, so a tint fades into dust as the paint does.
-    const paint = Math.max(0, Math.min(1, +cfg.paintTexel(h, sat, v)))
+    const paint = drawn ? drawn[j] / 255 : Math.max(0, Math.min(1, +cfg.paintTexel(h, sat, v)))
     mask[j] = Math.round(paint * 255)
     sum += paint * (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2])
     n += paint
   }
-  const rgb = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).resize(size, size, { fit: 'fill' }).webp({ quality: cfg.webpQuality ?? 80, effort: 6 }).toBuffer()
+  const rgb = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).resize(size, tall, { fit: 'fill' }).webp({ quality: cfg.webpQuality ?? 80, effort: 6 }).toBuffer()
   // The mask is soft and needs no more than a quarter of the texels.
-  const m = await sharp(mask, { raw: { width: info.width, height: info.height, channels: 1 } }).blur(1).resize(size / 2, size / 2, { fit: 'fill' }).toColourspace('b-w').webp({ quality: 82, effort: 6 }).toBuffer()
+  // (A bus's keeps its colour: blue in it is where the lights inside show.)
+  const drawing = cfg.lit ? sharp(Buffer.from(given.getImage())) : sharp(mask, { raw: { width: info.width, height: info.height, channels: 1 } })
+  const m = await drawing.blur(1).resize(size / 2, tall / 2, { fit: 'fill' }).toColourspace(cfg.lit ? 'srgb' : 'b-w').webp({ quality: 82, effort: 6 }).toBuffer()
   return {
     texture: doc.createTexture('skin').setImage(new Uint8Array(rgb)).setMimeType('image/webp'),
     mask: doc.createTexture('paint-mask').setImage(new Uint8Array(m)).setMimeType('image/webp'),
@@ -406,7 +414,7 @@ async function material(role, srcMat) {
   if (materials.has(k)) return materials.get(k)
   const m = doc.createMaterial(`${role}${srcMat ? '.' + (srcMat.getName() || 'm') : ''}`)
   if (role === 'skin') {
-    const { texture: t, mask, gain, share } = await skin(srcMat.getBaseColorTexture(), cfg.textureSize?.(role) ?? 512)
+    const { texture: t, mask, gain, share } = await skin(srcMat.getBaseColorTexture(), cfg.textureSize?.(role) ?? 512, cfg.masked && srcMat.getEmissiveTexture())
     // The paint mask rides in the emissive slot, with no emission: the one place GLTFLoader will load a second texture from.
     m.setBaseColorTexture(t).setEmissiveTexture(mask).setEmissiveFactor([0, 0, 0]).setRoughnessFactor(0.55).setMetallicFactor(0)
       .setExtras({ role, paintGain: +gain.toFixed(3), paintShare: +share.toFixed(3), paintMask: 'emissiveTexture (linear, R)' })

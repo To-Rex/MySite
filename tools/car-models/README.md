@@ -1,16 +1,17 @@
 # Car models
 
-How `public/models/cars/*.glb.gz` are made from models other people built. This
-folder is not part of the site: nothing in `src/` imports it, the site's build
-does not run it, and its dependencies are its own.
+How `public/models/cars/*.glb.gz` are made: six from models other people built,
+four from photographs. This folder is not part of the site: nothing in `src/`
+imports it, the site's build does not run it, and its dependencies are its own.
 
 The output is deterministic. Run on the same downloads, it reproduces the
 shipped files byte for byte.
 
 ## Sources
 
-Each is CC BY 4.0. The credits are on the site, in the footer
-(`src/content/carModels.ts`).
+Each model is CC BY 4.0. The credits are on the site, in the footer
+(`src/content/carModels.ts`). The Cobalt, the Gentra, the BYD and the bus have no
+download: see [Cars made from photographs](#cars-made-from-photographs).
 
 | Key | Download as GLB from | Save as `raw/` |
 | --- | --- | --- |
@@ -38,7 +39,7 @@ cp out/*.glb.gz ../../public/models/cars/
 ## What it does to each model
 
 `process.mjs` does the same thing to every model. What differs between them is
-in `models.mjs`, `models-a.mjs` and `models-b.mjs`: which file it is, which way
+in `models.mjs`, `models-a.mjs`, `models-b.mjs` and `models-photo.mjs`: which file it is, which way
 it faces, how long the real car is, and what each part is.
 
 1. **Normalises it.** The model is read in world space. It is then turned so
@@ -70,7 +71,8 @@ it faces, how long the real car is, and what each part is.
    pre-simplify the parts of models that store every corner three times,
    which meshoptimizer would otherwise refuse to collapse.
 6. **Packs it.**
-   - Textures become WebP at 512 px or less.
+   - Textures become WebP at 512 px or less; 1024 px for a car made from
+     photographs, 2048 × 1024 for the bus.
    - Texture coordinates are squeezed into [0, 1], with a
      `KHR_texture_transform` to undo it.
    - Positions, normals and texture coordinates are quantised
@@ -80,6 +82,43 @@ it faces, how long the real car is, and what each part is.
      which the site's Content-Security-Policy does not allow.
    - The site unpacks the gzip itself (`DecompressionStream`), so how the host
      serves the file makes no difference.
+
+## Cars made from photographs
+
+`photo/` turns a handful of free photographs of a car into a raw GLB, which
+`process.mjs` then prepares like any other. It needs Python 3.12.
+
+```bash
+cd tools/car-models/photo
+python3 -m venv work/venv && . work/venv/bin/activate
+pip install -r requirements.txt
+sh make.sh cobalt             # or gentra, byd, bus; writes ../raw/cobalt.glb
+cd .. && node process.mjs cobalt && cp out/cobalt.glb.gz ../../public/models/cars/
+```
+
+Everything it works out on the way is in `photo/work/`, which git ignores.
+
+1. **Fetch and cut out** (`photos.py`). The photographs come from Wikimedia
+   Commons, CC0 and CC BY only; share-alike ones are not used. `rembg` cuts the
+   car out of the street, for its outline.
+2. **Measure** (`<car>_marks.py`, `solve.py`). The same features (lamp corners,
+   door seams, hubs, plates) are marked by eye in every photograph, in pixels.
+   Where each picture was taken from and where each feature is on the car are
+   solved together. The left and right sides mirror each other; the wheelbase
+   and the plate's 112 mm set the scale. The Gentra comes out at the real car's
+   4.515 m without having been told.
+3. **Fit the body** (`<car>_fit.py`, `panels.py`). The bonnet, roof, sides,
+   glass and ends are each a smooth surface, bent until they pass through the
+   features and fill the car's outline in every photograph.
+4. **Lay the photographs on it** (`<car>_bake.py`, `carbake.py`). Lamps, glass,
+   grille, handles and gaps are drawn round in the photographs and laid on the
+   body; plain paint is left plain, for the walk to colour. The badge is painted
+   out, and the plates are left blank for the walk's own.
+5. **Finish** (`<car>_setup.py`, `meshcar.py`, `export.py`). Wheels, arches,
+   mirrors, and the dark inside, with every part named by its role.
+
+The bus skips 2 and 3. Its sides, nose and tail are flat, so each comes straight
+off one photograph by its four corners.
 
 ## What a file holds
 

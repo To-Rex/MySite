@@ -237,6 +237,7 @@ export const de: Dictionary = {
     connect: 'Kontakt',
     preferences: 'Einstellungen',
     models: '3D-Automodelle',
+    photographs: 'Hier aus Fotografien gebaute Autos',
     by: 'von',
     changed: 'vereinfacht, Embleme und Kennzeichen entfernt',
   },

@@ -6,8 +6,8 @@
  * square three-box from the eighties, the smooth sedan from the two-thousands,
  * the one-box microvan that is half the city's minibuses, the tiny tall
  * hatchback, the boxy Soviet sedan that is still going, the electric crossover
- * that arrived in numbers in 2023, the long sedan, and the lime-green city
- * bus. Identifiers say which car each shape is after; nothing drawn does.
+ * that arrived in numbers in 2023, the long sedan, and the silver and black
+ * city bus. Identifiers say which car each shape is after; nothing drawn does.
  *
  * Every number here was read off photographs of the real cars, through a
  * camera solved from their wheels and number plates, and the body laid back
@@ -37,8 +37,8 @@
  * No three.js: the tests measure these meshes, and `evoCars.ts` draws them.
  */
 
-export type VehicleKind = 'cobalt' | 'nexia' | 'gentra' | 'damas' | 'matiz' | 'zhiguli' | 'byd' | 'malibu' | 'crossover' | 'bus'
-export const VEHICLE_KINDS: readonly VehicleKind[] = ['cobalt', 'nexia', 'gentra', 'damas', 'matiz', 'zhiguli', 'byd', 'malibu', 'crossover', 'bus']
+export type VehicleKind = 'cobalt' | 'nexia' | 'gentra' | 'damas' | 'matiz' | 'zhiguli' | 'byd' | 'malibu' | 'bus'
+export const VEHICLE_KINDS: readonly VehicleKind[] = ['cobalt', 'nexia', 'gentra', 'damas', 'matiz', 'zhiguli', 'byd', 'malibu', 'bus']
 
 /** What a face of a body is made of. The shader has them in this order. `window` is the band the side windows are drawn in. */
 export const PART = { paint: 0, glass: 1, trim: 2, under: 3, second: 4, window: 5 } as const
@@ -833,46 +833,8 @@ export const VEHICLE_SHAPES: Record<VehicleKind, VehicleShape> = {
     mirror: [0.98, 1.0, 0.98],
     cabin: { belt: 0.97, top: 1.4, half: 0.8, front: 1.1, rear: -1.8, seats: [-0.05, -1.05], lit: false },
   },
-  // The rest: a small crossover, black plastic round its skirts.
-  crossover: {
-    kind: 'crossover',
-    length: 4.27,
-    width: 1.79,
-    height: 1.63,
-    clearance: 0.21,
-    axles: [1.3, -1.27],
-    wheel: { radius: 0.345, width: 0.22, style: 'alloy' },
-    top: [[-2.135, 1.1], [-2.04, 1.22], [-1.62, 1.56], [-0.4, 1.63], [0.4, 1.585], [1.12, 1.13], [1.8, 1.02], [2.03, 0.94], [2.135, 0.88]],
-    belt: [[-2.135, 1.07], [-1.2, 1.085], [0.2, 1.04], [1.1, 1.005], [1.8, 0.955], [2.135, 0.78]],
-    plan: [[-2.135, 0.8], [-1.8, 0.88], [0, 0.895], [1.6, 0.887], [1.98, 0.85], [2.135, 0.78]],
-    roof: 0.63,
-    crown: 0.04,
-    nose: 0.24,
-    tail: 0.14,
-    blunt: 0.76,
-    dome: [0.08, 0.05],
-    glass: { front: [1.12, 0.4], rear: [-1.62, -2.03] },
-    windows: {
-      outline: rounded([[1.08, 1.0], [1.06, 1.05], [0.42, 1.62], [-1.5, 1.62], [-1.72, 1.15], [-1.72, 1.0]], 0.04),
-      bars: [[-0.1, -0.13, 0.045, 1], [-1.08, -1.1, 0.045, 1]],
-    },
-    doors: [1.05, -0.1, -1.1],
-    cladding: true,
-    decals: [
-      nose('slats', rounded([[0, 0.75], [0.33, 0.745], [0.31, 0.63], [0, 0.63]], 0.03)),
-      nose('blank', oval(0, 0.69, 0.06, 0.03)),
-      nose('mesh', rounded([[0, 0.47], [0.5, 0.46], [0.44, 0.34], [0, 0.34]], 0.03)),
-      nose('head', rounded([[0.36, 0.73], [0.38, 0.82], [0.8, 0.84], [1.05, 0.86], [0.98, 0.8], [0.78, 0.74], [0.45, 0.72]], 0.03)),
-      tail('tail', rounded([[0.46, 0.95], [0.46, 1.04], [0.82, 1.06], [1.0, 1.04], [0.92, 0.98], [0.72, 0.95]], 0.03)),
-      tail('black', box(0, 0.3, 1.0, 0.45, 0.02)),
-    ],
-    head: { y: 0.78, z: 0.62 },
-    plates: { front: 0.5, back: 0.72 },
-    mirror: [0.98, 1.1, 0.96],
-    cabin: { belt: 1.06, top: 1.52, half: 0.78, front: 1.08, rear: -1.98, seats: [0.06, -0.98], lit: false },
-  },
-  // Twelve metres of low floor in the city's lime green, after the gas-fuelled MAN Lion's City the
-  // city runs: a black band of glass, three doors down the kerb side, the gas tanks in a white pod
+  // Twelve metres of low floor in silver, after the gas-fuelled MAN Lion's City the city runs (it stands in
+  // for the electric bus of the file until that is ready): a black band of glass, three doors down the kerb side, the gas tanks in a white pod
   // along the roof, the front's lower half white under a slant, its lamps in the corners of it; at
   // the back a black window, round lamps stacked at the corners and the engine's louvres.
   bus: {

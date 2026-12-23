@@ -17,4 +17,6 @@ playwright-report
 # The car models pipeline: its downloads, its output and its own dependencies (tools/car-models/README.md).
 tools/car-models/raw/
 tools/car-models/out/
+tools/car-models/photo/work/
+__pycache__/
 tools/car-models/node_modules/

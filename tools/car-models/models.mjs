@@ -2,6 +2,7 @@
 import { lamp } from './lamps.mjs'
 import { MODELS_A } from './models-a.mjs'
 import { MODELS_B } from './models-b.mjs'
+import { MODELS_PHOTO } from './models-photo.mjs'
 
 const BASE = {
   nexia: {
@@ -33,4 +34,4 @@ const BASE = {
   },
 }
 
-export const MODELS = { ...BASE, ...MODELS_A, ...MODELS_B }
+export const MODELS = { ...BASE, ...MODELS_A, ...MODELS_B, ...MODELS_PHOTO }

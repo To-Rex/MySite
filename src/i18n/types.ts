@@ -225,8 +225,9 @@ export interface Dictionary {
     nav: string
     connect: string
     preferences: string
-    /** The credits for the car models other people made: a heading, "by" before an author, and what was changed. */
+    /** The credits for the walk's cars: headings for the models other people made and for the photographs the rest were made from, "by" before an author, and what was changed. */
     models: string
+    photographs: string
     by: string
     changed: string
   }

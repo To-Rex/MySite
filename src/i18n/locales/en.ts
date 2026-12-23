@@ -237,6 +237,7 @@ export const en: Dictionary = {
     connect: 'Connect',
     preferences: 'Preferences',
     models: '3D car models',
+    photographs: 'Cars made here from photographs',
     by: 'by',
     changed: 'simplified, with the badges and number plates taken off',
   },

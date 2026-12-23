@@ -338,7 +338,7 @@ describe('the bus stop', () => {
         if (!(vehicle.stops && vehicle.lane === STOP_LANE)) all.check(vehicle.z === LANES[vehicle.lane]!.z, () => `step ${step}: a ${vehicle.kind} off the middle of its lane`)
         // And nothing else stands in the bay unless it is queueing behind something that does.
         if (!vehicle.stops && vehicle.lane === STOP_LANE && vehicle.shown && vehicle.v < 0.05 && Math.abs(nose - BUS_STOP.x) < BUS_STOP.bay / 2) {
-          const ahead = traffic.vehicles.filter((other) => other.lane === STOP_LANE && other !== vehicle && other.shown && (vehicle.x - other.x) * -vehicle.going < 0)
+          const ahead = traffic.vehicles.filter((other) => other.lane === STOP_LANE && other !== vehicle && other.shown && (other.x - vehicle.x) * vehicle.going > 0)
           const gap = Math.min(...ahead.map((other) => Math.abs(other.x - vehicle.x) - (other.length + vehicle.length) / 2))
           all.check(gap < 6 || held > 0, () => `step ${step}: a ${vehicle.kind} standing at the stop with ${gap.toFixed(1)} m of road ahead of it`)
         }

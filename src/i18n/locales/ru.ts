@@ -237,6 +237,7 @@ export const ru: Dictionary = {
     connect: 'Связь',
     preferences: 'Настройки',
     models: '3D-модели автомобилей',
+    photographs: 'Автомобили, сделанные здесь по фотографиям',
     by: 'автор',
     changed: 'упрощены, эмблемы и номерные знаки сняты',
   },
