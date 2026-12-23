@@ -8,7 +8,7 @@ import skinUrl from '@/assets/men/skin.webp'
  */
 
 /** In bytes. A server that packs an answer does not say how long it is; tests/unit/men.test.tsx weighs the files. */
-export const WEIGHT = { head: 399_083, skin: 274_128 }
+export const WEIGHT = { head: 394_203, skin: 274_872 }
 
 const got = { head: 0, skin: 0 }
 const listeners = new Set<() => void>()

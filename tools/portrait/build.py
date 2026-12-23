@@ -9,9 +9,6 @@ rimy=lambda z:-8.5-.3615*z-.0343*z*z
 # ---- the neck goes into the collar
 below=rimy(np.clip(X[:,2],-6.6,6.6))-X[:,1]; k=sm(-1.5,1.,below)*(X[:,1]<-5.5); c0=np.array([0,0,-.4]);
 rad=np.hypot(X[:,0]/6.35,(X[:,2]+.1)/np.where(X[:,2]>0,5.6,6.)); over=np.maximum(rad,1); X[:,0]=X[:,0]*(1-k*(1-1/over)); X[:,2]=(X[:,2]+.1)*(1-k*(1-1/over))-.1; N=normals(X,Tall)
-# ---- the lips meet: the lower one is pressed up into the one above it
-from fit import LIPS,UPPER
-s_=X[path(l(60,61,62,63,64))]; s_=s_[np.argsort(s_[:,0])]; low_=np.zeros(NV,bool); low_[LIPS]=1; low_&=~UPPER; X[low_,1]+=.14*sm(.05,.7,np.minimum(X[low_,0]-s_[0,0],s_[-1,0]-X[low_,0]))*sm(-.3,-.05,np.interp(X[low_,0],s_[:,0],s_[:,2])-X[low_,2]); N=normals(X,Tall)
 # ---- eyes: the balls, and the lids laid on them, are the first head's (eyes.py)
 E_=tri(F4[FACE]); E_=np.unique(np.sort(np.concatenate([E_[:,[0,1]],E_[:,[1,2]],E_[:,[2,0]]]),1),axis=0); import scipy.sparse as sp
 G_=sp.coo_matrix((np.ones(2*len(E_)),(np.r_[E_[:,0],E_[:,1]],np.r_[E_[:,1],E_[:,0]])),shape=(NV,NV)).tocsr(); eyes=json.loads(str(d['eyes']))

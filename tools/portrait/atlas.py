@@ -36,11 +36,12 @@ earness=make(X3,normals(X3,Tall),np.unique(Tall))
 off_eyes=lambda q:sm(1.45,2.2,np.linalg.norm(q[:,None]-EYES,axis=2).min(1))
 off_mouth=lambda q:sm(2.4,3.4,np.linalg.norm((q-MOUTH)*[.8,1.2,.6],axis=1))
 on=lambda s,a,b:(lambda q:sm(a,b,q[:,0]*s))
+SEAM=d['seam']; UNDER=lambda q:sm(-.06,.02,q[:,1]-np.interp(q[:,0],SEAM[:,0],SEAM[:,1]))*sm(.5,.25,q[:,1]-np.interp(q[:,0],SEAM[:,0],SEAM[:,1]))*sm(-.1,.2,q[:,2]-np.interp(q[:,0],SEAM[:,0],SEAM[:,2]))*sm(2.8,2.2,np.abs(q[:,0]))  # the underside of the upper lip, which only the one from below sees
 WHERE={3:lambda q:sm(7.6,5.2,np.abs(q[:,0]))*sm(-8,-6,q[:,1])*(1+3*(1-off_eyes(q)))+1e-3, 14:lambda q:.9*sm(7.6,5.2,np.abs(q[:,0]))*sm(-9,-7,q[:,1])*(.1+.9*off_eyes(q)),
  9:lambda q:on(-1,.3,2.5)(q)*off_eyes(q), 12:lambda q:on(-1,.5,3)(q)*off_eyes(q)*off_mouth(q), 11:lambda q:on(-1,2.5,5)(q)*off_eyes(q), 5:lambda q:on(-1,4.5,6.8)(q)+.02*on(-1,.6,1.6)(q)*off_eyes(q),
  10:lambda q:on(1,.3,2.5)(q)*off_eyes(q), 17:lambda q:.7*on(1,.5,3)(q)*off_eyes(q)*off_mouth(q), 13:lambda q:on(1,2.5,5)(q)*off_eyes(q), 7:lambda q:on(1,4.5,6.8)(q)+.02*on(1,.6,1.6)(q)*off_eyes(q),
  19:lambda q:1.3*off_eyes(q)*off_mouth(q)*sm(-3.6,-2.4,q[:,1])*(np.abs(q[:,0])<7), 23:lambda q:1.4*off_eyes(q)*sm(1.,2.2,q[:,1]), 18:lambda q:1.3*off_eyes(q)*sm(.6,1.8,q[:,1])*on(-1,-2.,0)(q),
- 15:lambda q:.8*sm(-7.2,-8.6,q[:,1])*sm(-1,2,q[:,2])*sm(7.5,6,np.abs(q[:,0])), 16:lambda q:.25*sm(5,7,q[:,1])*off_eyes(q),
+ 15:lambda q:.8*sm(-7.2,-8.6,q[:,1])*sm(-1,2,q[:,2])*sm(7.5,6,np.abs(q[:,0]))+2.*UNDER(q), 16:lambda q:.25*sm(5,7,q[:,1])*off_eyes(q),
  20:lambda q:1.2*on(-1,3,5)(q)*sm(1.,-.6,q[:,2]), 21:lambda q:.6*on(-1,3,5)(q)*sm(.6,-.8,q[:,2]), 22:lambda q:1.2*on(1,3,5)(q)*sm(1.6,-.2,q[:,2]), 4:lambda q:.04*sm(1.5,-1,q[:,2])*sm(-7.5,-5,q[:,1])}
 NOSE_=lambda q:sm(1.5,.9,np.abs(q[:,0]))*sm(-3.2,-2.6,q[:,1])*sm(3.4,2.4,q[:,1])*sm(5,7,q[:,2])  # one light on the whole nose, or its shine comes from everywhere at once
 ORDER=(3,14,9,10,19,23,18,12,11,13,17,5,7,15,16,22,20,21,4)
@@ -136,7 +137,7 @@ face=collar(face,tx); bk=collar(bk,txb)
 def inside(o,t):
     from fit import NOSE,LIPS
     from free import path,l as mark
-    k=np.zeros(len(X3)); k[NOSE]=1; k[earness(X3)>.3]=1; s=X3[path(mark(60,61,62,63,64))]; s=s[np.argsort(s[:,0])]; k[LIPS]=sm(-.02,.12,np.interp(X3[LIPS][:,0],s[:,0],s[:,2])-X3[LIPS][:,2])  # the lips are lips as far as where they touch
+    k=np.zeros(len(X3)); k[NOSE]=1; k[earness(X3)>.3]=1; s=d['seam']; k[LIPS]=sm(-.02,.12,np.interp(X3[LIPS][:,0],s[:,0],s[:,2])-X3[LIPS][:,2])  # the lips are lips as far as where they touch
     A_=l['ao'][:,None]; f=lambda v:gaussian_filter((lambda z:(z.__setitem__(t.on,t.at(v)[:,0]),z)[1])(np.zeros(o.shape[:2])),1.5)[...,None]
     dk=np.clip(f(k[:,None]*sm(.27,.1,A_)),0,1); deep=np.clip(f(k[:,None]*sm(.13,.03,A_)),0,1); low_=np.clip((-.25-(lambda z:(z.__setitem__(t.on,t.at(X3)[:,1]),z)[1])(np.full(o.shape[:2],9.)))/.6,0,1)[...,None]; deep=deep*(1-.45*low_); ear_=f(sm(.1,.5,earness(X3))[:,None]); sf=lambda z:gaussian_filter(z,(5,5,0)); dk=dk*(1-ear_)+sf(dk)*ear_; deep=deep*(1-ear_)+sf(deep)*ear_; c=np.minimum(o,np.array([.12,.052,.042])*(1-ear_)+np.array([.13,.06,.045])*ear_); return o*(1-dk)+(c*(1-deep)+np.array([.013,.005,.004])*deep)*dk
 face=inside(face,tx)

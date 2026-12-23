@@ -1973,6 +1973,12 @@ said so at once. So the first head's are back, shape, skin and lashes, set into 
 photographed: in the photographs it is full of reflections. The view is bent at
 the dome over it, so it stays behind the surface when the camera goes round.
 
+**Lips.** From in front an upper lip hides how it meets the lower one. Seen from below, the mouth stood
+open, and the dark between the lips was painted on the edge of the upper one.
+`tools/portrait/lips.py` finds the line where they touch in the photograph from below, leads the underside of the
+upper lip back to it and presses the lower one up into it. The skin of that underside is from the same
+photograph. A unit test looks into the mouth from below.
+
 **Hair.** 21 000 measured hairs and up to three more beside each, every one a ribbon that faces
 the camera. None is drawn thinner than a pixel can show, or it breaks into dots; a hair that is
 thinner is fainter instead, by as much. That is what makes it, the brows and the lashes soft: as solid ribbons

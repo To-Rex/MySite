@@ -106,6 +106,36 @@ describe('the file the portrait is read from', () => {
     }
   })
 
+  it('has lips that touch, seen from below too', () => {
+    const at = file.part('headPosition')
+    const index = file.part('headIndex')
+    // From 40 degrees below, along x: how far back each ray through the mouth gets before it meets skin.
+    const [rise, away] = [Math.sin(0.7), -Math.cos(0.7)]
+    const near: number[][] = []
+    for (let i = 0; i < index.length; i += 3) {
+      const corners = [0, 1, 2].flatMap((k) => [0, 1, 2].map((axis) => file.low[axis]! + (at[index[i + k]! * 3 + axis]! / 65535) * file.span))
+      if (corners.every((v, k) => k % 3 !== 1 || Math.abs(v + 3.6) < 2) && corners.every((v, k) => k % 3 !== 2 || v > 8)) {
+        // Across the ray and along it, instead of up and forward.
+        near.push([0, 3, 6].flatMap((k) => [corners[k]!, corners[k + 1]! * -away + corners[k + 2]! * rise, corners[k + 1]! * rise + corners[k + 2]! * away]))
+      }
+    }
+    const depth = (x: number, y: number) => {
+      let least = Infinity
+      for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of near as [number, number, number, number, number, number, number, number, number][]) {
+        const whole = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        const a = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / whole
+        const b = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / whole
+        if (a >= 0 && b >= 0 && a + b <= 1) least = Math.min(least, a * az + b * bz + (1 - a - b) * cz)
+      }
+      return least
+    }
+    for (let x = -1.8; x <= 1.81; x += 0.4) {
+      const down = Array.from({ length: 60 }, (_, i) => depth(x, 4 + i * 0.03))
+      const steps = down.slice(1).map((d, i) => Math.abs(d - down[i]!))
+      expect(Math.max(...steps), `at ${x.toFixed(1)}`).toBeLessThan(0.3)
+    }
+  })
+
   it('weighs what the page counts its loading by', () => {
     const weigh = (name: string) => statSync(resolve(process.cwd(), 'src/assets/men', name)).size
     expect(WEIGHT).toEqual({ head: weigh('head.bin.gz'), skin: weigh('skin.webp') })
