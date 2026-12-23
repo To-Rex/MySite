@@ -159,7 +159,7 @@ export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: {
 /** Whether a collar stands round the neck, and shades it. */
 export const COLLAR = { collar: { value: 1 } }
 
-/** How much of the shade of hair cut short is on the scalp: none under the hair as it is, whose photographs have it. */
+/** What the scalp looks like: 0 as it was photographed, under the hair as it is; 1 with the shade of hair cut short; 2 in the dark under more of it. */
 export const CROPPED = { cropped: { value: 0 } }
 
 /** `face` is for the head, whose skin folds and has a collar round it; without, it is for the hands. */
@@ -197,7 +197,7 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
           : /* glsl */ `#include <map_fragment>
         if (folded.x + folded.y + folded.z > 0.002 && vMapUv.x < 0.8)
           diffuseColor.rgb *= exp(dot(vec3(fold(0.0), fold(1.0), fold(2.0)), folded) * vec3(1.35, 1.6, 1.65));
-        diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, vec3(0.05, 0.039, 0.033)), vGrown * cropped);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, mix(vec3(0.05, 0.039, 0.033), vec3(0.01, 0.0085, 0.008), max(0.0, cropped - 1.0))), vGrown * min(1.0, cropped));`,
       )
       .replace(
         '#include <map_pars_fragment>',
@@ -257,7 +257,10 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         float open = vLook.x;
         reflectedLight.indirectDiffuse *= pow(vec3(open), vec3(0.72, 0.77, 0.79));
         reflectedLight.indirectSpecular *= open * open;
-        reflectedLight.directSpecular *= smoothstep(0.1, 0.6, open);`,
+        reflectedLight.directSpecular *= smoothstep(0.1, 0.6, open);
+        float under = 1.0 - 0.9 * vGrown * max(0.0, cropped - 1.0);
+        reflectedLight.directSpecular *= under;
+        reflectedLight.indirectSpecular *= under;`,
       )
   }
   return material
@@ -481,6 +484,10 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
         vec3 aside = vec3(own(id), own(id + 0.37), own(id + 0.71)) * 2.0 - 1.0;
         if (gl_InstanceID % CHILDREN > 0) { a += aside * spread; b += aside * spread * 1.1; c += aside.zxy * spread * 1.5; }
         #ifdef LAID
+          // As much of a turn from each joint to the next, or a hair that bends over in one place has a corner there.
+          vec3 bent = a - 2.0 * b + c;
+          float much = dot(bent, bent) + 1e-6, top = dot(a - b, bent) / much, near = length(b - a + top * bent) / sqrt(much) + 1e-3;
+          t = clamp(top + near * tan(mix(atan(-top / near), atan((1.0 - top) / near), t)), 0.0, 1.0);
           vScalp = normalize(mix(mix(a, b, t), mix(b, c, t), t) - vec3(0.0, 1.5, -0.5));
         #else
           vScalp = normalize(a - vec3(0.0, 1.5, -0.5));
@@ -495,12 +502,13 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
         vec3 side = normalize(cross(along, away));
         // Never drawn thinner than a pixel can show, or it breaks into dots: what is thinner than that is fainter instead.
         float thin = min(width, 0.02 * distance(a, c)) * (1.0 - 0.8 * t * t), wide = max(thin, pixel * length(away) * 0.9);
-        // Those on the far side of the head would be drawn over the near ones along its edge.
+        // Those on the far side of the head would be drawn over the near ones along its edge; but long hair is seen behind the neck.
         #ifdef LAID
-          vThin = thin / wide * smoothstep(-0.85, -0.45, dot(vScalp, normalize(away)));
+          float hangs = smoothstep(4.0, -1.0, at.y);
         #else
-          vThin = thin / wide * smoothstep(-0.5, -0.12, dot(vScalp, normalize(away)));
+          float hangs = 0.0;
         #endif
+        vThin = thin / wide * smoothstep(-0.5 - 0.35 * hangs, -0.12 - 0.33 * hangs, dot(vScalp, normalize(away)));
         vAlong = along;
         vAt = at;
         vUp = t;
@@ -655,7 +663,7 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     return { points, mesh }
   }
   const locks = tufts(file, 'hair')
-  const grow = (rows: Uint16Array<ArrayBuffer>, low: Vec, laid: boolean) => strands({ low, span: file.span }, rows, { ...HAIR[tier], ...(laid ? { bends: HAIR[tier].bends + 3 } : {}), spread: 0.16, color: '#0d0b0b', shine: 0.05, scalp: true, laid })
+  const grow = (rows: Uint16Array<ArrayBuffer>, low: Vec, laid: boolean) => strands({ low, span: file.span }, rows, { ...HAIR[tier], ...(laid ? { bends: HAIR[tier].bends + 4 } : {}), spread: 0.16, color: '#0d0b0b', shine: 0.05, scalp: true, laid })
   const hair = { points: locks, mesh: grow(locks, file.low, false), grow }
   root.add(hair.mesh)
   const rest = Float32Array.from(file.part('headPosition'), (v, i) => file.low[i % 3]! + (v / 65535) * file.span)

@@ -133,6 +133,19 @@ test('the hair can be cut, a hat, glasses and a mask put on, and all of it taken
   expect(problems).toEqual([])
 })
 
+test('in a low window every button can be pressed', async ({ page }) => {
+  test.slow()
+  await page.setViewportSize({ width: 740, height: 360 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // The longest words of the five.
+  await page.goto('/men?lang=de')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  for (const tab of await page.locator('.men-wardrobe button').all()) {
+    await tab.click()
+    for (const chip of await page.locator('.men-choices label').all()) await chip.click({ trial: true })
+  }
+})
+
 test('its face can be chosen, by keyboard too', async ({ page }) => {
   test.slow()
   await page.emulateMedia({ reducedMotion: 'reduce' })

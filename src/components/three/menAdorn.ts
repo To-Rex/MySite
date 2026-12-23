@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { menChoice, onMenChoice } from '@/lib/men'
 import { CROPPED, type Figure } from './menFigure'
 import { glasses } from './menGlasses'
-import { cut, pressed, raised, shade } from './menHair'
+import { cut, pressed, raised, shade, type Cut } from './menHair'
 import { hat } from './menHats'
 import { Mask } from './menMask'
 import { Skull } from './menShape'
@@ -14,6 +14,8 @@ import { Skull } from './menShape'
  */
 
 const PLACES = ['hair', 'headwear', 'glasses', 'mask'] as const
+/** What the scalp looks like under each cut (`CROPPED`). */
+const SCALP: Record<Cut, number> = { own: 0, buzz: 1, side: 2, quiff: 2, curly: 2, long: 2 }
 type Place = (typeof PLACES)[number]
 
 const drop = (object: THREE.Object3D) =>
@@ -81,7 +83,7 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
       on[place] = { as: wanted[place], object }
       if (place === 'hair') {
         figure.hair.mesh.visible = !object
-        CROPPED.cropped.value = hair === 'own' ? 0 : hair === 'buzz' ? 1 : 0.5
+        CROPPED.cropped.value = SCALP[hair]
       }
       if (place === 'mask') {
         stopMask?.()

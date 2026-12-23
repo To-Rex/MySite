@@ -87,7 +87,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     if (top < 0.08) return sides(hair, skull, bend, end, 0.75)
     const front = smoothstep(root.z, 0, 8.5) * top
     const crown = smoothstep(-root.z, -1, 5)
-    const high = lerp(0.7 - 0.4 * crown, 2.5, front) * (0.6 + 0.35 * lot[1] + 0.2 * lock[1])
+    const high = lerp(0.7 - 0.4 * crown, 2.5, front) * (0.74 + 0.14 * lot[1] + 0.16 * lock[1])
     laid(skull, hair, WAY.set(-0.25 + 0.5 * (lock[0] - 0.5), 0, -1), lerp(1, 5.6, top) * (0.75 + 0.3 * lot[0] + 0.15 * lock[2]) * lerp(1, 0.4, crown), high, high * 0.55, bend, end)
     // At the forehead it stands up first, and only then goes back.
     bend.lerp(WAY.copy(root).lerp(end, 0.22).addScaledVector(out, high * 1.9), front * 0.8)
@@ -111,7 +111,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     const down = out.angleTo(to) * root.distanceTo(CENTRE) * (0.86 + 0.2 * lot[2])
     const length = lerp(1, Math.min(1, down / 13), back) * (13 + 2.5 * lock[2]) * (0.78 + 0.22 * lot[0])
     to.addScaledVector(out, -to.dot(out)).normalize().multiplyScalar(back).addScaledVector(OVER.set(clamp(root.x / 4, -1, 1) * 0.22 + 0.3 * (lock[3] - 0.5), -0.12, -1), 1 - back)
-    const high = lerp(0.2, 1.0, smoothstep(up, 0.25, 1.05)) * (0.4 + 0.8 * lot[1] + 0.5 * lock[1])
+    const high = lerp(0.2, 1.0, smoothstep(up, 0.25, 1.05)) * (0.65 + 0.4 * lot[1] + 0.4 * lock[1])
     laid(skull, hair, to, length, high + 0.25, high, bend, end)
     // Past the back of the head it hangs, and does not go in with the neck.
     const hangs = Math.max(0, 2.5 - end.y)

@@ -1982,7 +1982,8 @@ and without the ears; everything is told as a direction and a height over that.
 
 - A haircut (`menHair.ts`) leaves every hair where it was found to grow, and says how long it is, which way it is combed and how high it
   stands. Then they gather into locks, the more the nearer their tips: hairs that each lie for themselves are fur. Long hair lies elsewhere than it grows, and is lit as it
-  lies (`LAID`). Under short hair the skin has a shade where hair grows and nowhere else (`grown`), or the head looks shaved in patches.
+  lies (`LAID`), its joints shared out by how much it turns, or it has a corner where it bends over. Where hair grows and nowhere else (`grown`) the
+  scalp has the shade of hair cut short, and under more hair than that it is in the dark (`CROPPED`): lit, it shows between the hairs and the head looks thin of them.
 - A hat (`menHats.ts`) begins where a slanting cut through the head crosses the skin, `Hat.edge`. Hair over that line is pressed
   flat, whichever cut it is, and no part of a crown comes nearer to the head than the hair does. The doʻppi is the one of Chust: four almonds, and sixteen arches round the band.
 - Glasses (`menGlasses.ts`) stand on this nose and hold on to these ears. A lens is only its gleam, laid over what is behind it.
@@ -1990,7 +1991,7 @@ and without the ears; everything is told as a direction and a height over that.
   face changes, so that a jaw that goes down opens its pleats.
 
 `alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
-In a low window, a phone on its side, the buttons are one row under the chin instead of a column (`beside` in `globals.css`).
+In a low window, a phone on its side, the buttons are one row under the chin instead of a column (`beside` in `globals.css`); what is pressed in a row that runs off the side comes to its middle.
 
 **What made it look unlike the photographs.** The shape was bent on to outlines, and an outline says nothing
 of what is inside it: cheeks 2 to 4 mm too full, the bridge of the nose too deep, a wing of it too wide. It is now measured: the same
