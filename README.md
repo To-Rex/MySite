@@ -960,6 +960,18 @@ on the square, bins, and a low railing down the middle of the road with a gap
 for the crossing. The street's lamps light all of it, worked out from where
 they stand, as they light the ground.
 
+**The rest of the city** (`evoSkyline.ts`). One street back the city used to stop,
+on black ground with the mountains close behind. Behind the back rows and the
+square it now goes on to the edge of the land: a box for each block with its
+windows worked out for each pixel, a low-poly crown for each tree and a point for
+each street lamp — three draws, after everything near, which hides most of them
+before they are shaded. A window too small to make out is faded into the even tone
+of a wall of them, so nothing crawls. Nothing stands on the lines to the
+television tower. With the city, three more things change: the ranges are drawn
+lower and hazier as it goes up (Tashkent sees its mountains a long way off), the
+lamps throw a warm light up into the sky and the haze at night, and whoever walks
+the pavement is lit from above rather than left a black cut-out.
+
 **The way in** (`evoHome.ts`, `evoStairs.ts`, `evoStudio.ts`). The walk used to end
 in a room with no front wall, open to the street like a stage. Now it ends the way
 a person gets to a desk. `evoHome.ts` is the arithmetic of it, with no three.js: the

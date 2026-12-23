@@ -168,6 +168,7 @@ export function createPassers(air: Air & Arrivals, detail: CreatureDetail, bump:
         figure.group.visible = figure.ready
         if (!figure.byName || !figure.frame) continue
         figure.uniforms.uLight.value.copy(beat.light)
+        figure.uniforms.uStreet.value = beat.lamps
         // Kept in the stretch of pavement the camera can see, coming round again at its far end.
         const travelled = who.start + beat.t * who.speed
         const along = (((who.going * travelled - beat.shot.x + REACH.behind) % span) + span) % span

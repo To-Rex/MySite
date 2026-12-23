@@ -28,6 +28,7 @@ import { createSite } from './evoSite'
 import { createTown, townTrees } from './evoTown'
 import { createTrees } from './evoTrees'
 import { createFurniture } from './evoFurniture'
+import { createSkyline } from './evoSkyline'
 import { createAir, makeRangeMaterial, makeSkyMaterial, type Air, type Arrivals } from './evoAir'
 import { buildLand, buildRange, groundAt } from './evoLand'
 import { createLandUniforms, makeLandMaterial, type LandUniforms } from './evoMaterials'
@@ -78,6 +79,10 @@ export const WALK_QUALITY: Record<ValleyQuality, WalkQuality> = {
   high: { dpr: [1, 1.4], shadowMap: 2048, bump: 0.035, glow: true, ...WALK_DETAIL.high, coat: 1, cars: 32, leaves: 1 },
   ultra: { dpr: [1, 1.6], shadowMap: 4096, bump: 0.035, glow: true, ...WALK_DETAIL.ultra, coat: 1, cars: 44, leaves: 1 },
 }
+
+/** How high the ranges stand once the city is built, against the steppe's; and the colour its lamps give the haze. */
+const CITY_RANGE = 0.36
+const TOWN_HAZE = new Color('#2b2128')
 
 /** Everything the scene tells its parts, once a frame. */
 export interface Beat {
@@ -294,6 +299,7 @@ export function createWalk(quality: ValleyQuality): Walk {
     () => createTashkent(air),
     () => createTrees(air, { leaves: q.leaves }),
     () => createFurniture(air, { shadows }),
+    () => createSkyline(air),
     () => createCars(air, { shadows, cars: q.cars }),
     () => createStairs(air, q.bump),
   ]
@@ -384,6 +390,10 @@ export function createWalk(quality: ValleyQuality): Walk {
     const mist = (1 - ramp(0.26, 0.42, p)) * (1 - ramp(1, 15, Math.max(0, sky.elevation)))
     const density = 0.0021 + 0.0041 * mist + 0.0011 * beat.lamps
     air.uAir.value.set(density, 0.05, -1, 0.75 * air.uSunUp.value)
+    // And what the city's lamps throw up into that air once it is dark.
+    const overTown = stage.city * beat.lamps
+    air.uTownGlow.value = overTown
+    air.uHaze.value.lerp(TOWN_HAZE, overTown * 0.45)
 
     // ---- the light ---------------------------------------------------------
     const share = sunShare(sky.elevation)
@@ -418,9 +428,17 @@ export function createWalk(quality: ValleyQuality): Walk {
     skyLight.intensity = mixNumber(ma.fill, mb.fill, mood.mix)
     beat.ambient.copy(skyLight.color).multiplyScalar(skyLight.intensity)
 
-    const rangeUniforms = rangeMaterial.uniforms as { uLight: { value: Color }; uAmbient: { value: Color } }
+    const rangeUniforms = rangeMaterial.uniforms as { uLight: { value: Color }; uAmbient: { value: Color }; uRise: { value: number } }
     rangeUniforms.uLight.value.copy(beat.light).multiplyScalar(0.34)
     rangeUniforms.uAmbient.value.copy(skyLight.color).multiplyScalar(skyLight.intensity * 0.6)
+    // From Tashkent the mountains are a day's walk off: low on the horizon and
+    // blue with the air between. From the steppe they stand right there.
+    const rise = mixNumber(1, CITY_RANGE, stage.city)
+    if (range.scale.y !== rise) {
+      range.scale.y = rise
+      range.updateMatrix()
+      rangeUniforms.uRise.value = rise
+    }
 
     // ---- the ground through the years --------------------------------------
     land.uField.value = stage.field

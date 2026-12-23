@@ -232,11 +232,14 @@ export interface FigureUniforms {
   /** The wind in it: along x and along z. */
   uCoatWind: { value: Vector2 }
   uIris: { value: Color }
+  /** How much of the city's street lamps falls on whoever it is: 0 anywhere but on the pavement at night. */
+  uStreet: { value: number }
 }
 
 const FIGURE_PARS = /* glsl */ `
   uniform vec3 uTint[8];
   uniform vec3 uLight;
+  uniform float uStreet;
   uniform float uBump;
   uniform float uSize;
   varying vec4 vEvoRegions;
@@ -331,6 +334,7 @@ export function createFigureUniforms(look: FigureLook, bump: number): FigureUnif
     uSwing: { value: new Vector3() },
     uCoatWind: { value: new Vector2(0.02, 0.012) },
     uIris: { value: new Color(look.eye) },
+    uStreet: { value: 0 },
   }
 }
 
@@ -376,6 +380,9 @@ export function makeFigureMaterial(air: Air, uniforms: FigureUniforms): MeshStan
           float behind = pow(clamp(dot(-evoView, evoSun), 0.0, 1.0), 2.0);
           float lit = clamp(dot(normal, evoSun) * 0.5 + 0.5, 0.0, 1.0);
           totalEmissiveRadiance += diffuseColor.rgb * uLight * edge * evoFigureFuzz * (0.18 + 0.9 * behind) * lit * mix(0.5, 1.0, vEvoAo);
+          // Under street lamps: lit from above, and never a black cut-out.
+          vec3 evoUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          totalEmissiveRadiance += (diffuseColor.rgb + 0.02) * vec3(1.0, 0.74, 0.46) * uStreet * (0.3 + 0.9 * max(dot(normal, evoUp), 0.0)) * mix(0.5, 1.0, vEvoAo);
         }`,
       )
   })

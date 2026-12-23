@@ -50,6 +50,8 @@ export interface Air {
   /** The haze: its colour, and (density at the floor, falloff with height, the floor's height, how much it glows towards the sun). */
   uHaze: { value: Color }
   uAir: { value: Vector4 }
+  /** How much a city's lamps light the sky from below, 0 to 1. */
+  uTownGlow: { value: number }
 }
 
 /**
@@ -79,6 +81,7 @@ export function createAir(): Air & Arrivals {
     uCloud: { value: 0.5 },
     uHaze: { value: new Color('#c4d6ea') },
     uAir: { value: new Vector4(0.004, 0.03, 0, 0.7) },
+    uTownGlow: { value: 0 },
   }
 }
 
@@ -190,8 +193,8 @@ const WORLD_VERT = /* glsl */ `
 
 /** The air's uniforms and nothing else, for a material that takes all of them. */
 export function airUniforms(air: Air): Record<string, { value: unknown }> {
-  const { uSunDir, uMoonDir, uZenith, uHorizon, uGlow, uSunColor, uSunUp, uMoonUp, uStars, uTime, uDays, uCloud, uHaze, uAir } = air
-  return { uSunDir, uMoonDir, uZenith, uHorizon, uGlow, uSunColor, uSunUp, uMoonUp, uStars, uTime, uDays, uCloud, uHaze, uAir }
+  const { uSunDir, uMoonDir, uZenith, uHorizon, uGlow, uSunColor, uSunUp, uMoonUp, uStars, uTime, uDays, uCloud, uHaze, uAir, uTownGlow } = air
+  return { uSunDir, uMoonDir, uZenith, uHorizon, uGlow, uSunColor, uSunUp, uMoonUp, uStars, uTime, uDays, uCloud, uHaze, uAir, uTownGlow }
 }
 
 /**
@@ -264,7 +267,13 @@ const SKY_VERT = /* glsl */ `
   }
 `
 
+const TOWN_GLOW = /* glsl */ `
+  uniform float uTownGlow;
+  const vec3 TOWN_GLOW = vec3(0.085, 0.05, 0.036);
+`
+
 const SKY_FRAG = /* glsl */ `
+  ${TOWN_GLOW}
   uniform vec3 uSunDir;
   uniform vec3 uMoonDir;
   uniform vec3 uZenith;
@@ -305,6 +314,9 @@ const SKY_FRAG = /* glsl */ `
     float band = pow(bearing, 2.5) * exp(-up * 5.5);
     float halo = pow(toSun, 6.0) * 0.5 + pow(toSun, 48.0) * 0.8;
     sky += uGlow * (halo * uSunUp + band * 0.55 * smoothstep(-0.34, 0.1, uSunDir.y));
+
+    // A city under it at night: a warm, dim light lying along the horizon.
+    sky += TOWN_GLOW * uTownGlow * exp(-up * 7.0);
 
     // Stars, turning with the days. A cell of a grid on the sphere holds at
     // most one, and most hold none.
@@ -393,7 +405,7 @@ export function makeSkyMaterial(air: Air): ShaderMaterial {
  */
 export function makeRangeMaterial(air: Air): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { ...airUniforms(air), uLight: { value: new Color('#fff5e6') }, uAmbient: { value: new Color('#b4c8ec') } },
+    uniforms: { ...airUniforms(air), uLight: { value: new Color('#fff5e6') }, uAmbient: { value: new Color('#b4c8ec') }, uRise: { value: 1 } },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
       varying vec3 vNormal;
@@ -412,12 +424,15 @@ export function makeRangeMaterial(air: Air): ShaderMaterial {
       uniform vec3 uLight;
       uniform vec3 uAmbient;
       uniform float uSunUp;
+      uniform float uRise;
       varying vec3 vWorld;
       varying vec3 vNormal;
+      ${TOWN_GLOW}
       ${EVO_NOISE}
       void main() {
         vec3 n = normalize(vNormal);
-        float height = vWorld.y;
+        // What it is made of goes by its own height, however low it is drawn.
+        float height = vWorld.y / uRise;
         // Forest low down, rock above it, snow where it is high and not too steep.
         float rough = evoFbm(vWorld.xz * 0.012);
         vec3 rock = mix(vec3(0.16, 0.15, 0.15), vec3(0.3, 0.27, 0.25), rough);
@@ -433,6 +448,9 @@ export function makeRangeMaterial(air: Air): ShaderMaterial {
         float thick = 1.0 - exp(-dist * 0.00115) * mix(0.7, 1.0, smoothstep(0.0, 380.0, height));
         float toSun = pow(max(dot(normalize(vec3(view.x, 0.05, view.z)), normalize(vec3(uSunDir.x, 0.05, uSunDir.z))), 0.0), 4.0);
         vec3 airColor = mix(mix(uHorizon, uZenith, 0.22), uGlow, toSun * 0.5 * smoothstep(-0.3, 0.15, uSunDir.y));
+        // Drawn off, there is more air in front of it, and the city's light in that.
+        thick = mix(thick, 1.0, (1.0 - uRise) * 0.5);
+        airColor += TOWN_GLOW * uTownGlow * 0.7;
         color = mix(color, airColor, clamp(thick, 0.0, 0.97));
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>

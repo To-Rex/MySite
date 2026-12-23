@@ -1503,7 +1503,7 @@ const PLAZA_FRAG = /* glsl */ `
     color = mix(color, dark, step(r, 9.0) * step(0.5, fract(a * 16.0 / 6.2831853 + step(4.0, mod(r, 8.0)) * 0.5)) * 0.6);
     color = mix(color, blue, 1.0 - smoothstep(0.0, 0.1, abs(r - 17.5) - 0.22));
     // A border in the darker stone all round the square.
-    vec2 edge = min(vec2(at.x - ${PLAZA.x0.toFixed(1)}, ${PLAZA.front.toFixed(1)} - at.z), vec2(${PLAZA.x1.toFixed(1)} - at.x, at.z - ${PLAZA.back.toFixed(1)}));
+    vec2 edge = min(vec2(at.x - ${PLAZA.x0.toFixed(1)}, ${PLAZA.front.toFixed(1)} - at.z), vec2(${HOME.x0.toFixed(1)} - at.x, at.z - ${PLAZA.back.toFixed(1)}));
     color = mix(color, dark, step(min(edge.x, edge.y), 1.2) * 0.8);
     color *= (1.0 - 0.28 * joint) * (0.92 + 0.14 * evoNoise(at.xz * 0.5));
     float gloss = 0.55 + 0.25 * evoNoise(at.xz * 0.23);
@@ -1727,11 +1727,12 @@ export function createCity(air: Air, options: CityOptions): Part {
       vertexShader: streetMaterial.vertexShader,
       fragmentShader: `${AIR_PARS}\n${fragment}`,
     })
-  const plazaGeometry = new PlaneGeometry(PLAZA.x1 - PLAZA.x0, PLAZA.front - PLAZA.back, 1, 1)
+  // Right up to the wall of the house the walk ends in: a strip of bare earth between them read as a hole.
+  const plazaGeometry = new PlaneGeometry(HOME.x0 - PLAZA.x0, PLAZA.front - PLAZA.back, 1, 1)
   plazaGeometry.rotateX(-Math.PI / 2)
   const plazaMaterial = ground(PLAZA_FRAG)
   const plaza = new Mesh(plazaGeometry, plazaMaterial)
-  plaza.position.set((PLAZA.x0 + PLAZA.x1) / 2, 0.065, (PLAZA.front + PLAZA.back) / 2)
+  plaza.position.set((PLAZA.x0 + HOME.x0) / 2, 0.065, (PLAZA.front + PLAZA.back) / 2)
   plaza.frustumCulled = false
   sunShadow.bind(plaza)
   root.add(plaza)
