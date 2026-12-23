@@ -73,14 +73,21 @@ def calm(o):
     lum=o@np.array([.3,.55,.15]); r_=np.log(np.maximum(o,.01)/np.maximum(lum,.01)[...,None]); low=gaussian_filter(r_,(28,28,0)); ref=np.median(low[600:1000,300:1750].reshape(-1,3),0); q=np.zeros(o.shape); q[tx.on]=tx.at(X3); k=(sm(-5,-4,q[...,1])*sm(5,3.5,q[...,1])*sm(6.5,5,np.abs(q[...,0]))*off_mouth(q.reshape(-1,3)).reshape(2048,2048))[...,None]; return o*np.exp((np.clip(ref-low,-.4,.4)*.34)*gaussian_filter(k,(12,12,0)))
 LUM_=np.array([.3,.55,.15])
 def lids(o):
-    """The photographs show lashes lying across the lid; the lashes here are real ones, so those come off the skin, which closes over them from the clean lid above."""
+    """The photographs show lashes lying across the lids and past their corners. The lashes here are real ones, so those come off the skin, and the shade under them; the skin between them, and the pink of the corners, stays."""
     from free import path,l as mark
-    K=np.zeros((2048,2048)); lum=o@np.array([.3,.55,.15]); at_=dict(zip(tri(F4[FACE]).reshape(-1),tri(T4[FACE]).reshape(-1))); yy,xx=np.mgrid[:2048,:2048]
-    for a in ((36,37,38,39),(42,43,44,45)):
-        i=path(mark(*a)); u=np.array([UV[at_[k]] for k in i]); u=np.stack([u[:,0]*2048-.5,2048-u[:,1]*2048-.5],-1); t=np.linspace(0,len(u)-1,200); u=np.stack([np.interp(t,np.arange(len(u)),u[:,c]) for c in (0,1)],-1); out=u[np.argmax(np.abs(X3[i[[0,-1]],0]))*-1]; side_=1 if out[0]>1024 else -1
-        sl=np.s_[int(u[:,1].min())-90:int(u[:,1].max())+90,int(u[:,0].min())-90:int(u[:,0].max())+90]; p_=np.stack([xx[sl],yy[sl]],-1).astype(float); d=cKDTree(u).query(p_)[0]; lat=(p_[...,0]-out[0])*side_; w=21+11*sm(-75,-15,lat); over=p_[...,1]<np.interp(p_[...,0],*u[np.argsort(u[:,0])].T)+2
-        K[sl]=np.maximum(sm(w+6,w,d)*over,sm(-8,4,lat)*sm(66,46,np.hypot(lat,(p_[...,1]-out[1]+6)*1.3)))
-    K=K*tx.on; clean=tx.on*(K<.02)*(lum>.1)*(lum>.8*gaussian_filter(lum,14)); new=fill(o,clean); new=new*.45+.55*(new@LUM_)[...,None]*np.array(skin)/(skin@LUM_)*[1.03,.99,.96]; new=np.stack([gaussian_filter(new[...,c],5) for c in range(3)],-1); g_=o[1500:1756,120:376].mean(-1); g_=g_/gaussian_filter(g_,9)-1; T_=np.tile(np.block([[g_,g_[:,::-1]],[g_[::-1],g_[::-1,::-1]]]),(4,4)); k=np.clip(gaussian_filter(K,2.5)*1.15,0,1)[...,None]; return o*(1-k)+new*(1+.5*T_)[...,None]*k
+    lum=gaussian_filter(o@LUM_,1.); at_=dict(zip(tri(F4[FACE]).reshape(-1),tri(T4[FACE]).reshape(-1))); yy,xx=np.mgrid[:2048,:2048]; up_,low_,fold,pink=np.zeros((4,2048,2048))
+    def line(a): i=path(mark(*a)); u=np.array([UV[at_[k]] for k in i]); u=np.stack([u[:,0]*2048-.5,2048-u[:,1]*2048-.5],-1); t=np.linspace(0,len(u)-1,300); return np.stack([np.interp(t,np.arange(len(u)),u[:,c]) for c in (0,1)],-1)
+    for a,b_ in (((36,37,38,39),(39,40,41,36)),((42,43,44,45),(45,46,47,42))):
+        u,w_=line(a),line(b_); s_=1 if u[:,0].mean()>1024 else -1; out=u[np.argmax(u[:,0]*s_)]; sl=np.s_[int(out[1])-120:int(out[1])+120,int(u[:,0].min())-120:int(u[:,0].max())+120]; p_=np.stack([xx[sl],yy[sl]],-1).astype(float); lat=(p_[...,0]-out[0])*s_; dy=p_[...,1]-out[1]
+        y_=lambda c:np.interp(p_[...,0],*c[np.argsort(c[:,0])].T); d=cKDTree(u).query(p_)[0]; w=20+8*sm(-90,-20,lat)
+        past=sm(-4,4,lat)*sm(128,88,lat)*sm(-34+.16*lat,-24+.16*lat,dy)*sm(50,34,dy)
+        pink[sl]=sm(1.4,.5,np.hypot((lat-7)/15,(dy+1)/7)); fold[sl]=sm(74,62,d)*(p_[...,1]<y_(u)); up_[sl]=np.maximum(sm(w+7,w,d)*(p_[...,1]<y_(u)+2),past); low_[sl]=sm(30,20,cKDTree(w_).query(p_)[0])*(p_[...,1]>y_(w_)-1)*sm(6,-10,lat)*sm(-205,-150,lat)
+    up_*=tx.on; low_*=tx.on; tone=fill(o,tx.on*(up_<.02)*(low_<.02)*(lum>.1)*(lum>.85*gaussian_filter(lum,14))); tone=np.stack([gaussian_filter(tone[...,c],4) for c in range(3)],-1); tl=tone@LUM_; tone=tone*.7+.3*tl[...,None]*np.array(skin)/(skin@LUM_)
+    g_=o[1500:1756,120:376].mean(-1); g_=g_/gaussian_filter(g_,9)-1; T_=np.tile(np.block([[g_,g_[:,::-1]],[g_[::-1],g_[::-1,::-1]]]),(4,4)); tone=tone*(1+.5*T_)[...,None]*(1+gaussian_filter(pink,2)[...,None]*[.02,-.2,-.2])  # where the lids meet they are pink
+    # the fold of the lid is a shade, and no photograph's shade is all of it skin: it is not let go to dark red
+    r=lum/np.maximum(gaussian_filter(lum,26),.02); f_=gaussian_filter(fold*tx.on,3); o=o*(1+f_*(np.maximum(1,.5/np.maximum(gaussian_filter(r,3),.1))-1))[...,None]; c_=(f_*sm(.75,.45,gaussian_filter(r,3))*.6)[...,None]; o=o*(1-c_)+(o@LUM_)[...,None]*np.array(skin)/(skin@LUM_)*c_
+    dark=sm(1.,.84,gaussian_filter(lum,2.5)/tl); k=np.clip(gaussian_filter(up_*np.maximum(dark,sm(.98,.9,lum/tl)),2.)*1.35,0,1)[...,None]; o=o*(1-k)+tone*k
+    return o*(1-.7*(k:=gaussian_filter(low_,3)[...,None]))+tone*np.clip((o@LUM_)/tl,.93,1.04)[...,None]*.7*k
 def level(o,m,s,goal,much,colour=1.):
     """What is broad in a place goes towards one tone, and what is fine on it stays: the photographs have their own shade on the wings of the nose, and here the lamps make it."""
     w=[gaussian_filter(m*1.,s)]; low=np.stack([gaussian_filter(o[...,c]*m,s) for c in range(3)],-1)/np.maximum(w[0],.02)[...,None]; r_=np.log(np.maximum(goal,.01)/np.maximum(low,.01)); y=(r_@LUM_)[...,None]; return o*np.exp((y+(r_-y)*colour)*much[...,None])

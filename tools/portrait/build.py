@@ -12,20 +12,11 @@ rad=np.hypot(X[:,0]/6.35,(X[:,2]+.1)/np.where(X[:,2]>0,5.6,6.)); over=np.maximum
 # ---- the lips meet: the lower one is pressed up into the one above it
 from fit import LIPS,UPPER
 s_=X[path(l(60,61,62,63,64))]; s_=s_[np.argsort(s_[:,0])]; low_=np.zeros(NV,bool); low_[LIPS]=1; low_&=~UPPER; X[low_,1]+=.14*sm(.05,.7,np.minimum(X[low_,0]-s_[0,0],s_[-1,0]-X[low_,0]))*sm(-.3,-.05,np.interp(X[low_,0],s_[:,0],s_[:,2])-X[low_,2]); N=normals(X,Tall)
-# ---- eyes: a ball behind each pair of lids, and the lids laid on it along the camera's own rays, so that the photograph still fits
-R0=1.5; eyes=[]; f_=np.concatenate([tri(F4[FACE])]); E_=np.unique(np.sort(np.concatenate([f_[:,[0,1]],f_[:,[1,2]],f_[:,[2,0]]]),1),axis=0); import scipy.sparse as sp, scipy.sparse.linalg as sl
-G_=sp.coo_matrix((np.ones(2*len(E_)),(np.r_[E_[:,0],E_[:,1]],np.r_[E_[:,1],E_[:,0]])),shape=(NV,NV)).tocsr(); Lp=sp.diags(np.asarray(G_.sum(1)).ravel())-G_
-for vs_,c in ((l(36,37,38,39,40,41,36),(1259.3,1975.8)),(l(42,43,44,45,46,47,42),(1800.3,1991.7))):
-    ids=np.unique(path(vs_)); lid=X[ids]; p=ps[3].numpy().astype(float); R=Ro.from_rotvec(p[:3]).as_matrix(); eye=-R.T@p[3:6]; ry=np.array([(c[0]-W/2)/p[6],-(c[1]-H/2)/p[6],-1])@R; ry/=np.linalg.norm(ry); best=None
-    ray=lid-eye; far=np.linalg.norm(ray,axis=1); ray/=far[:,None]
-    def onball(cen,RR):
-        o=eye-cen; b_=ray@o; q_=b_*b_-(o@o-RR*RR); return np.where(q_>0,-b_-np.sqrt(np.maximum(q_,0)),-b_)-far
-    for z in np.arange(lid[:,2].max()-1.0,lid[:,2].max()+.5,.01):
-        q=eye+(z-eye[2])/ry[2]*ry; cen=q+ry*(R0*np.cos(np.arcsin(.585/R0))); m=onball(cen,R0+.02); e=np.abs(np.sort(np.abs(m))[:int(.85*len(m))]).mean()
-        if best is None or e<best[0]: best=(e,cen,m)
-    m=np.clip(best[2],-.6,.6); d2,_=cKDTree(lid).query(X); free=(d2<1.7)&(np.arange(NV)<9409)&(np.asarray(G_.sum(1)).ravel()>0); fixed=np.zeros(NV); fixed[ids]=m; free[ids]=False; fi=np.where(free)[0]; K=(Lp@Lp+.0*Lp).tocsr(); K1=Lp.tocsr(); A_=(K+.05*K1)[fi]; sol=sl.spsolve(A_[:,fi].tocsc(),-(A_@fixed)); fixed[fi]=sol
-    rr=X-eye; rr/=np.linalg.norm(rr,axis=1,keepdims=True); X=X+rr*fixed[:,None]; d_=X-best[1]; dn=np.linalg.norm(d_,axis=1); inn=(dn<R0+.025)&(np.arange(NV)<9409)&(np.asarray(G_.sum(1)).ravel()>0)&(X[:,2]>best[1][2]-.2); X[inn]=best[1]+d_[inn]/dn[inn,None]*(R0+.025); print('pushed out',inn.sum()); lid=X[ids]; g_=np.linalg.norm(lid-best[1],axis=1)-R0
-    up=X[path(vs_[:4])]; lo=X[path(vs_[3:])]; print('eye',best[1].round(2),'moved',round(best[0],3),'most',np.abs(best[2]).max().round(2),'spread',np.abs(fixed).max().round(2),'gaps',g_.min().round(2),g_.max().round(2)); eyes.append(dict(center=best[1].round(4).tolist(),gaze=(-ry).round(4).tolist(),upper=up.round(3).tolist(),lower=lo.round(3).tolist()))
+# ---- eyes: the lids are already on them (lids.py)
+E_=tri(F4[FACE]); E_=np.unique(np.sort(np.concatenate([E_[:,[0,1]],E_[:,[1,2]],E_[:,[2,0]]]),1),axis=0); import scipy.sparse as sp
+G_=sp.coo_matrix((np.ones(2*len(E_)),(np.r_[E_[:,0],E_[:,1]],np.r_[E_[:,1],E_[:,0]])),shape=(NV,NV)).tocsr(); eyes=[]; p=ps[3].numpy().astype(float); eye=-Ro.from_rotvec(p[:3]).as_matrix().T@p[3:6]
+for vs_,c in zip((l(36,37,38,39,40,41,36),l(42,43,44,45,46,47,42)),d['eyes']):
+    g_=(eye-c)/np.linalg.norm(eye-c); eyes.append(dict(center=c.round(4).tolist(),gaze=g_.round(4).tolist(),upper=X[path(vs_[:4])].round(3).tolist(),lower=X[path(vs_[3:])].round(3).tolist()))
 N=normals(X,Tall)
 part=[(tri(F4[FACE]),tri(T4[FACE]),0),(tri(F4[BACK]),tri(T4[BACK]),1)]
 def lid():
@@ -111,14 +102,16 @@ ang=np.radians(58-78*xo); model=tan(np.stack([sg*np.cos(ang),np.sin(ang),0*ang],
 bl_=(.42+.34*np.sin(np.pi*xo))*rng.uniform(.6,1.1,len(bp)); bt,bm,_=lay(bp,bd,bl_); lift=rng.uniform(.015,.075,len(bp)); bt=bt+bm*lift[:,None]; brows=np.stack([bp-bn*.01,bp+(bt-bp)*.5+bn*(lift*.8)[:,None],bt],1)
 lash=[]
 for e in eyes:
-    for kind,nm,k1 in (('upper',165,1),('lower',30,0)):
-        c=np.array(e[kind]); s_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; s_/=s_[-1]; cen=np.array(e['center']); u=np.sort(rng.random(nm))**.85*.86+.12  # from the inner corner, where there are none
+    for kind,nm,k1 in (('upper',190,1),('lower',70,0)):
+        c=np.array(e[kind]); s_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; s_/=s_[-1]; cen=np.array(e['center']); u=np.sort(rng.random(nm))**(.85 if k1 else .75)*(.86 if k1 else .76)+(.135 if k1 else .2)  # from the inner corner, where there are none
         if abs(c[0,0])>abs(c[-1,0]): u=1-u
-        r=np.stack([np.interp(u,s_,c[:,i]) for i in range(3)],-1); lat=(r[:,0]-cen[0])/1.5; fan=np.clip(lat*np.sign(cen[0]),-.7,1)
-        # out from the lid's edge and a little down, fanning to the sides; nearly straight, the end turned up a little
-        if k1: d_=np.stack([lat*.62+rng.normal(0,.06,nm),-.3+rng.normal(0,.05,nm)+.1*np.abs(lat),np.ones(nm)],-1); ln=(.56+.24*fan)*rng.uniform(.75,1.1,nm); bend=np.array([0,-.03,0]); end=np.array([0,.07,0])
-        else: d_=np.stack([lat*.6+rng.normal(0,.1,nm),-.7+rng.normal(0,.08,nm),np.full(nm,.8)],-1); ln=rng.uniform(.1,.24,nm); bend=np.array([0,0,.03]); end=np.array([0,.02,0])
-        d_/=np.linalg.norm(d_,axis=1,keepdims=True); r=r+np.array([0,-.01 if k1 else -.02,.02]); lash.append(np.stack([r,r+d_*(ln*.5)[:,None]+bend*ln[:,None],r+d_*ln[:,None]+end*ln[:,None]],1))
+        r=np.stack([np.interp(u,s_,c[:,i]) for i in range(3)],-1); lat=(r[:,0]-cen[0])/1.3; fan=np.clip(lat*np.sign(cen[0]),-.7,1)
+        # out from the lid's edge and down, fanning to the sides, longest past the corner; those below are finer, and lie along the lid
+        if k1: d_=np.stack([lat*.66+rng.normal(0,.07,nm),-.5+rng.normal(0,.06,nm),np.ones(nm)*(1-.25*np.maximum(fan,0))],-1); ln=(.56+.22*fan)*rng.uniform(.6,1.12,nm); bend=np.array([0,-.05,0]); end=np.array([0,.09,0])
+        else: d_=np.stack([lat*.75+np.sign(cen[0])*.12+rng.normal(0,.16,nm),-.62+rng.normal(0,.1,nm),np.full(nm,.75)],-1); ln=(.29+.1*fan)*rng.uniform(.6,1.2,nm); bend=np.array([0,.02,.05]); end=np.array([0,-.05,-.03])
+        d_/=np.linalg.norm(d_,axis=1,keepdims=True); r=r+(np.array([0,-.01,.02]) if k1 else np.stack([0*u,rng.uniform(-.07,-.03,nm),np.full(nm,.02)],-1)); tip_=r+d_*ln[:,None]+end*ln[:,None]
+        # they stand together by threes and fours
+        g_=np.cumsum(rng.random(nm)<.3); m_=np.stack([np.bincount(g_,tip_[:,i])/np.bincount(g_) for i in range(3)],-1)[g_]; tip_+=(m_-tip_)*rng.uniform(.2,.75,nm)[:,None]; lash.append(np.stack([r,r+d_*(ln*.5)[:,None]+bend*ln[:,None],tip_],1))
 lash=np.concatenate(lash)
 cover=np.array([len(z) for z in cKDTree(np.concatenate([ctrl,tip])).query_ball_point(P+NN*.25,.75)]); cover=np.clip(cover/45.,0,1); ao=ao*(1-.55*cover)
 # ---- where the surface turns within one edge of the mesh, the edge is cut and its middle set on the curve: ears, nostrils and lips have no corners in outline

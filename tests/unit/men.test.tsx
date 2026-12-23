@@ -85,6 +85,20 @@ describe('the file the portrait is read from', () => {
     }
   })
 
+  it('has the lids on the eyes, and the corners where a face has them', () => {
+    for (const { center, upper, lower } of file.eyes) {
+      for (const lid of [upper, lower]) {
+        const middle = lid[Math.floor(lid.length / 2)]!
+        // The ball is 1.24 cm: a lid farther off leaves a gap, one nearer goes into it.
+        expect(Math.hypot(...middle.map((v, i) => v - center[i]!))).toBeCloseTo(1.27, 1)
+      }
+      const [inner, outer] = [upper[0]!, upper[upper.length - 1]!].sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))
+      // The corner by the temple is farther back than the one by the nose.
+      expect(inner![2] - outer![2]).toBeGreaterThan(0.4)
+      expect(inner![2] - outer![2]).toBeLessThan(0.9)
+    }
+  })
+
   it('weighs what the page counts its loading by', () => {
     const weigh = (name: string) => statSync(resolve(process.cwd(), 'src/assets/men', name)).size
     expect(WEIGHT).toEqual({ head: weigh('head.bin.gz'), skin: weigh('skin.webp') })

@@ -32,9 +32,10 @@ measuring was repeated until it stopped moving; the script has not been run from
 | `cmp.py`, `stereo.py` | The cloud of those spots, and the head bent on to it: anatomy first, then as a thin plate bends, so that no crease follows the mesh |
 | `late.py`, `earcam.py`, `final.py` | The close-ups, and the two from behind the ears, placed on the finished head |
 | `wing.py` | The wings of the nose, where the mesh had a ridge the points do not |
+| `lids.py` | An eyeball of life size behind each pair of lids, and the lids, their folds and both corners of each eye at the depth the photographs from the sides show. Nobody's lids stay where they were between two photographs, so the cloud says little here |
 | `bake.py` | Works out the light of each photograph from the skin it fell on |
-| `align.py`, `atlas.py` | Lays each photograph to a pixel, takes its light away, and blends them: what is broad from all, what is fine from the one that sees it best. Takes the lashes off the lids, the shade off the nose, and what the photographs disagree on round the ears |
-| `build.py`, `pack.py` | Eyes behind the lids, lips that meet, finer triangles where it bends, where every hair starts, bends and ends, the jumper; writes both files, small |
+| `align.py`, `atlas.py` | Lays each photograph to a pixel, takes its light away, and blends them: what is broad from all, what is fine from the one that sees it best. Takes the lashes off the lids and from beside the corners, the shade off the nose, and what the photographs disagree on round the ears |
+| `build.py`, `pack.py` | Lips that meet, finer triangles where it bends, where every hair and lash starts, bends and ends, the jumper; writes both files, small |
 
 The first head, from outlines alone, looked right from where the photographs were taken and nowhere
 else: an outline says nothing of what is inside it. Measured, its cheeks turned out 2 to 4 mm too full. Half of the points are now
