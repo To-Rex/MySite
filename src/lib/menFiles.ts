@@ -1,3 +1,5 @@
+import facesUrl from '@/assets/men/faces.bin.gz?url'
+import foldsUrl from '@/assets/men/folds.webp'
 import headUrl from '@/assets/men/head.bin.gz?url'
 import skinUrl from '@/assets/men/skin.webp'
 
@@ -51,3 +53,13 @@ export function menFiles() {
   }
   return files
 }
+
+async function later(url: string): Promise<Blob> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`${url}: ${response.status}`)
+  return response.blob()
+}
+
+/** What moves the face, and the folds it makes: asked for once there is one. Nobody waits for them, so they are not counted above. */
+export const menFacesFile = () => later(facesUrl)
+export const menFoldsFile = () => later(foldsUrl)

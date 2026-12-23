@@ -1,7 +1,7 @@
 # The portrait of /men
 
-How `src/assets/men/head.bin.gz` and `src/assets/men/skin.webp` are made, from
-twenty-three photographs of one person. Like `tools/car-models/`, this folder is not
+How `src/assets/men/head.bin.gz`, `skin.webp`, `faces.bin.gz` and `folds.webp` are made, from
+thirty-four photographs of one person. Like `tools/car-models/`, this folder is not
 part of the site: nothing in `src/` imports it and the build does not run it.
 
 **The photographs are not here, and must never be.** They show a room, and the
@@ -14,6 +14,7 @@ the skin without the light, the room or the metadata.
 ```bash
 # raw/1.jpg … raw/7.jpg: a selfie, two from the front, the back, the right side, two of the left
 # raw/8.jpg … raw/23.jpg: from below, from above, every quarter turn, both ears from behind, the eyes and the nose close up
+# raw/25.jpg … raw/35.jpg: the faces: teeth bared, mouth open, tongue out, a broad smile, a laugh, stern (there is no 24)
 PY=.venv/bin/python MP=.venv-mp/bin/python sh make.sh
 ```
 
@@ -37,6 +38,10 @@ measuring was repeated until it stopped moving; the script has not been run from
 | `bake.py` | Works out the light of each photograph from the skin it fell on |
 | `align.py`, `atlas.py` | Lays each photograph to a pixel, takes its light away, and blends them: what is broad from all, what is fine from the one that sees it best. Sets the first head's skin back round the eyes. Takes the shade off the nose, and what the photographs disagree on round the ears |
 | `build.py`, `pack.py` | Finer triangles where it bends, where every hair starts, bends and ends, the jumper; writes both files, small |
+| `expr.py`, `living.py` | The model's expression shapes carried over to this head. The lids are not: they go round these eyeballs, and shut on each other. The mouth behind the lips, hung from them |
+| `scores.py`, `fitface.py` | For each photograph of a face: its camera, how much of each shape it shows, how far the jaw is open (by the edges of the front teeth), and what is left between its lips and the photograph's, bent into the skin. The outlines of the lips end up within half a millimetre |
+| `faces.py` | The faces the page offers, out of those; the tongue led out over the lip; the light that reaches each place in each of them; writes `faces.bin.gz` |
+| `folds.py` | What the photograph of a face has that the skin at rest under the same flash would not: the folds. Writes `folds.webp` |
 
 The first head, from outlines alone, looked right from where the photographs were taken and nowhere
 else: an outline says nothing of what is inside it. Measured, its cheeks turned out 2 to 4 mm too full. Half of the points are now

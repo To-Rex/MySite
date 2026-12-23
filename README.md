@@ -1906,8 +1906,8 @@ energy where it should, but whether it is frightening is for someone to listen t
 ### The /men page
 
 `/men` is a portrait: the head and shoulders of the person the site is about,
-made from twenty-three of their own photographs, which a visitor can turn and come
-close to. It is reached by typing the address. Nothing on the site links to it,
+made from thirty-four of their own photographs, which a visitor can turn and come
+close to. It blinks, breathes, looks at whoever is looking, and makes the faces they choose. It is reached by typing the address. Nothing on the site links to it,
 it says `noindex`, and it is in neither the sitemap nor `robots.txt` (naming it
 there would be telling everybody). That hides it from search, not from people:
 whoever has the address can open it.
@@ -1917,7 +1917,8 @@ for the reason the 404 page is a second one: neither it nor the site should
 carry the other. Netlify answers `/men` with `dist/men.html`, and
 `tests/e2e/serve.mjs` does the same. In development it is at `/men.html`.
 `MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
-lamps, `menFigure.ts` the person.
+lamps, `menFigure.ts` the person, `menLife.ts` and `menMove.ts` what makes them live; `MenWardrobe.tsx` is the buttons
+and `lib/men.ts` what they choose.
 
 **Nobody waits for it.** `men.html` opens with a picture of the portrait, taken from the
 scene itself (`npm run stills -- men`, with nothing behind it, so that it lies on the paper roll of
@@ -1943,6 +1944,22 @@ of the room taken out, so that the lamps here can light it again. `tools/portrai
 makes both; its README says how, and why the photographs are not in the repo.
 The shape starts from ICT-FaceKit's head (MIT), so the page links to
 `public/men-licence.txt`, which has to stay.
+
+**Life.** A second pair of files, asked for only once the portrait is on the page (`faces.bin.gz`, 0.4 MB, and
+`folds.webp`, 7 kB), has seven faces, the lids, the brows and the inside of the mouth. A face is how far each corner of the skin goes
+from where it is at rest. They come from photographs of the same person making them, so each is their own smile and not
+the model's: `tools/portrait/README.md` says how. Only the slight smile and the stern look are put together from the model's shapes,
+as no photograph shows them. `Flesh` in `menLife.ts` adds the shapes up on the processor, a millisecond or two when something changes,
+because the lashes and brows (each hair keeps its place in one triangle), the wet line and the shade of the lids on
+the eye have to know where the skin has gone. The lids go round the ball and give way to the dome over the iris when it turns under them.
+The normals are the file's, plus only what the triangles that moved add, so that at rest the portrait is to the bit
+what it was. The light in the mouth is worked out for each face by `faces.py`: there is no lamp that could do it here.
+
+**Turning the head** is in the shaders, one function for everything (`menMove.ts`): all of the face turns, none of the shoulders, and of the
+neck more the higher. Shadows are looked up where a place was at rest, so they turn with the head and are drawn again
+only when the face changes, one lamp a frame. The eyes jump to where the visitor is, or to where the mouse goes, and the head follows
+later and less; from the side it stops trying, because a profile is for looking at. With reduced motion none of this happens and a face
+is put on at once; drawn by the processor, the same. If the files do not come, it is the portrait it was.
 
 **Hair, brows, lashes, eyes, jumper and skin are each a mesh and a material of their own**, by name in the file,
 so that one of them can one day be another without the rest being touched.

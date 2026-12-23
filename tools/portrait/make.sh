@@ -1,5 +1,5 @@
 #!/bin/sh
-# The portrait of /men, from the twenty-three photographs in raw/ (README.md).
+# The portrait of /men, from the thirty-four photographs in raw/ (README.md).
 # This is the order the steps go in. It was gone through by hand, looking at each before the next.
 set -e
 cd "$(dirname "$0")"
@@ -12,6 +12,12 @@ if [ ! -f dl/ict/identity099.obj ]; then
   while read -r name; do curl -sfL "$base/$name" -o "dl/ict/$name"; done < dl.txt
   curl -sfL https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task -o dl/mp/face_landmarker.task
 fi
+# the rest of the expression shapes, which the first head was not fitted with
+for name in cheekSquint eyeLookIn eyeLookOut mouthDimple mouthLowerDown mouthUpperUp; do
+  for side in L R; do
+    [ -f "dl/ict/${name}_$side.obj" ] || curl -sfL "https://raw.githubusercontent.com/USC-ICT/ICT-FaceKit/HEAD/FaceXModel/${name}_$side.obj" -o "dl/ict/${name}_$side.obj"
+  done
+done
 cp dl.txt dl/list.txt
 $PY upright.py
 $PY load.py
@@ -56,3 +62,10 @@ $PY atlas.py
 
 echo '== hair, eyes, jumper, and both files; then WEIGHT in src/lib/menFiles.ts and npm run stills -- men'
 $PY build.py
+
+echo '== what moves: the shapes on this head, the faces of photographs 25 to 35, the folds they make'
+$MP scores.py
+$PY living.py
+$PY fitface.py
+$PY faces.py
+$PY folds.py

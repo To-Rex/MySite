@@ -543,6 +543,17 @@ body:has(.men-stage[data-ready='true']) .men-still {
 .men-scrim {
   background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent) 38%, transparent);
 }
+/* A row that runs off the side of a phone, and says so by fading there. */
+.men-row {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+@media (orientation: portrait) {
+  .men-row {
+    mask-image: linear-gradient(to right, transparent, #000 1rem calc(100% - 2.5rem), transparent);
+  }
+}
 .men-stage {
   opacity: 0;
   cursor: grab;

@@ -265,12 +265,18 @@ export const uz: Dictionary = {
   },
   men: {
     metaTitle: 'Dilshodjon Haydarov · 3D portret',
-    metaDescription: 'Dilshodjon Haydarovning uch o‘lchamli portreti: uni aylantirib ko‘rish mumkin.',
+    metaDescription: 'Dilshodjon Haydarovning uch o‘lchamli portreti: pirpiraydi, nafas oladi va sizga qaraydi.',
     hint: 'Aylantirish uchun suring, yaqinlashtirish uchun kattalashtiring',
     loading: 'Portret yuklanmoqda',
     failed: 'Bu brauzer 3D portretni ko‘rsata olmadi.',
     sceneLabel: 'Dilshodjon Haydarovning uch o‘lchamli portreti: qisqa qora soch, qora sviter, xotirjam nigoh',
     credit: 'Bosh modeli asosi: ICT-FaceKit, MIT litsenziyasi',
+    choose: {
+      face: {
+        name: 'Yuz ifodasi',
+        of: { calm: 'Xotirjam', smile: 'Tabassum', broad: 'Keng tabassum', laugh: 'Kulgi', bared: 'Tishlarini ko‘rsatgan', open: 'Og‘zi ochiq', tongue: 'Tilini chiqargan', stern: 'Jiddiy' },
+      },
+    },
   },
   cursor: {
     open: 'Ochish',

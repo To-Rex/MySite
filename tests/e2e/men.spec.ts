@@ -78,3 +78,22 @@ test('it turns by hand, and with reduced motion only by hand', async ({ page }) 
   await page.mouse.up()
   await expect.poll(async () => apart(page, before, await page.screenshot({ clip }))).toBeGreaterThan(8)
 })
+
+test('its face can be chosen, by keyboard too', async ({ page }) => {
+  test.slow()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  const { width, height } = page.viewportSize()!
+  const clip = { x: width * 0.35, y: height * 0.45, width: width * 0.3, height: height * 0.2 }
+  const faces = page.getByRole('group', { name: 'Expression' })
+  await expect(faces.getByRole('radio', { name: 'Calm' })).toBeChecked()
+  await page.waitForTimeout(1500)
+  const calm = await page.screenshot({ clip })
+  await faces.getByRole('radio', { name: 'Calm' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(faces.getByRole('radio', { name: 'Laughing' })).toBeChecked()
+  await expect.poll(async () => apart(page, calm, await page.screenshot({ clip }))).toBeGreaterThan(4)
+})

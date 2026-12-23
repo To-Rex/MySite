@@ -4,9 +4,10 @@ import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readHead, tufts } from '@/components/three/menFigure'
+import { readHead, readTables, tufts, type Tables } from '@/components/three/menFigure'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
+import { CHOICES } from '@/lib/men'
 import { WEIGHT } from '@/lib/menFiles'
 import { Men } from '@/sections/Men'
 import { ThemeProvider } from '@/theme/ThemeProvider'
@@ -147,5 +148,51 @@ describe('the file the portrait is read from', () => {
     for (const chunk of ['EXIF', 'XMP ', 'GPS', 'Apple', 'iPhone']) {
       expect(picture.slice(0, 64).includes(chunk) || picture.includes(`${chunk}\0`), chunk).toBe(false)
     }
+  })
+})
+
+describe('the file it lives by', () => {
+  const read = <File extends Tables<never>>(name: string) => {
+    const bytes = gunzipSync(asset(name))
+    return readTables<File>(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
+  }
+  const head = readHead(gunzipSync(asset('head.bin.gz')).buffer.slice(0) as ArrayBuffer)
+  const life = read<Tables<string> & { step: number }>('faces.bin.gz')
+  const at = head.part('headPosition')
+  const rest = (i: number) => [0, 1, 2].map((c) => head.low[c]! + (at[i * 3 + c]! / 65535) * head.span)
+  const moved = (i: number, name: string) => {
+    const by = new Int16Array(life.part(name).buffer)
+    return rest(i).map((v, c) => v + by[i * 4 + c]! * life.step)
+  }
+
+  it('has every face there is to choose, for the skin and for the mouth', () => {
+    const [corners, inside] = [at.length / 3, life.part('mouth').length / 3]
+    expect(new Set(life.part('mouthIndex')).size).toBe(inside)
+    for (const face of CHOICES.face.slice(1)) {
+      expect(life.part(face).length / 4, face).toBe(corners)
+      expect(life.part(`in_${face}`).length / 4, face).toBe(inside)
+      expect(new Int16Array(life.part(face).buffer).some((v) => v !== 0), face).toBe(true)
+    }
+  })
+
+  it('shuts the eyes: the lids meet, and stay on the ball', () => {
+    const lids = life.part('lids')
+    let from = 0
+    for (const { center, upper, lower } of head.eyes) {
+      const blink = center[0] > 0 ? 'eyeBlink_L' : 'eyeBlink_R'
+      const [top, bottom] = [upper, lower].map((lid) => Array.from(lids.slice(from, (from += lid.length)), (i) => moved(i, blink))) as [number[][], number[][]]
+      for (const p of top.slice(4, -4)) {
+        expect(Math.hypot(...p.map((v, c) => v - center[c]!))).toBeGreaterThan(1.5)
+        const under = bottom.reduce((a, b) => (Math.abs(a[0]! - p[0]!) < Math.abs(b[0]! - p[0]!) ? a : b))
+        expect(p[1]! - under[1]!).toBeLessThan(0.1)
+      }
+    }
+  })
+
+  it('knows the wall behind the lips, to take it away when they open', () => {
+    const wall = life.part('wall')
+    const index = head.part('headIndex')
+    expect(wall.length).toBeGreaterThan(20)
+    for (const t of wall) for (let k = 0; k < 3; k++) expect(Math.hypot(rest(index[t * 3 + k]!)[1]! + 3.6, rest(index[t * 3 + k]!)[2]! - 10.5)).toBeLessThan(2.5)
   })
 })

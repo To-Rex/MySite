@@ -264,12 +264,18 @@ export const de: Dictionary = {
   },
   men: {
     metaTitle: 'Dilshodjon Haydarov · 3D-Porträt',
-    metaDescription: 'Ein dreidimensionales Porträt von Dilshodjon Haydarov, das sich drehen lässt.',
+    metaDescription: 'Ein dreidimensionales Porträt von Dilshodjon Haydarov, das blinzelt, atmet und Sie ansieht.',
     hint: 'Ziehen zum Drehen, zoomen zum Näherkommen',
     loading: 'Das Porträt wird geladen',
     failed: 'Dieser Browser konnte das 3D-Porträt nicht anzeigen.',
     sceneLabel: 'Ein dreidimensionales Porträt von Dilshodjon Haydarov: kurzes schwarzes Haar, schwarzer Pullover, ruhiger Blick',
     credit: 'Kopfmodell auf Basis von ICT-FaceKit, MIT-Lizenz',
+    choose: {
+      face: {
+        name: 'Mimik',
+        of: { calm: 'Ruhig', smile: 'Leichtes Lächeln', broad: 'Breites Lächeln', laugh: 'Lachend', bared: 'Zähne gezeigt', open: 'Mund offen', tongue: 'Zunge heraus', stern: 'Ernst' },
+      },
+    },
   },
   cursor: {
     open: 'Öffnen',

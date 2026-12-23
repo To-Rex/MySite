@@ -98,23 +98,24 @@ bl_=(.42+.34*np.sin(np.pi*xo))*rng.uniform(.6,1.1,len(bp)); bt,bm,_=lay(bp,bd,bl
 lash=d['lashes'].astype(float)
 cover=np.array([len(z) for z in cKDTree(np.concatenate([ctrl,tip])).query_ball_point(P+NN*.25,.75)]); cover=np.clip(cover/45.,0,1); ao=ao*(1-.55*cover)
 # ---- where the surface turns within one edge of the mesh, the edge is cut and its middle set on the curve: ears, nostrils and lips have no corners in outline
-LOOK=np.stack([ao,ear[vs[:,0]],np.clip(gloss[vs[:,0]],0,1)],-1); idx=np.array(idx).reshape(-1,3); own=vs[:,0].astype(np.int64)
+LOOK=np.stack([ao,ear[vs[:,0]],np.clip(gloss[vs[:,0]],0,1)],-1); idx=np.array(idx).reshape(-1,3); own=vs[:,0].astype(np.int64); MX=sp.csr_matrix((np.ones(len(own)),(np.arange(len(own)),own)),shape=(len(own),NV)); wl=np.zeros(len(idx),bool); wl[len(idx)-len(part[-1][0]):]=1  # which corners of the model each is made of, and which triangles are the wall
 for turn in range(2):
     e=np.concatenate([idx[:,[0,1]],idx[:,[1,2]],idx[:,[2,0]]]); u_=np.unique(np.sort(e,1),axis=0); a,b_=u_.T; ln=np.linalg.norm(P[a]-P[b_],axis=1); m=(P[a]+P[b_])/2; eyed=np.min([np.linalg.norm(m-np.array(q['center']),axis=1) for q in eyes],0)<2.5
     cut=((NN[a]*NN[b_]).sum(1)<np.cos(np.radians(15)))&(ln>.06)&~eyed&(np.abs(m[:,1])<9)&(L_['ao'][own[a]]>.04 if turn==0 else True); a,b_=a[cut],b_[cut]; m=m[cut]; pull=lambda i:((m-P[i])*NN[i]).sum(1,keepdims=True)*NN[i]
-    P2=m-.25*(pull(a)+pull(b_)); n2=NN[a]+NN[b_]; n2/=np.linalg.norm(n2,axis=1,keepdims=True)+1e-9; new={(x,y):len(P)+k for k,(x,y) in enumerate(zip(a.tolist(),b_.tolist()))}; P=np.concatenate([P,P2]); NN=np.concatenate([NN,n2]); U=np.concatenate([U,(U[a]+U[b_])/2]); LOOK=np.concatenate([LOOK,(LOOK[a]+LOOK[b_])/2]); own=np.concatenate([own,own[a]]); out=[]
-    for t in idx.tolist():
+    P2=m-.25*(pull(a)+pull(b_)); n2=NN[a]+NN[b_]; n2/=np.linalg.norm(n2,axis=1,keepdims=True)+1e-9; new={(x,y):len(P)+k for k,(x,y) in enumerate(zip(a.tolist(),b_.tolist()))}; P=np.concatenate([P,P2]); NN=np.concatenate([NN,n2]); U=np.concatenate([U,(U[a]+U[b_])/2]); LOOK=np.concatenate([LOOK,(LOOK[a]+LOOK[b_])/2]); own=np.concatenate([own,own[a]]); MX=sp.vstack([MX,(MX[a]+MX[b_])/2]).tocsr(); out=[]; wo=[]
+    for t,w_ in zip(idx.tolist(),wl.tolist()):
         k=[new.get((min(t[i],t[(i+1)%3]),max(t[i],t[(i+1)%3]))) for i in range(3)]; c=sum(q is not None for q in k)
+        wo+=[w_]*(c+1)
         if c==0: out.append(t); continue
         if c==3: x,y,z=k; out+=[[t[0],x,z],[x,t[1],y],[z,y,t[2]],[x,y,z]]; continue
         r=next(i for i in range(3) if k[i] is not None and (c==1 or k[(i+1)%3] is not None)); t=t[r:]+t[:r]; k=k[r:]+k[:r]
         out+=[[t[0],k[0],t[2]],[k[0],t[1],t[2]]] if c==1 else [[k[0],t[1],k[1]],[t[0],k[0],k[1]],[t[0],k[1],t[2]]]
-    idx=np.array(out); print('finer',len(P),len(idx))
+    idx=np.array(out); wl=np.array(wo); assert len(wl)==len(idx); print('finer',len(P),len(idx))
 assert len(P)<65536
 # ---- one file: a header, then arrays, everything in 16 bits
 allp=np.concatenate([P,JV,hair.reshape(-1,3),lash.reshape(-1,3)]); lo_=allp.min(0); sp_=(allp.max(0)-lo_).max(); qz=lambda a:np.round((a-lo_)/sp_*65535).clip(0,65535).astype('<u2'); nz=lambda a:np.round(a*127).clip(-127,127).astype('i1')
 import pack, gzip, os
-idx,old=pack.order(idx,len(P)); P,NN,U,LOOK=P[old],NN[old],U[old],LOOK[old]
+WT_={frozenset(q) for q in idx[wl].tolist()}; idx,old=pack.order(idx,len(P)); MX=MX[old]; wl=np.array([frozenset(q) in WT_ for q in old[idx].tolist()]); P,NN,U,LOOK=P[old],NN[old],U[old],LOOK[old]
 hq=qz(hair.reshape(-1,3)).reshape(-1,9)[pack.morton(hair[:,0],.35)]; bq=qz(brows.reshape(-1,3)).reshape(-1,9); bq=bq[pack.morton(brows[:,0],.2)]; lq=qz(lash.reshape(-1,3)).reshape(-1,9); U=U.copy(); U[:,1]=1-U[:,1]  # the picture is read from its top
 def tuft(a):
     """A hair is where it stands, and from there how far it goes."""
@@ -134,5 +135,6 @@ h=json.dumps(head,separators=(',',':')).encode(); out=struct.pack('<I',len(h))+h
 f=(np.clip(at['face'].astype(np.float32),0,1)**(1/2.2)*255).round().astype(np.uint8); b_=(np.clip(at['back'].astype(np.float32),0,1)**(1/2.2)*255).round().astype(np.uint8); A2=np.zeros((2048,2560,3),np.uint8); A2[:,:2048]=f; b5=np.array(Image.fromarray(b_).resize((512,1024),Image.LANCZOS)); A2[:1024,2048:]=b5; A2[1024:,2048:]=b5[-1:]
 Image.fromarray(A2).save('w/skin.png'); Image.fromarray(A2).save('w/skin.webp',quality=86,method=6); import os; print('skin',os.path.getsize('w/skin.webp')//1024,'KB')
 
+np.savez('w/built.npz',P=P,NN=NN,LOOK=LOOK,idx=idx,wall=wl,low=lo_,span=sp_,brows=bq,lashes=lq,md=MX.data,mi=MX.indices,mp=MX.indptr)
 print('hairline in front',[ (x_, round(float(p[(np.abs(p[:,0]-x_)<.4)&(p[:,2]>4)][:,1].min()),2) if ((np.abs(p[:,0]-x_)<.4)&(p[:,2]>4)).any() else None) for x_ in (-6,-4,-2,0,2,4,6)])
 import shutil; [shutil.copy('w/'+f,'../../src/assets/men/'+f) for f in ('head.bin.gz','skin.webp')]

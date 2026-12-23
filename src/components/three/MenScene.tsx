@@ -4,7 +4,10 @@ import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@re
 import * as THREE from 'three'
 import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
+import { menChoice, onMenChoice } from '@/lib/men'
+import { pointer } from '@/lib/pointer'
 import { KEY, carried, createFigure, type Figure } from './menFigure'
+import { createLife, type Life } from './menLife'
 import { primed, shadowsToo } from './readyAhead'
 
 interface MenSceneProps {
@@ -29,9 +32,10 @@ const FOV = 38
 const DISTANCE = 58
 const distanceFor = (aspect: number) => DISTANCE * Math.max(1, 0.72 / aspect)
 
-function Person({ tier, sparse, onReady }: { sparse: boolean } & Pick<MenSceneProps, 'tier' | 'onReady'>) {
+function Person({ tier, sparse, posed, shown, onReady }: { sparse: boolean; posed: boolean } & Pick<MenSceneProps, 'tier' | 'shown' | 'onReady'>) {
   const get = useThree((state) => state.get)
   const [figure, setFigure] = useState<Figure | null>(null)
+  const [life, setLife] = useState<Life | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
   useEffect(() => {
     let made: Figure | null = null
@@ -59,12 +63,60 @@ function Person({ tier, sparse, onReady }: { sparse: boolean } & Pick<MenScenePr
   useLayoutEffect(() => {
     if (!figure) return
     const { gl, invalidate } = get()
-    // Nothing in the room moves but the camera, so the shadows are drawn once and kept.
+    // Shadows turn with the head (menMove.ts), so they are drawn once and kept until the face changes.
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
     invalidate()
     requestAnimationFrame(() => requestAnimationFrame(onReady))
   }, [figure, get, onReady])
+  // It comes to life once it is there to be seen. If that fails it is the portrait it was, which is no reason to take it away.
+  useEffect(() => {
+    if (!figure || !shown) return
+    let gone = false
+    const { gl, camera, scene } = get()
+    createLife(figure)
+      .then(async (next) => {
+        gl.compile(figure.root, camera, scene)
+        await primed(gl, () => gone)
+        if (!gone) setLife(next)
+      })
+      .catch((error: unknown) => console.warn(error))
+    return () => {
+      gone = true
+    }
+  }, [figure, shown, get])
+  useEffect(() => {
+    if (!life || !posed) return
+    const pose = () => {
+      const { gl, invalidate } = get()
+      life.pose(menChoice().face)
+      gl.shadowMap.needsUpdate = true
+      invalidate()
+    }
+    pose()
+    return onMenChoice(pose)
+  }, [life, posed, get])
+  const stale = useRef(0)
+  const pointed = useRef({ x: 0, y: 0, for: 0 })
+  useFrame(({ camera, gl, scene }, delta) => {
+    if (!life || posed) return
+    // Whoever moves the mouse is followed with the eyes, and looked in the face again when it rests.
+    const last = pointed.current
+    last.for = pointer.nx === last.x && pointer.ny === last.y ? last.for - delta : 2.5
+    last.x = pointer.nx
+    last.y = pointer.ny
+    const toward = pointer.active && pointer.inside && !pointer.isTouch && last.for > 0 ? last : null
+    const lamps = scene.children.filter((it): it is THREE.DirectionalLight => it instanceof THREE.DirectionalLight && it.castShadow)
+    if (life.live(delta, { from: camera.position, toward, face: menChoice().face })) stale.current = lamps.length
+    // The shadows of a face that changes: one lamp's each frame, for all of them at once are the most this scene can ask.
+    if (stale.current <= 0 || !lamps.length) return
+    stale.current--
+    lamps.forEach((lamp, i) => {
+      lamp.shadow.autoUpdate = false
+      lamp.shadow.needsUpdate = i === stale.current % lamps.length
+    })
+    gl.shadowMap.needsUpdate = true
+  })
   // Thrown while drawing, it reaches the boundary round the scene, which leaves the words.
   if (failure) throw failure
   return figure && <primitive object={figure.root} />
@@ -139,15 +191,17 @@ export default function MenScene({ tier, reducedMotion, shown, onReady, onNear }
   const drawnByHand = gpuClass() === 'software'
   const [dpr, setDpr] = useState(() => (drawnByHand ? 0.5 : Math.min(window.devicePixelRatio, tier === 'low' ? 1.5 : 2)))
   const [held, setHeld] = useState(false)
-  // Once somebody has taken hold of it, nothing moves but by their hand, and nothing is drawn but then.
+  // Once somebody has taken hold of it, it turns only by their hand.
   const still = reducedMotion || held
+  // A person is not held still by it, though: they go on breathing. Drawn by the processor they would be a slide show.
+  const posed = reducedMotion || drawnByHand
   const lamps = tier === 'high' ? 4 : tier === 'medium' ? 2 : 1
   const shade = tier === 'high' ? { ...SHADE, 'shadow-mapSize': [2048, 2048] as [number, number] } : SHADE
   return (
     <Canvas
       dpr={dpr}
       shadows={drawnByHand ? false : 'percentage'}
-      frameloop={still ? 'demand' : 'always'}
+      frameloop={still && posed ? 'demand' : 'always'}
       camera={{ position: [0, 0, DISTANCE], fov: FOV, near: 5, far: 400 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', stencil: false, toneMapping: THREE.LinearToneMapping, toneMappingExposure: 0.92 }}
     >
@@ -169,7 +223,7 @@ export default function MenScene({ tier, reducedMotion, shown, onReady, onNear }
       {/* From behind: without a shadow of its own it would shine through the head, on to the side of the nose. */}
       <directionalLight position={[-22, 26, -40]} intensity={0.8} color="#eaf1ff" {...shade} />
       <SideLamp />
-      <Person tier={tier} sparse={drawnByHand} onReady={onReady} />
+      <Person tier={tier} sparse={drawnByHand} posed={posed} shown={shown} onReady={onReady} />
       <Turn still={still} reducedMotion={reducedMotion} shown={shown} onHold={() => setHeld(true)} onNear={onNear} />
     </Canvas>
   )

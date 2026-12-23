@@ -1,3 +1,4 @@
+import type { Choosable, MenChoice } from '@/lib/men'
 /**
  * In switcher order. `oz` — Uzbek in the new 28-letter Latin alphabet, derived
  * from `uz` by `newLatin.ts` rather than translated — is the default and comes
@@ -261,6 +262,8 @@ export interface Dictionary {
     failed: string
     sceneLabel: string
     credit: string
+    /** What can be changed about the person, by the names lib/men.ts has for it. */
+    choose: { [K in Choosable]: { name: string; of: Record<MenChoice[K], string> } }
   }
   cursor: {
     open: string

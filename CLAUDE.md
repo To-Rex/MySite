@@ -53,7 +53,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | `Valley.tsx`, `ValleyScene.tsx`, `valley*.ts(x)`, `lib/valley.ts`, `glowPass.ts` | The extinction cinematic (The cast, The crater, The fire, The meadow, The ranges, What it costs, Quality, Sound) |
 | `404.html`, `NotFound*.tsx`, `notFound*.ts`, `lib/notFound.ts` | The 404 page |
 | `src/features/sound/*` | The 404 page → Sound · The extinction cinematic → Sound |
-| `men.html`, `Men*.tsx`, `menFigure.ts`, `lib/menFiles.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
+| `men.html`, `Men*.tsx`, `menFigure.ts`, `menLife.ts`, `menMove.ts`, `lib/men.ts`, `lib/menFiles.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |

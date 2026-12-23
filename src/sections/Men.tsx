@@ -4,6 +4,7 @@ import { isLanguage, useI18n } from '@/i18n/context'
 import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { MenStage, type StageState } from '@/components/three/MenStage'
+import { MenWardrobe } from '@/sections/MenWardrobe'
 import { supportsWebGL } from '@/hooks/useDeviceTier'
 import { menProgress, onMenProgress } from '@/lib/menFiles'
 
@@ -49,7 +50,7 @@ export function Men() {
         <div className="men-scrim pointer-events-none fixed inset-x-0 bottom-0 h-[34svh] landscape:hidden" aria-hidden />
         <div
           data-near={near}
-          className="container-x pointer-events-none fixed inset-x-0 bottom-0 z-10 transition-opacity duration-500 data-[near=true]:opacity-0 pb-[max(1.25rem,env(safe-area-inset-bottom))] landscape:top-0 landscape:flex landscape:flex-col landscape:justify-center"
+          className="container-x pointer-events-none fixed inset-x-0 bottom-0 z-10 transition-opacity duration-500 data-[near=true]:opacity-0 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+3.75rem)] landscape:top-0 landscape:pb-0 landscape:flex landscape:flex-col landscape:justify-center"
         >
           <h1 className="display-tight text-[clamp(1.7rem,4vw,3.6rem)] short:text-[1.5rem]">
             <span className="landscape:block">{site.firstName}</span> <span className="landscape:block">{site.lastName}</span>
@@ -71,6 +72,7 @@ export function Men() {
             </a>
           </p>
         </div>
+        {stage === 'ready' && <MenWardrobe />}
       </main>
 
       <header className="container-x pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-3 pt-[max(1rem,env(safe-area-inset-top))] *:pointer-events-auto">

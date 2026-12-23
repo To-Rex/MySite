@@ -1,0 +1,615 @@
+import * as THREE from 'three'
+import { CHOICES, type Face } from '@/lib/men'
+import { menFacesFile, menFoldsFile } from '@/lib/menFiles'
+import { finite } from '@/lib/scroll'
+import { FOLDS, lidPoints, paint, still, unpack, type Figure, type Grown, type Tables, type Vec } from './menFigure'
+import { MOVE, alive, fleshShade } from './menMove'
+
+/**
+ * What makes the portrait a person: it blinks, breathes, looks at whoever is
+ * looking, and makes the faces its subject made for the camera (README → The
+ * /men page). Its file comes after the head's, which is on the page by then.
+ *
+ * A shape is how far every corner goes from the face at rest; a face is one or
+ * more of them, each so much. They are added up here and not on the graphics
+ * card, because the lashes, the lids' shade on the eyes and the brows have to
+ * know where the skin has gone.
+ */
+
+const FACES = CHOICES.face
+type Made = Exclude<Face, 'calm'>
+const EYES = ['eyeBlink_L', 'eyeBlink_R', 'eyeHalf_L', 'eyeHalf_R', 'up', 'down'] as const
+const MADE = FACES.filter((face): face is Made => face !== 'calm')
+type Shape = (typeof EYES)[number] | 'brows' | Made
+const SHAPES: Shape[] = [...EYES, 'brows', ...MADE]
+type Part = Shape | `in_${Made}` | 'mouth' | 'mouthTone' | 'mouthIndex' | 'wall' | 'browsOn' | 'lashesOn' | 'lids'
+type Weights = Partial<Record<Shape | Face, number>>
+
+interface LifeFile extends Tables<Part> {
+  /** What one step of a shape's first three numbers is in centimetres, and one of the fourth in light. */
+  step: number
+  tone: number
+}
+
+/** How far each face lets a lid come down in a blink, for some have it half way already; and how the head is held in it. */
+const HELD: Record<Face, { shut: number; pitch: number; roll?: number }> = {
+  calm: { shut: 1, pitch: 0 },
+  smile: { shut: 0.92, pitch: -0.01, roll: 0.02 },
+  broad: { shut: 0.85, pitch: -0.02, roll: 0.02 },
+  laugh: { shut: 0.88, pitch: -0.09, roll: -0.03 },
+  bared: { shut: 0.88, pitch: -0.05 },
+  open: { shut: 1, pitch: -0.07 },
+  tongue: { shut: 1, pitch: -0.07 },
+  stern: { shut: 0.93, pitch: 0.07 },
+}
+
+/** A surface that changes its shape, with the light on it. */
+class Flesh {
+  readonly at: Float32Array
+  readonly shift: Float32Array
+  private tilt: Float32Array
+  private moves = new Map<string, { where: Uint16Array; by: Int16Array }>()
+  /** Corners in the same place, on the two sides of a seam of the picture, are one corner to the light. */
+  private same: Uint16Array
+  private flat: Float32Array
+  private round: Float32Array
+  private gone: Float32Array
+  private stirred: Uint8Array
+  private attributes: THREE.BufferAttribute[]
+
+  constructor(
+    geometry: THREE.BufferGeometry,
+    private rest: Float32Array,
+    private index: Uint16Array,
+    private step: number,
+    private tone: number,
+  ) {
+    this.at = rest.slice()
+    this.attributes = [geometry.attributes.shift as THREE.BufferAttribute, geometry.attributes.tilt as THREE.BufferAttribute]
+    this.shift = this.attributes[0]!.array as Float32Array
+    this.tilt = this.attributes[1]!.array as Float32Array
+    const corners = rest.length / 3
+    this.same = new Uint16Array(corners)
+    const first = new Map<string, number>()
+    for (let i = 0; i < corners; i++) {
+      const key = `${rest[i * 3]},${rest[i * 3 + 1]},${rest[i * 3 + 2]}`
+      if (!first.has(key)) first.set(key, i)
+      this.same[i] = first.get(key)!
+    }
+    this.flat = new Float32Array(index.length)
+    this.round = new Float32Array(rest.length)
+    this.gone = new Float32Array(rest.length)
+    this.stirred = new Uint8Array(corners)
+    for (let t = 0; t < index.length; t += 3) {
+      this.face(rest, t, this.flat, t)
+      for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) this.round[this.same[index[t + k]!]! * 3 + c]! += this.flat[t + c]!
+    }
+  }
+
+  /** What a triangle adds to the normals of its corners: a vector across it, as long as it is large. */
+  private face(at: Float32Array, t: number, into: Float32Array, o: number) {
+    const a = this.index[t]! * 3
+    const b = this.index[t + 1]! * 3
+    const c = this.index[t + 2]! * 3
+    const ux = at[b]! - at[a]!
+    const uy = at[b + 1]! - at[a + 1]!
+    const uz = at[b + 2]! - at[a + 2]!
+    const vx = at[c]! - at[a]!
+    const vy = at[c + 1]! - at[a + 1]!
+    const vz = at[c + 2]! - at[a + 2]!
+    into[o] = uy * vz - uz * vy
+    into[o + 1] = uz * vx - ux * vz
+    into[o + 2] = ux * vy - uy * vx
+  }
+
+  learn(name: string, table: Uint16Array<ArrayBuffer>) {
+    const all = new Int16Array(table.buffer)
+    const where: number[] = []
+    for (let i = 0; i < all.length; i += 4) if (all[i] || all[i + 1] || all[i + 2] || all[i + 3]) where.push(i / 4)
+    const by = new Int16Array(where.length * 4)
+    where.forEach((i, k) => by.set(all.subarray(i * 4, i * 4 + 4), k * 4))
+    this.moves.set(name, { where: Uint16Array.from(where), by })
+  }
+
+  /** The corners a shape moves. */
+  touched = (name: string) => this.moves.get(name)!.where
+
+  /** For whoever moves a corner in `after`. */
+  stir = (i: number) => void (this.stirred[i] = 1)
+
+  rested = (i: number): Vec => [this.rest[i * 3]!, this.rest[i * 3 + 1]!, this.rest[i * 3 + 2]!]
+
+  private now = new Float32Array(3)
+
+  /** Every shape so much, and then whatever `after` still has to say about where a corner is. */
+  bend(weights: Record<string, number | undefined>, after?: () => void) {
+    const { shift, at, rest, stirred, index, same, gone, flat, round, tilt, now } = this
+    shift.fill(0)
+    stirred.fill(0)
+    for (const [name, { where, by }] of this.moves) {
+      const much = weights[name]
+      if (!much) continue
+      const step = much * this.step
+      const tone = much * this.tone
+      for (let k = 0, o = 0; k < where.length; k++, o += 4) {
+        const i = where[k]!
+        stirred[i] = 1
+        shift[i * 4]! += by[o]! * step
+        shift[i * 4 + 1]! += by[o + 1]! * step
+        shift[i * 4 + 2]! += by[o + 2]! * step
+        shift[i * 4 + 3]! += by[o + 3]! * tone
+      }
+    }
+    after?.()
+    for (let i = 0, o = 0; i < rest.length; i += 3, o += 4) {
+      at[i] = rest[i]! + shift[o]!
+      at[i + 1] = rest[i + 1]! + shift[o + 1]!
+      at[i + 2] = rest[i + 2]! + shift[o + 2]!
+    }
+    // Only what the triangles that moved add to the light is worked out again.
+    gone.fill(0)
+    for (let t = 0; t < index.length; t += 3) {
+      const a = index[t]!
+      const b = index[t + 1]!
+      const c = index[t + 2]!
+      if (!(stirred[a]! | stirred[b]! | stirred[c]!)) continue
+      this.face(at, t, now, 0)
+      const x = now[0]! - flat[t]!
+      const y = now[1]! - flat[t + 1]!
+      const z = now[2]! - flat[t + 2]!
+      for (let k = 0; k < 3; k++) {
+        const o = same[index[t + k]!]! * 3
+        gone[o]! += x
+        gone[o + 1]! += y
+        gone[o + 2]! += z
+      }
+    }
+    for (let i = 0, v = 0; i < rest.length; i += 3, v++) {
+      const o = same[v]! * 3
+      if (gone[o] === 0 && gone[o + 1] === 0 && gone[o + 2] === 0) {
+        tilt[i] = tilt[i + 1] = tilt[i + 2] = 0
+        continue
+      }
+      const rx = round[o]!
+      const ry = round[o + 1]!
+      const rz = round[o + 2]!
+      const x = rx + gone[o]!
+      const y = ry + gone[o + 1]!
+      const z = rz + gone[o + 2]!
+      const was = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) + 1e-12)
+      const is = 1 / (Math.sqrt(x * x + y * y + z * z) + 1e-12)
+      tilt[i] = x * is - rx * was
+      tilt[i + 1] = y * is - ry * was
+      tilt[i + 2] = z * is - rz * was
+    }
+    for (const attribute of this.attributes) attribute.needsUpdate = true
+  }
+
+  /** The whole normal at rest, for a surface whose file has none. */
+  normals(): Float32Array<ArrayBuffer> {
+    const out = new Float32Array(this.rest.length)
+    for (let i = 0, v = 0; i < out.length; i += 3, v++) {
+      const o = this.same[v]! * 3
+      const size = Math.hypot(this.round[o]!, this.round[o + 1]!, this.round[o + 2]!) + 1e-12
+      for (let c = 0; c < 3; c++) out[i + c] = this.round[o + c]! / size
+    }
+    return out
+  }
+}
+
+/** Three directions at a triangle, the first along its side and the last out of it, one after another. */
+function frame(at: Float32Array, a: number, b: number, c: number, into: Float32Array) {
+  let ux = at[b * 3]! - at[a * 3]!
+  let uy = at[b * 3 + 1]! - at[a * 3 + 1]!
+  let uz = at[b * 3 + 2]! - at[a * 3 + 2]!
+  const vx = at[c * 3]! - at[a * 3]!
+  const vy = at[c * 3 + 1]! - at[a * 3 + 1]!
+  const vz = at[c * 3 + 2]! - at[a * 3 + 2]!
+  let nx = uy * vz - uz * vy
+  let ny = uz * vx - ux * vz
+  let nz = ux * vy - uy * vx
+  const u = 1 / (Math.hypot(ux, uy, uz) + 1e-9)
+  const n = 1 / (Math.hypot(nx, ny, nz) + 1e-9)
+  ux *= u
+  uy *= u
+  uz *= u
+  nx *= n
+  ny *= n
+  nz *= n
+  into[0] = ux
+  into[1] = uy
+  into[2] = uz
+  into[3] = ny * uz - nz * uy
+  into[4] = nz * ux - nx * uz
+  into[5] = nx * uy - ny * ux
+  into[6] = nx
+  into[7] = ny
+  into[8] = nz
+}
+
+/** Hairs carried by the skin: each stands in one triangle, and keeps its place and its lean there. */
+class Carried {
+  private own: Float32Array
+  private points: Uint16Array
+  private buffer: THREE.InstancedInterleavedBuffer
+  private axes = new Float32Array(9)
+
+  constructor(
+    { points, mesh }: Grown,
+    private on: Uint16Array,
+    private index: Uint16Array,
+    private skin: Flesh,
+    private low: Vec,
+    private span: number,
+  ) {
+    this.points = points
+    this.buffer = ((mesh.geometry as THREE.InstancedBufferGeometry).attributes.root as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer
+    this.buffer.setUsage(THREE.DynamicDrawUsage)
+    this.own = new Float32Array(points.length)
+    for (let hair = 0; hair < on.length; hair++) {
+      const [a, b, c] = this.corners(hair)
+      frame(skin.at, a, b, c, this.axes)
+      for (let k = 0; k < 3; k++) {
+        const p = [0, 1, 2].map((i) => low[i]! + (points[hair * 9 + k * 3 + i]! / 65535) * span - skin.at[a * 3 + i]!)
+        for (let j = 0; j < 3; j++) this.own[hair * 9 + k * 3 + j] = p[0]! * this.axes[j * 3]! + p[1]! * this.axes[j * 3 + 1]! + p[2]! * this.axes[j * 3 + 2]!
+      }
+    }
+  }
+
+  private corners = (hair: number) => {
+    const t = this.on[hair]! * 3
+    return [this.index[t]!, this.index[t + 1]!, this.index[t + 2]!] as const
+  }
+
+  follow() {
+    const { axes, own, points, skin, low, span } = this
+    const out = this.buffer.array as Uint16Array
+    for (let hair = 0; hair < this.on.length; hair++) {
+      const [a, b, c] = this.corners(hair)
+      const o = hair * 9
+      const { shift, at } = skin
+      if (!(shift[a * 4] || shift[a * 4 + 1] || shift[a * 4 + 2] || shift[b * 4 + 1] || shift[c * 4 + 1])) {
+        for (let i = 0; i < 9; i++) out[o + i] = points[o + i]!
+        continue
+      }
+      frame(at, a, b, c, axes)
+      for (let k = 0; k < 9; k += 3) {
+        for (let i = 0; i < 3; i++) {
+          const v = at[a * 3 + i]! + own[o + k]! * axes[i]! + own[o + k + 1]! * axes[3 + i]! + own[o + k + 2]! * axes[6 + i]!
+          out[o + k + i] = Math.min(65535, Math.max(0, ((v - low[i]!) / span) * 65535))
+        }
+      }
+    }
+    this.buffer.needsUpdate = true
+  }
+}
+
+const FORWARD = new THREE.Vector3(0, 0, 1)
+/** The clear dome over the iris stands out this far from the ball: `eyeGeometry` says the same. */
+const dome = (across: number) => 0.17 * Math.max(0, 1 - (across / 0.655) ** 2) ** 1.25
+
+/** One eye: which way it looks, and the lids that go over it. */
+class Look {
+  private centre: THREE.Vector3
+  private turned = new THREE.Quaternion()
+  private gaze = new THREE.Vector3()
+  private yaw: number
+  private pitch: number
+  private rims: { at: Uint16Array; rest: Vec[]; own: THREE.Vector3[] }[]
+  private near: Uint16Array
+  private spare: Float32Array
+  private wetRest: Float32Array
+
+  constructor(
+    private eye: Figure['eyes'][number],
+    { center, gaze, upper, lower }: Figure['file']['eyes'][number],
+    lids: [Uint16Array, Uint16Array],
+    private skin: Flesh,
+    blink: Uint16Array,
+  ) {
+    this.centre = new THREE.Vector3(...center)
+    this.yaw = Math.atan2(gaze[0], gaze[2])
+    this.pitch = Math.asin(gaze[1] / Math.hypot(...gaze))
+    this.rims = [
+      { at: lids[0], rest: upper, own: eye.lids.upper.value },
+      { at: lids[1], rest: lower, own: eye.lids.lower.value },
+    ]
+    this.turned.copy(eye.ball.quaternion)
+    this.wetRest = ((eye.wet.geometry.attributes.position as THREE.BufferAttribute).array as Float32Array).slice()
+    // The corners that can lie on the dome, and how far into it they are let to be, which is as far as they are at rest.
+    this.near = blink.filter((i) => Math.hypot(...[0, 1, 2].map((c) => skin.at[i * 3 + c]! - center[c]!)) < 1.9)
+    this.spare = Float32Array.from(this.near, (i) => Math.max(0, this.under(i)))
+  }
+
+  private p = new THREE.Vector3()
+
+  /** How far a corner of the lid is below the surface of the eye, as it is turned now. */
+  private under(i: number, shift?: Float32Array) {
+    const { at } = this.skin
+    this.p.set(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!)
+    if (shift) this.p.fromArray(this.skin.rested(i)).add(this.q.set(shift[i * 4]!, shift[i * 4 + 1]!, shift[i * 4 + 2]!))
+    this.p.sub(this.centre)
+    const far = this.p.length()
+    const ahead = this.p.dot(this.gaze.copy(FORWARD).applyQuaternion(this.turned))
+    if (ahead <= 0) return -1
+    return 1.5 + dome(Math.sqrt(Math.max(0, far * far - ahead * ahead)) * (1.5 / far)) + 0.025 - far
+  }
+
+  private q = new THREE.Vector3()
+
+  /** Looks so far to the side and up of where it looks at rest. */
+  turn(yaw: number, pitch: number) {
+    const y = this.yaw + yaw
+    const p = this.pitch + pitch
+    this.gaze.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p))
+    this.turned.setFromUnitVectors(FORWARD, this.gaze)
+    this.eye.ball.quaternion.copy(this.turned)
+  }
+
+  /** The lids give way to the dome where it has turned under them. */
+  give() {
+    const { shift } = this.skin
+    for (let k = 0; k < this.near.length; k++) {
+      const i = this.near[k]!
+      const out = this.under(i, shift) - this.spare[k]!
+      if (out <= 0) continue
+      const size = out / this.p.length()
+      shift[i * 4]! += this.p.x * size
+      shift[i * 4 + 1]! += this.p.y * size
+      shift[i * 4 + 2]! += this.p.z * size
+      this.skin.stir(i)
+    }
+  }
+
+  /** Tells the eye where its lids are now, and lays the wet line along the lower one. */
+  tell() {
+    const { shift } = this.skin
+    const back = this.turned.clone().invert()
+    for (const { at, rest, own } of this.rims) {
+      lidPoints(rest.length).forEach((from, k) => {
+        const i = at[from]! * 4
+        own[k]!.set(...rest[from]!).add(this.q.set(shift[i]!, shift[i + 1]!, shift[i + 2]!)).sub(this.centre).applyQuaternion(back)
+      })
+    }
+    const nose = this.eye.lids.nose.value
+    nose.set(-Math.sign(this.centre.x), -0.12, 0.35).applyQuaternion(back).normalize()
+    const { at } = this.rims[1]!
+    const position = this.eye.wet.geometry.attributes.position as THREE.BufferAttribute
+    const out = position.array as Float32Array
+    const ring = out.length / 3 / 41
+    for (let i = 0; i < out.length / 3; i++) {
+      const along = (Math.floor(i / ring) / 40) * (at.length - 1)
+      const from = Math.min(at.length - 2, Math.floor(along))
+      for (let c = 0; c < 3; c++) {
+        const a = shift[at[from]! * 4 + c]!
+        out[i * 3 + c] = this.wetRest[i * 3 + c]! + a + (shift[at[from + 1]! * 4 + c]! - a) * (along - from)
+      }
+    }
+    position.needsUpdate = true
+  }
+}
+
+/** Teeth, gums, tongue and cheeks from within: all wet, and lit only as far as the lips let the light in. */
+function mouthMaterial(): THREE.MeshPhysicalMaterial {
+  const material = new THREE.MeshPhysicalMaterial({ roughness: 0.3, ior: 1.42, envMapIntensity: 0.8, side: THREE.DoubleSide })
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 tone;\nvarying vec4 vTone;\nvarying float vOpen;\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTone = tone;\nvOpen = shift.w;\nvRest = position;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        varying vec4 vTone;
+        varying float vOpen;
+        varying vec3 vRest;
+        float speck(vec3 p) { return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.5453); }
+        float grainy(vec3 p) {
+          vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(speck(p), speck(p + vec3(1, 0, 0)), f.x), mix(speck(p + vec3(0, 1, 0)), speck(p + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(speck(p + vec3(0, 0, 1)), speck(p + vec3(1, 0, 1)), f.x), mix(speck(p + vec3(0, 1, 1)), speck(p + 1.0), f.x), f.y), f.z);
+        }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        // 1: a tooth, 2: the tongue, whose top is a carpet of small bumps, 0 and 3: gums and cheeks.
+        float tooth = step(abs(vTone.w - 1.0), 0.3), tongue = step(abs(vTone.w - 2.0), 0.3);
+        float bumps = grainy(vRest * vec3(16.0, 16.0, 13.0));
+        diffuseColor.rgb = vTone.rgb * mix(1.0, 0.9 + 0.2 * bumps, tongue) * mix(1.0, 0.94 + 0.12 * grainy(vRest * 5.0), 1.0 - tooth);`,
+      )
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.34, 0.42 - 0.2 * bumps, tongue), 0.22, tooth);')
+      .replace(
+        '#include <aomap_fragment>',
+        /* glsl */ `
+        float open = clamp(vOpen, 0.0, 1.0);
+        // Light that gets in goes about in there, off one red thing on to the next.
+        reflectedLight.indirectDiffuse *= pow(vec3(open), vec3(0.8, 1.05, 1.05));
+        reflectedLight.directDiffuse *= smoothstep(0.0, 0.45, open);
+        reflectedLight.indirectSpecular *= open * open;
+        reflectedLight.directSpecular *= smoothstep(0.08, 0.4, open);`,
+      )
+  }
+  return material
+}
+
+const ease = (x: number) => x * x * (3 - 2 * x)
+const between = (low: number, high: number) => low + Math.random() * (high - low)
+
+export interface Watcher {
+  /** Where whoever looks stands. */
+  from: THREE.Vector3
+  /** Which way they point, from -1 to 1 each way, or nothing if they do not. */
+  toward: { x: number; y: number } | null
+  face: Face
+}
+
+export interface Life {
+  /** One step on. Says whether the face has changed so that its shadows are out of date. */
+  live: (delta: number, watcher: Watcher) => boolean
+  /** With motion reduced: the face asked for, at once, and nothing else. */
+  pose: (face: Face) => void
+}
+
+export async function createLife(figure: Figure): Promise<Life> {
+  const [file, folds] = await Promise.all([unpack<LifeFile>(menFacesFile()), paint(menFoldsFile())])
+  folds.colorSpace = THREE.NoColorSpace
+  FOLDS.folds.value = folds
+  const { low, span } = figure.file
+
+  // ---- the skin, and the wall behind the lips, which was there so that nobody could look in between them, gone
+  const headIndex = figure.file.part('headIndex')
+  const drawn = figure.head.geometry.index!
+  for (const t of file.part('wall')) (drawn.array as Uint16Array).fill(0, t * 3, t * 3 + 3)
+  drawn.needsUpdate = true
+  const skin = new Flesh(figure.head.geometry, Float32Array.from(figure.file.part('headPosition'), (v, i) => low[i % 3]! + (v / 65535) * span), headIndex, file.step, file.tone)
+  for (const name of SHAPES) skin.learn(name, file.part(name))
+
+  // ---- the mouth
+  const inside = new THREE.BufferGeometry()
+  const rest = Float32Array.from(file.part('mouth'), (v) => (v / 32767) * 40 - 20)
+  const mouthIndex = file.part('mouthIndex')
+  inside.setAttribute('position', new THREE.BufferAttribute(rest, 3))
+  inside.setAttribute('tone', new THREE.BufferAttribute(Float32Array.from(file.part('mouthTone'), (v, i) => (i % 4 === 3 ? v : v / 1000)), 4))
+  inside.setIndex(new THREE.BufferAttribute(mouthIndex, 1))
+  still(inside)
+  const mouth = new Flesh(inside, rest, mouthIndex, file.step, file.tone)
+  inside.setAttribute('normal', new THREE.BufferAttribute(mouth.normals(), 3))
+  for (const face of MADE) mouth.learn(face, file.part(`in_${face}`))
+  const teeth = new THREE.Mesh(inside, alive(mouthMaterial(), 'mouth', true))
+  teeth.customDepthMaterial = fleshShade()
+  teeth.castShadow = teeth.receiveShadow = true
+  // Behind closed lips there is nothing to draw.
+  teeth.visible = false
+  figure.root.add(teeth)
+
+  // ---- what goes with the skin
+  const hairs = (['brows', 'lashes'] as const).map((name) => new Carried(figure.tufts[name], file.part(`${name}On`), headIndex, skin, low, span))
+  const lids = file.part('lids')
+  let read = 0
+  const looks = figure.eyes.map((eye, k) => {
+    const its = figure.file.eyes[k]!
+    const take = (count: number) => lids.slice(read, (read += count))
+    return new Look(eye, its, [take(its.upper.length), take(its.lower.length)], skin, skin.touched(its.center[0] > 0 ? 'eyeBlink_L' : 'eyeBlink_R'))
+  })
+
+  // ---- how it stands
+  const much = Object.fromEntries(FACES.map((face) => [face, face === 'calm' ? 1 : 0])) as Record<Face, number>
+  const blink = { in: between(1.5, 3), at: -1 }
+  const glance = { in: 0.8, x: 0, y: 0 }
+  const eyes = { x: 0, y: 0 }
+  const head = { x: 0, y: 0, roll: 0 }
+  const lift = { value: 0, to: 0, in: 4 }
+  let clock = Math.random() * 100
+  let drawnAs = ''
+  const nod = MOVE.nod.value
+  const PIVOT = new THREE.Vector3(0, -6.5, -1.5)
+  const turn = new THREE.Matrix4()
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ')
+  const aim = new THREE.Vector3()
+  const middle = new THREE.Vector3(0, 4, 8)
+  // As it looks at rest it looks at somebody straight in front of the portrait, whose eyes are a little lower than its own.
+  const LEVEL = Math.atan2(4, 50)
+
+  /** Puts the shapes where they are asked to be, if that is anywhere else than where they are. */
+  const shape = (weights: Weights): boolean => {
+    const key = Object.values(weights).map((w) => Math.round(w * 500)).join() + looksKey()
+    if (key === drawnAs) return false
+    drawnAs = key
+    skin.bend(weights, () => looks.forEach((look) => look.give()))
+    hairs.forEach((hair) => hair.follow())
+    // A smile with the lips closed folds the cheeks half as much as one that shows the teeth.
+    FOLDS.folded.value.set(much.broad + much.smile * 0.45, much.laugh, much.bared)
+    looks.forEach((look) => look.tell())
+    return true
+  }
+  const looksKey = () => `${Math.round(eyes.x * 400)},${Math.round(eyes.y * 400)}`
+  const within = (weights: Weights) => {
+    teeth.visible = FACES.some((face) => face !== 'calm' && face !== 'smile' && face !== 'stern' && much[face] > 0.002)
+    if (teeth.visible) mouth.bend(weights)
+  }
+
+  const live = (delta: number, { from, toward, face }: Watcher): boolean => {
+    const dt = finite(Math.min(Math.max(delta, 0), 0.25), 0)
+    clock += dt
+
+    // The face goes over into the next one, the quicker the farther it has to go.
+    let changed = false
+    for (const name of FACES) {
+      const to = name === face ? 1 : 0
+      if (much[name] === to) continue
+      changed = true
+      const way = to - much[name]
+      much[name] = Math.abs(way) < 0.004 ? to : much[name] + way * (1 - Math.exp(-dt * 7))
+    }
+
+    // Where to look: at whoever looks, or at what they point to, as long as the neck lets it.
+    aim.copy(from)
+    if (toward) {
+      const far = from.distanceTo(middle)
+      const side = Math.atan2(from.x, from.z)
+      aim.x += Math.cos(side) * toward.x * far * 0.42
+      aim.z -= Math.sin(side) * toward.x * far * 0.42
+      aim.y += toward.y * far * 0.26
+    }
+    aim.sub(middle)
+    const around = Math.atan2(aim.x, aim.z)
+    // Past this it stops trying, and looks ahead again: a profile is for looking at.
+    const cares = 1 - THREE.MathUtils.smoothstep(Math.abs(around), 0.75, 1.35)
+    const yaw = THREE.MathUtils.clamp(around, -0.9, 0.9) * cares
+    const pitch = THREE.MathUtils.clamp(Math.atan2(aim.y, Math.hypot(aim.x, aim.z)) + LEVEL, -0.5, 0.5) * cares
+
+    // The eyes get there at once and in jumps, the head a while after and only part of the way.
+    if ((glance.in -= dt) < 0) Object.assign(glance, { in: between(0.35, 2.2), x: between(-0.022, 0.022), y: between(-0.014, 0.014) })
+    const held = FACES.reduce((sum, name) => ({ shut: sum.shut + HELD[name].shut * much[name], pitch: sum.pitch + HELD[name].pitch * much[name], roll: sum.roll + (HELD[name].roll ?? 0) * much[name] }), { shut: 0, pitch: 0, roll: 0 })
+    const slow = 1 - Math.exp(-dt * 2.6)
+    head.x += (yaw * 0.42 + Math.sin(clock * 0.31) * 0.016 + Math.sin(clock * 0.83 + 1) * 0.006 - head.x) * slow
+    head.y += (pitch * 0.4 - held.pitch + Math.sin(clock * 0.43 + 2) * 0.01 - head.y) * slow
+    head.roll += (held.roll + Math.sin(clock * 0.37 + 4) * 0.012 - head.roll) * slow
+    const x = THREE.MathUtils.clamp(yaw - head.x + glance.x, -0.42, 0.42)
+    const y = THREE.MathUtils.clamp(pitch - head.y + glance.y, -0.3, 0.26)
+    const jump = Math.hypot(x - eyes.x, y - eyes.y)
+    const quick = 1 - Math.exp(-dt * 38)
+    eyes.x += (x - eyes.x) * quick
+    eyes.y += (y - eyes.y) * quick
+    // A long look somewhere else is mostly begun with a blink.
+    if (jump > 0.25 && blink.at < 0 && blink.in < 4) blink.in = 0
+    looks.forEach((look) => look.turn(eyes.x, eyes.y))
+
+    let shut = 0
+    if (blink.at < 0) {
+      if ((blink.in -= dt) <= 0) blink.at = 0
+    } else {
+      blink.at += dt
+      const t = blink.at
+      shut = t < 0.075 ? ease(t / 0.075) : t < 0.11 ? 1 : t < 0.29 ? 1 - ease((t - 0.11) / 0.18) : 0
+      if (t >= 0.29) Object.assign(blink, { at: -1, in: Math.random() < 0.12 ? 0.12 : between(2, 6.5) })
+    }
+    shut *= held.shut
+
+    // The brows are never quite still.
+    if ((lift.in -= dt) < 0) Object.assign(lift, { in: between(1.5, 6), to: Math.random() < 0.3 ? between(0.1, 0.28) : between(-0.04, 0.06) })
+    lift.value += (lift.to * (0.3 + 0.7 * much.calm) - lift.value) * (1 - Math.exp(-dt * 5))
+
+    // In over two seconds, out over two and a half, and a rest.
+    const breath = (clock % 5) / 5
+    MOVE.breath.value = finite(breath < 0.4 ? ease(breath / 0.4) : breath < 0.88 ? 1 - ease((breath - 0.4) / 0.48) : 0, 0)
+
+    euler.set(finite(-head.y), finite(head.x), finite(head.roll))
+    nod.makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
+
+    const half = 4 * shut * (1 - shut)
+    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, up: Math.max(0, eyes.y / 0.36) * (1 - shut), down: Math.max(0, -eyes.y / 0.5) * (1 - shut), brows: lift.value, ...much }
+    shape(weights)
+    if (changed) within(much)
+    return changed
+  }
+
+  const pose = (face: Face) => {
+    for (const name of FACES) much[name] = name === face ? 1 : 0
+    shape(much)
+    within(much)
+  }
+
+  return { live, pose }
+}
