@@ -26,6 +26,8 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
         notFound: fileURLToPath(new URL('./404.html', import.meta.url)),
+        // And dist/men.html for /men, which is reached by typing the address and no other way.
+        men: fileURLToPath(new URL('./men.html', import.meta.url)),
       },
       output: {
         // three.js gets its own cacheable chunk; fiber/drei are chunked automatically behind the lazy scenes.

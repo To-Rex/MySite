@@ -20,3 +20,8 @@ tools/car-models/out/
 tools/car-models/photo/work/
 __pycache__/
 tools/car-models/node_modules/
+
+# The portrait's photographs and everything made on the way (tools/portrait/README.md). They are private: never commit them.
+tools/portrait/raw/
+tools/portrait/w/
+tools/portrait/dl/

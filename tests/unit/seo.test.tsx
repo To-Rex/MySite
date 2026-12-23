@@ -164,9 +164,12 @@ describe('the pre-paint script', () => {
   })
 })
 
-describe('404.html', () => {
-  const page = readFileSync(resolve(process.cwd(), '404.html'), 'utf8')
-  const copy = dictionaries[DEFAULT_LANGUAGE].notFound
+describe.each([
+  ['404.html', 'notFound'],
+  ['men.html', 'men'],
+] as const)('%s', (file, key) => {
+  const page = readFileSync(resolve(process.cwd(), file), 'utf8')
+  const copy = dictionaries[DEFAULT_LANGUAGE][key]
   const script = (html: string) => html.match(/<script>([\s\S]*?)<\/script>/)![1]!
 
   it('is the same pre-paint script as the home page, byte for byte', () => {

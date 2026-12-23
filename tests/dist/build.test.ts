@@ -238,3 +238,25 @@ describe('Google Search Console', () => {
     expect(read(`${token}.html`)).toBe(`google-site-verification: ${token}.html`)
   })
 })
+
+describe('men.html', () => {
+  const page = () => read('men.html')
+
+  it('loads no three.js until the name is on screen', () => {
+    const chunks = upFront(page())
+    expect(chunks.some((name) => /^men-/.test(name))).toBe(true)
+    expect(chunks.filter((name) => /^three-/.test(name))).toEqual([])
+  })
+
+  it('is reached only by typing the address', () => {
+    expect(page()).toMatch(/<meta name="robots" content="noindex" \/>/)
+    for (const name of ['index.html', '404.html', 'sitemap.xml', 'robots.txt']) expect(read(name), name).not.toMatch(/\/men\b/)
+    for (const name of assets.filter((asset) => /^index-.*\.js$/.test(asset))) expect(read('assets', name), name).not.toMatch(/["'`]\/men["'`/]/)
+  })
+
+  it('ships the portrait in little more than a megabyte', () => {
+    const files = assets.filter((name) => /^(head\.bin|skin)-/.test(name))
+    expect(files).toHaveLength(2)
+    expect(kB(files.reduce((sum, name) => sum + statSync(join(ASSETS, name)).size, 0))).toBeLessThan(1300)
+  })
+})

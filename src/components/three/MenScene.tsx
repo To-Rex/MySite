@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei'
+import * as THREE from 'three'
+import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
+import { finite } from '@/lib/scroll'
+import { KEY, carried, createFigure, type Figure } from './menFigure'
+
+interface MenSceneProps {
+  tier: DeviceTier
+  reducedMotion: boolean
+  onReady: () => void
+  /** Told whenever the camera comes near enough for the face to need the whole window, and when it leaves again. */
+  onNear: (near: boolean) => void
+}
+
+type Controls = React.ComponentRef<typeof OrbitControls>
+
+/** The middle of the head: what the camera turns about. */
+const TARGET = new THREE.Vector3(0, 0, 1)
+/** As far as the head and shoulders need, at this field of view, whichever way the window is longer. */
+const FOV = 30
+const distanceFor = (aspect: number) => 74 * Math.max(1, 0.72 / aspect)
+
+function Person({ tier, sparse, onReady }: { sparse: boolean } & Pick<MenSceneProps, 'tier' | 'onReady'>) {
+  const { gl, invalidate } = useThree()
+  const [figure, setFigure] = useState<Figure | null>(null)
+  const [failure, setFailure] = useState<unknown>(null)
+  useEffect(() => {
+    let made: Figure | null = null
+    let gone = false
+    createFigure(sparse ? 'sparse' : tier, gl.capabilities.getMaxAnisotropy()).then(
+      (next) => {
+        made = next
+        if (gone) return next.dispose()
+        setFigure(next)
+        // Nothing in the room moves but the camera, so the shadows are drawn once and kept.
+        gl.shadowMap.autoUpdate = false
+        gl.shadowMap.needsUpdate = true
+        invalidate()
+        requestAnimationFrame(() => requestAnimationFrame(onReady))
+      },
+      (error: unknown) => !gone && setFailure(error),
+    )
+    return () => {
+      gone = true
+      made?.dispose()
+    }
+  }, [tier, sparse, gl, invalidate, onReady])
+  // Thrown while drawing, it reaches the boundary round the scene, which leaves the words.
+  if (failure) throw failure
+  return figure && <primitive object={figure.root} />
+}
+
+/** The key lamp is a wide one: its shade has a soft edge because it falls from several places at once. */
+const LAMP = [[0, 0], [-15, 6], [13, -7], [-4, 15]] as const
+
+/** The lamp that goes with the camera, coming up as it leaves the front, where the others already are. */
+function SideLamp() {
+  const lamp = useRef<THREE.DirectionalLight>(null)
+  useFrame(({ camera }) => {
+    if (!lamp.current) return
+    const azimuth = finite(Math.atan2(camera.position.x, camera.position.z))
+    carried(azimuth, lamp.current.position)
+    lamp.current.intensity = 1.7 * THREE.MathUtils.smoothstep(Math.abs(azimuth), 0.25, 1.5)
+  })
+  return <directionalLight ref={lamp} intensity={0} color="#fffdfa" />
+}
+
+/** The camera is what moves: a slow sway until somebody takes hold of it. */
+function Turn({ still, reducedMotion, onHold, onNear }: { still: boolean; onHold: () => void } & Pick<MenSceneProps, 'reducedMotion' | 'onNear'>) {
+  const controls = useRef<Controls>(null)
+  const { camera, size } = useThree()
+  const time = useRef(0)
+  const distance = distanceFor(size.width / Math.max(1, size.height))
+  useEffect(() => {
+    camera.position.sub(TARGET).setLength(distance).add(TARGET)
+  }, [camera, distance])
+  useFrame((_, delta) => {
+    if (still || !controls.current) return
+    time.current += finite(Math.min(delta, 0.25), 0)
+    controls.current.setAzimuthalAngle(Math.sin(time.current * 0.28) * 0.5)
+  })
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      target={TARGET}
+      enablePan={false}
+      enableDamping={!reducedMotion}
+      dampingFactor={0.06}
+      rotateSpeed={0.55}
+      minDistance={distance * 0.36}
+      maxDistance={distance * 1.15}
+      minPolarAngle={Math.PI * 0.32}
+      maxPolarAngle={Math.PI * 0.6}
+      onStart={onHold}
+      onChange={() => onNear(camera.position.distanceTo(TARGET) < distance * 0.85)}
+    />
+  )
+}
+
+export default function MenScene({ tier, reducedMotion, onReady, onNear }: MenSceneProps) {
+  // No card at all, only the processor: half the pixels each way, no shadows, and a third of the hair.
+  const drawnByHand = gpuClass() === 'software'
+  const [dpr, setDpr] = useState(() => (drawnByHand ? 0.5 : Math.min(window.devicePixelRatio, tier === 'low' ? 1.5 : 2)))
+  const [held, setHeld] = useState(false)
+  // Once somebody has taken hold of it, nothing moves but by their hand, and nothing is drawn but then.
+  const still = reducedMotion || held
+  const shadow = tier === 'high' ? 2048 : 1024
+  const lamps = tier === 'high' ? 4 : tier === 'medium' ? 2 : 1
+  return (
+    <Canvas
+      dpr={dpr}
+      shadows={drawnByHand ? false : 'percentage'}
+      frameloop={still ? 'demand' : 'always'}
+      camera={{ position: [0, 0, 74], fov: FOV, near: 5, far: 400 }}
+      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', stencil: false, toneMapping: THREE.NeutralToneMapping }}
+    >
+      {!still && <PerformanceMonitor onDecline={() => setDpr((now) => Math.max(Math.min(now, 1), now - 0.5))} flipflops={2} />}
+      {/* A photographer's room: a big soft lamp, a weaker one across from it, a strip behind. */}
+      <Environment resolution={tier === 'low' ? 64 : 256} frames={1}>
+        <color attach="background" args={['#4a4b4e']} />
+        <Lightformer intensity={4.6} form="rect" position={[3.2, 3.4, 5]} scale={[3.4, 3.4, 1]} color="#ffffff" />
+        <Lightformer intensity={2} form="rect" position={[-6, 0.6, 3]} scale={[4, 6, 1]} color="#dfe8f5" />
+        <Lightformer intensity={1.6} form="rect" position={[-3, 3, -5]} scale={[1.5, 5, 1]} color="#eef3ff" />
+        <Lightformer intensity={1} form="rect" position={[0, 7, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[9, 9, 1]} color="#ffffff" />
+      </Environment>
+      {LAMP.slice(0, lamps).map(([x, y]) => (
+        <directionalLight
+          key={x}
+          position={[KEY.x + x, KEY.y + y, KEY.z]}
+          intensity={2.2 / lamps}
+          color="#fffdfa"
+          castShadow
+          shadow-mapSize={[shadow, shadow]}
+          shadow-radius={5}
+          shadow-bias={-0.0006}
+          shadow-normalBias={0.1}
+          shadow-camera-left={-24}
+          shadow-camera-right={24}
+          shadow-camera-top={20}
+          shadow-camera-bottom={-28}
+          shadow-camera-near={20}
+          shadow-camera-far={110}
+        />
+      ))}
+      <directionalLight position={[-40, 6, 30]} intensity={0.8} color="#f4f7ff" />
+      <directionalLight position={[-22, 26, -40]} intensity={0.8} color="#eaf1ff" />
+      <SideLamp />
+      <Person tier={tier} sparse={drawnByHand} onReady={onReady} />
+      <Turn still={still} reducedMotion={reducedMotion} onHold={() => setHeld(true)} onNear={onNear} />
+    </Canvas>
+  )
+}

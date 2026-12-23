@@ -262,6 +262,15 @@ export const de: Dictionary = {
     pathLabel: 'Angefragte Adresse',
     sceneLabel: 'Eine 3D-Szene: die Zahl 404 aus Basaltsäulen, darunter ein brüllender Tyrannosaurus und eine verfinsterte Sonne',
   },
+  men: {
+    metaTitle: 'Dilshodjon Haydarov · 3D-Porträt',
+    metaDescription: 'Ein dreidimensionales Porträt von Dilshodjon Haydarov, das sich drehen lässt.',
+    hint: 'Ziehen zum Drehen, zoomen zum Näherkommen',
+    loading: 'Das Porträt wird vorbereitet…',
+    failed: 'Dieser Browser konnte das 3D-Porträt nicht anzeigen.',
+    sceneLabel: 'Ein dreidimensionales Porträt von Dilshodjon Haydarov: kurzes schwarzes Haar, schwarzer Pullover, ruhiger Blick',
+    credit: 'Kopfmodell auf Basis von ICT-FaceKit, MIT-Lizenz',
+  },
   cursor: {
     open: 'Öffnen',
     view: 'Ansehen',

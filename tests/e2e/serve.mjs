@@ -30,6 +30,7 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
@@ -60,6 +61,8 @@ createServer((request, response) => {
   const { pathname } = new URL(request.url ?? '/', `http://${request.headers.host}`)
   const path = pathname.endsWith('/') ? `${pathname}index.html` : pathname
   let file = normalize(join(dist, path))
+  // Netlify's pretty URLs: /men is dist/men.html.
+  if (!extname(file) && existsSync(`${file}.html`)) file += '.html'
 
   // As on Netlify: anything without a file gets dist/404.html, at the address
   // that was asked for, with a real 404 status and the same response headers.

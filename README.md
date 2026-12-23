@@ -1903,6 +1903,61 @@ Ears are the one test nobody has written. `tests/unit/sound-voices.test.ts` chec
 that nothing is silent, clipped or discontinuous and that the animal has its
 energy where it should, but whether it is frightening is for someone to listen to.
 
+### The /men page
+
+`/men` is a portrait: the head and shoulders of the person the site is about,
+made from seven of their own photographs, which a visitor can turn and come
+close to. It is reached by typing the address. Nothing on the site links to it,
+it says `noindex`, and it is in neither the sitemap nor `robots.txt` (naming it
+there would be telling everybody). That hides it from search, not from people:
+whoever has the address can open it.
+
+It is a third Vite entry (`men.html` → `src/men.tsx` → `MenApp` → `sections/Men.tsx`)
+for the reason the 404 page is a second one: neither it nor the site should
+carry the other. Netlify answers `/men` with `dist/men.html`, and
+`tests/e2e/serve.mjs` does the same. In development it is at `/men.html`.
+`MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
+lamps, `menFigure.ts` the person.
+
+**The two files.** `src/assets/men/head.bin.gz` (850 kB) is numbers: a JSON
+header, then arrays of 16 bits for the head, the jumper, the eyes' lids and three
+points for every hair. `skin.webp` (260 kB) is the colour of the skin with the light
+of the room taken out, so that the lamps here can light it again. `tools/portrait/`
+makes both; its README says how, and why the photographs are not in the repo.
+The shape starts from ICT-FaceKit's head (MIT), so the page links to
+`public/men-licence.txt`, which has to stay.
+
+**Skin.** Light goes into skin and comes out beside where it went in, the red of
+it furthest. So the diffuse part is worked out once for each colour, red with a
+softer normal and further round into the shade. Pores and creases are read off the picture
+(what is darker than its surroundings is deeper), and are seen in what shines more than in
+what glows. Three numbers on each vertex say how open to the room it is, how
+thin (the ears) and how oily.
+
+**Eyes.** A ball behind each pair of lids, 1.5 cm in radius, because the lids were measured
+to lie on one of that size. `tools/portrait/build.py` lays the lids on the ball along the camera's
+own rays, so the photograph still fits. The iris is drawn, not
+photographed: in the photographs it is full of reflections. The view is bent at
+the dome over it, so it stays behind the surface when the camera goes round.
+
+**Hair.** 21 000 measured hairs and up to three more beside each, every one a ribbon that faces
+the camera and is never thinner than a pixel can show. Their shine is Kajiya and Kay's.
+Where they start is read off the photographs; which way they go is from the
+whorl outward and down.
+
+**Light.** The key lamp is wide, so it is four lamps with a quarter of the light
+each (two on a middling device, one on a weak one), and its shade has a soft
+edge. Nothing in the room moves but the camera, so the shadows are drawn once,
+the hair's too, and kept. A lamp goes round with the camera and comes up as it
+leaves the front, so that the side is lit when it is the side that is looked at.
+Where there is no graphics card at all and the processor draws, it does so with half the
+pixels each way, a third of the hair and no shadows.
+
+**Only the camera moves.** The face has one expression, the one in the
+photographs, and stays so: it is a likeness, and does not say or do anything the
+person did not. The camera sways until somebody takes hold of it; from then on,
+and with reduced motion, a frame is drawn only when something has changed.
+
 ### Canvases and the pointer
 
 Every full-bleed canvas here — the companion's, the valley's — sits in a layer
@@ -1915,7 +1970,8 @@ real double-click on the headline landed on a transparent turtle canvas and the
 easter egg never opened — while the automated check, which dispatches the event
 straight at the element and skips hit-testing, went on passing. Both canvases
 now carry `style={{ pointerEvents: 'none' }}` of their own. The universe's
-canvas is the one that must not: its meshes take `onClick`.
+canvas must not: its meshes take `onClick`. Nor must `/men`'s, which is turned
+by hand.
 
 ### Parked canvases and the clock
 

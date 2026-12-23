@@ -163,6 +163,12 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('button', { name: 'Make it roar' }).waitFor({ timeout: 300_000 })
       await page.waitForTimeout(SETTLE)
       await shot('12-not-found')
+
+      // The portrait nothing links to.
+      await page.goto(`/men?lang=en&theme=${theme}`)
+      await page.locator('.men-stage[data-ready=true]').waitFor({ timeout: 60_000 })
+      await page.waitForTimeout(1500)
+      await shot('15-men')
       await context.close()
     })
   }

@@ -252,6 +252,16 @@ export interface Dictionary {
     pathLabel: string
     sceneLabel: string
   }
+  /** The portrait at /men, which nothing on the site links to. */
+  men: {
+    metaTitle: string
+    metaDescription: string
+    hint: string
+    loading: string
+    failed: string
+    sceneLabel: string
+    credit: string
+  }
   cursor: {
     open: string
     view: string

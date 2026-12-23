@@ -2,9 +2,11 @@
 
 Personal brand site of Dilshodjon Haydarov (To-Rex), live at https://torexdev.uz on Netlify (repo `To-Rex/MySite`).
 React 19 · Vite 7 · TypeScript strict · Tailwind 4 · three.js / R3F / drei · motion · lenis.
-Everything 3D is procedural, and so is all the sound, with one exception: the long walk's cars are CC BY models
+Everything 3D is procedural, and so is all the sound, with two exceptions: the long walk's cars are CC BY models
 other people made, or are made here from CC0 and CC BY photographs (`tools/car-models/photo/`). Both are prepared to
-one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic). The only pictures are of the walk itself, shown
+one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic); and the portrait at `/men` is made
+from photographs of its subject (`tools/portrait/`, `src/assets/men/`). **Those photographs are private: never commit them,
+nor send them anywhere.** The only other pictures are of the walk itself, shown
 until its scene is ready (`src/assets/walk/`, remade with `npm run stills`). There are no other model, texture or audio files.
 
 ## Commands
@@ -51,6 +53,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | `Valley.tsx`, `ValleyScene.tsx`, `valley*.ts(x)`, `lib/valley.ts`, `glowPass.ts` | The extinction cinematic (The cast, The crater, The fire, The meadow, The ranges, What it costs, Quality, Sound) |
 | `404.html`, `NotFound*.tsx`, `notFound*.ts`, `lib/notFound.ts` | The 404 page |
 | `src/features/sound/*` | The 404 page → Sound · The extinction cinematic → Sound |
+| `men.html`, `Men*.tsx`, `menFigure.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |
@@ -63,7 +66,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 ## Layout
 
 ```
-src/app          shell, provider order, section order (NotFoundApp is the shell of 404.html)
+src/app          shell, provider order, section order (NotFoundApp is the shell of 404.html, MenApp of men.html)
 src/config       site identity (site.ts), section ids / nav
 src/content      language-neutral data: projects, technologies, socials
 src/i18n         Dictionary type; oz (default, derived from uz by newLatin.ts) / uz / en / de / ru
@@ -89,7 +92,7 @@ Each of these was a debugging round the first time. The README section explains 
 4. **Guard every value that feeds a transform with `finite()`.** One NaN makes three draw
    nothing, silently.
 5. **Full-bleed canvases need `style={{ pointerEvents: 'none' }}` on the `<Canvas>` itself**;
-   the wrapper's class is not enough. The universe canvas is the exception, its meshes take clicks.
+   the wrapper's class is not enough. The universe canvas is the exception, its meshes take clicks, and so is `/men`'s, which is turned by hand.
 6. **Creature geometry is cached per (kind, detail) and shared.** Take detail from
    `DETAIL_BY_TIER` in `creatureRig.ts`, and never dispose that geometry.
 7. **Every UI string goes in the four written locale files** (`uz`, `en`, `de`, `ru`). The
@@ -110,9 +113,10 @@ Each of these was a debugging round the first time. The README section explains 
     one. Change a tag in either and change the other; `tests/unit/seo.test.tsx` requires them equal.
 13. **Anything that covers the page uses `useFocusTrap`**, with every element that must stay
     usable passed as a root. Never `inert` by hand.
-14. **`404.html` is a second Vite entry, not a route.** Its inline pre-paint script must stay
+14. **`404.html` and `men.html` are Vite entries of their own, not routes.** Their inline pre-paint script must stay
     byte-identical to `index.html`'s: one header, one hash, and `tests/unit/seo.test.tsx` requires
-    it. Everything in it is asked for by absolute path, because it is served at any depth.
+    it. Everything in them is asked for by absolute path, because the 404 page is served at any depth.
+    Nothing may link to `/men`, and it stays out of the sitemap: it is reached by typing the address.
 
 ## graphify
 

@@ -105,6 +105,14 @@ describe('lazy 3D', () => {
     expect(files.has(join(SRC, 'features/sound/voices.ts'))).toBe(false)
   })
 
+  it('keeps three.js out of what /men loads up front, and /men out of the site', () => {
+    const { files, packages } = closure(join(SRC, 'men.tsx'))
+    expect([...packages.keys()].filter(isThree)).toEqual([])
+    expect(files.has(join(THREE_DIR, 'MenStage.tsx'))).toBe(true)
+    expect(files.has(join(THREE_DIR, 'MenScene.tsx'))).toBe(false)
+    expect([...closure(join(SRC, 'main.tsx')).files.keys()].filter((file) => /[\\/]Men[A-Z.]/.test(file)).map(rel)).toEqual([])
+  })
+
   it('keeps the sound out of the home page until the valley asks for it', () => {
     const { files } = closure(join(SRC, 'main.tsx'))
     // The click on the name has to open the AudioContext itself, so the store is here...
@@ -187,7 +195,7 @@ describe('3D scenes', () => {
       }
       visit(source)
     }
-    expect([...canvases.keys()].sort()).toEqual(['CompanionTurtle.tsx', 'EvolutionScene.tsx', 'HeroScene.tsx', 'NotFoundScene.tsx', 'UniverseScene.tsx', 'ValleyScene.tsx'])
+    expect([...canvases.keys()].sort()).toEqual(['CompanionTurtle.tsx', 'EvolutionScene.tsx', 'HeroScene.tsx', 'MenScene.tsx', 'NotFoundScene.tsx', 'UniverseScene.tsx', 'ValleyScene.tsx'])
     const passesClicksThrough = (name: string) => /pointerEvents:\s*'none'/.test(canvases.get(name) ?? '')
     // Full-bleed and fixed: R3F sets pointer-events:auto on its own wrapper, so
     // a `pointer-events-none` on the layer around it is not enough, and the
@@ -196,8 +204,9 @@ describe('3D scenes', () => {
     expect(passesClicksThrough('ValleyScene.tsx')).toBe(true)
     expect(passesClicksThrough('EvolutionScene.tsx')).toBe(true)
     expect(passesClicksThrough('NotFoundScene.tsx')).toBe(true)
-    // The one canvas whose meshes are meant to be clicked.
+    // The one canvas whose meshes are meant to be clicked, and the one that is turned by hand.
     expect(passesClicksThrough('UniverseScene.tsx')).toBe(false)
+    expect(passesClicksThrough('MenScene.tsx')).toBe(false)
   })
 })
 
