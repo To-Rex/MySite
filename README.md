@@ -1954,8 +1954,8 @@ spots of skin are found in photograph after photograph, and where the lines from
 stands 58 cm away, as the one that took the photographs did, because from farther a face is flatter and wider.
 Tone mapping is linear: the neutral curve took a constant from every colour, which on brown skin is a heavier,
 redder jaw. The underside of the chin is shaded by `build.py`, or it reads as a second one.
-Lashes that lay across the lids in the photographs are taken off the skin by `atlas.py`, because the lashes here are real ones and
-those were seen twice; so are the shade on the wings of the nose and behind the ears, which the lamps make here.
+The shade on the wings of the nose and behind the ears is taken off the skin by `atlas.py`, because the lamps make it here and
+it was seen twice.
 
 **Skin.** Light goes into skin and comes out beside where it went in, the red of
 it furthest. So the diffuse part is worked out once for each colour, red with a
@@ -1965,8 +1965,11 @@ what glows. Three numbers on each vertex say how open to the room it is, how
 thin (the ears) and how oily.
 
 **Eyes.** A ball behind each pair of lids, 1.5 cm in radius, because the lids were measured
-to lie on one of that size. `tools/portrait/build.py` lays the lids on the ball along the camera's
-own rays, so the photograph still fits. The iris is drawn, not
+to lie on one of that size, along the camera's own rays, so that the photograph still fits. An eyeball is
+1.24 cm in life, and the eyes were made once more like that, with the lids and all four corners as deep as the
+photographs from the sides show them. They measured better and looked worse: the person they are of
+said so at once. So the first head's are back, shape, skin and lashes, set into the later head by
+`tools/portrait/eyes.py`; do not improve them by measurement again. The iris is drawn, not
 photographed: in the photographs it is full of reflections. The view is bent at
 the dome over it, so it stays behind the surface when the camera goes round.
 

@@ -12,11 +12,9 @@ rad=np.hypot(X[:,0]/6.35,(X[:,2]+.1)/np.where(X[:,2]>0,5.6,6.)); over=np.maximum
 # ---- the lips meet: the lower one is pressed up into the one above it
 from fit import LIPS,UPPER
 s_=X[path(l(60,61,62,63,64))]; s_=s_[np.argsort(s_[:,0])]; low_=np.zeros(NV,bool); low_[LIPS]=1; low_&=~UPPER; X[low_,1]+=.14*sm(.05,.7,np.minimum(X[low_,0]-s_[0,0],s_[-1,0]-X[low_,0]))*sm(-.3,-.05,np.interp(X[low_,0],s_[:,0],s_[:,2])-X[low_,2]); N=normals(X,Tall)
-# ---- eyes: the lids are already on them (lids.py)
+# ---- eyes: the balls, and the lids laid on them, are the first head's (eyes.py)
 E_=tri(F4[FACE]); E_=np.unique(np.sort(np.concatenate([E_[:,[0,1]],E_[:,[1,2]],E_[:,[2,0]]]),1),axis=0); import scipy.sparse as sp
-G_=sp.coo_matrix((np.ones(2*len(E_)),(np.r_[E_[:,0],E_[:,1]],np.r_[E_[:,1],E_[:,0]])),shape=(NV,NV)).tocsr(); eyes=[]; p=ps[3].numpy().astype(float); eye=-Ro.from_rotvec(p[:3]).as_matrix().T@p[3:6]
-for vs_,c in zip((l(36,37,38,39,40,41,36),l(42,43,44,45,46,47,42)),d['eyes']):
-    g_=(eye-c)/np.linalg.norm(eye-c); eyes.append(dict(center=c.round(4).tolist(),gaze=g_.round(4).tolist(),upper=X[path(vs_[:4])].round(3).tolist(),lower=X[path(vs_[3:])].round(3).tolist()))
+G_=sp.coo_matrix((np.ones(2*len(E_)),(np.r_[E_[:,0],E_[:,1]],np.r_[E_[:,1],E_[:,0]])),shape=(NV,NV)).tocsr(); eyes=json.loads(str(d['eyes']))
 N=normals(X,Tall)
 part=[(tri(F4[FACE]),tri(T4[FACE]),0),(tri(F4[BACK]),tri(T4[BACK]),1)]
 def lid():
@@ -92,7 +90,7 @@ for k_ in (.7,.5,.35):
 bad=(earness(tip)>.3)|(earness(ctrl)>.3); print('in the ears',bad.sum()); p,ctrl,tip=p[~bad],ctrl[~bad],tip[~bad]
 cosine=lambda a,b:(a*b).sum(1)/(np.linalg.norm(a,axis=1)*np.linalg.norm(b,axis=1)+1e-9); curl=cosine(ctrl-p,tip-ctrl)<.45; print('curled back on themselves',curl.sum()); p,ctrl,tip=p[~curl],ctrl[~curl],tip[~curl]
 hair=np.stack([p,ctrl,tip],1)
-# ---- brows, off the darkest of the skin's picture; lashes, off the edge of the lids
+# ---- brows, off the darkest of the skin's picture; lashes, the first head's
 tf=Texels(tri(F4[FACE]),UV[tri(T4[FACE])],2048); lum=at['face'].astype(np.float32)@np.float32([.3,.55,.15]); q=tf.at(X3); nq=tf.at(N); Qm=np.zeros((2048,2048,3)); Qm[tf.on]=q
 # which way each hair of a brow lies is in the picture: across the grain is where it changes most
 ld=np.log(np.maximum(lum,.02)); hp=ld-gaussian_filter(ld,5); gy,gx=np.gradient(gaussian_filter(hp,.8)); Jxx,Jyy,Jxy=[gaussian_filter(z,7) for z in (gx*gx,gy*gy,gx*gy)]; th_=.5*np.arctan2(2*Jxy,Jxx-Jyy)+np.pi/2; sure=np.hypot(Jxx-Jyy,2*Jxy)/(Jxx+Jyy+1e-9)
@@ -100,19 +98,7 @@ soft_=gaussian_filter(lum,6)[tf.on]; brow=(q[:,1]>4.3)&(q[:,1]<7.2)&(np.abs(q[:,
 yx=np.stack(np.where(tf.on),-1)[s_]; t_=th_[yx[:,0],yx[:,1]]; e_=6; at2=lambda s:np.stack([map_coordinates(Qm[...,c],[yx[:,0]+s*e_*np.sin(t_),yx[:,1]+s*e_*np.cos(t_)],order=1) for c in range(3)],-1); bd=tan(at2(1)-at2(-1),bn); bd*=np.sign(bd[:,0]*sg+bd[:,1]*.45)[:,None]
 ang=np.radians(58-78*xo); model=tan(np.stack([sg*np.cos(ang),np.sin(ang),0*ang],-1),bn); bad=(sure[yx[:,0],yx[:,1]]<.25)|((bd*model).sum(1)<.35); bd=tan(np.where(bad[:,None],model,bd)+rng.normal(0,.12,bp.shape),bn); print('lie as in the picture',(~bad).sum(),'of',len(bad))
 bl_=(.42+.34*np.sin(np.pi*xo))*rng.uniform(.6,1.1,len(bp)); bt,bm,_=lay(bp,bd,bl_); lift=rng.uniform(.015,.075,len(bp)); bt=bt+bm*lift[:,None]; brows=np.stack([bp-bn*.01,bp+(bt-bp)*.5+bn*(lift*.8)[:,None],bt],1)
-lash=[]
-for e in eyes:
-    for kind,nm,k1 in (('upper',190,1),('lower',70,0)):
-        c=np.array(e[kind]); s_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; s_/=s_[-1]; cen=np.array(e['center']); u=np.sort(rng.random(nm))**(.85 if k1 else .75)*(.86 if k1 else .76)+(.135 if k1 else .2)  # from the inner corner, where there are none
-        if abs(c[0,0])>abs(c[-1,0]): u=1-u
-        r=np.stack([np.interp(u,s_,c[:,i]) for i in range(3)],-1); lat=(r[:,0]-cen[0])/1.3; fan=np.clip(lat*np.sign(cen[0]),-.7,1)
-        # out from the lid's edge and down, fanning to the sides, longest past the corner; those below are finer, and lie along the lid
-        if k1: d_=np.stack([lat*.66+rng.normal(0,.07,nm),-.5+rng.normal(0,.06,nm),np.ones(nm)*(1-.25*np.maximum(fan,0))],-1); ln=(.56+.22*fan)*rng.uniform(.6,1.12,nm); bend=np.array([0,-.05,0]); end=np.array([0,.09,0])
-        else: d_=np.stack([lat*.75+np.sign(cen[0])*.12+rng.normal(0,.16,nm),-.62+rng.normal(0,.1,nm),np.full(nm,.75)],-1); ln=(.29+.1*fan)*rng.uniform(.6,1.2,nm); bend=np.array([0,.02,.05]); end=np.array([0,-.05,-.03])
-        d_/=np.linalg.norm(d_,axis=1,keepdims=True); r=r+(np.array([0,-.01,.02]) if k1 else np.stack([0*u,rng.uniform(-.07,-.03,nm),np.full(nm,.02)],-1)); tip_=r+d_*ln[:,None]+end*ln[:,None]
-        # they stand together by threes and fours
-        g_=np.cumsum(rng.random(nm)<.3); m_=np.stack([np.bincount(g_,tip_[:,i])/np.bincount(g_) for i in range(3)],-1)[g_]; tip_+=(m_-tip_)*rng.uniform(.2,.75,nm)[:,None]; lash.append(np.stack([r,r+d_*(ln*.5)[:,None]+bend*ln[:,None],tip_],1))
-lash=np.concatenate(lash)
+lash=d['lashes'].astype(float)
 cover=np.array([len(z) for z in cKDTree(np.concatenate([ctrl,tip])).query_ball_point(P+NN*.25,.75)]); cover=np.clip(cover/45.,0,1); ao=ao*(1-.55*cover)
 # ---- where the surface turns within one edge of the mesh, the edge is cut and its middle set on the curve: ears, nostrils and lips have no corners in outline
 LOOK=np.stack([ao,ear[vs[:,0]],np.clip(gloss[vs[:,0]],0,1)],-1); idx=np.array(idx).reshape(-1,3); own=vs[:,0].astype(np.int64)

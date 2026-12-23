@@ -85,17 +85,24 @@ describe('the file the portrait is read from', () => {
     }
   })
 
-  it('has the lids on the eyes, and the corners where a face has them', () => {
+  it('has the lids on the eyes, and no hair of the brows on the lids', () => {
+    const brows = tufts(file, 'brows')
+    const at = (hair: number, point: number, axis: number) => file.low[axis]! + (brows[hair * 9 + point * 3 + axis]! / 65535) * file.span
     for (const { center, upper, lower } of file.eyes) {
       for (const lid of [upper, lower]) {
         const middle = lid[Math.floor(lid.length / 2)]!
-        // The ball is 1.24 cm: a lid farther off leaves a gap, one nearer goes into it.
-        expect(Math.hypot(...middle.map((v, i) => v - center[i]!))).toBeCloseTo(1.27, 1)
+        // The ball is 1.5 cm: a lid farther off leaves a gap, one nearer goes into it.
+        expect(Math.hypot(...middle.map((v, i) => v - center[i]!))).toBeCloseTo(1.53, 1)
       }
-      const [inner, outer] = [upper[0]!, upper[upper.length - 1]!].sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))
-      // The corner by the temple is farther back than the one by the nose.
-      expect(inner![2] - outer![2]).toBeGreaterThan(0.4)
-      expect(inner![2] - outer![2]).toBeLessThan(0.9)
+      const top = Math.max(...upper.map((p) => p[1]))
+      const [left, right] = [Math.min(...upper.map((p) => p[0])), Math.max(...upper.map((p) => p[0]))]
+      for (let hair = 0; hair < brows.length / 9; hair++) {
+        for (const point of [0, 1, 2]) {
+          const x = at(hair, point, 0)
+          // The brow itself ends 5 mm above the edge of the lid; three hairs once stood 2 mm above it, on the lid.
+          if (x > left && x < right) expect(at(hair, point, 1) - top).toBeGreaterThan(0.4)
+        }
+      }
     }
   })
 

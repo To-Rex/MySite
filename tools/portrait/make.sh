@@ -43,7 +43,7 @@ $PY earcam.py 20
 $PY earcam.py 22
 $PY final.py
 $PY wing.py
-$PY lids.py
+$PY eyes.py
 
 echo '== skin'
 $PY bake.py

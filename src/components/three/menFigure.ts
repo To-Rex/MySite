@@ -262,7 +262,7 @@ function wool(): THREE.MeshPhysicalMaterial {
 }
 
 /** The white of the eye is a ball of this many centimetres, as the head was measured with. */
-const BALL = 1.24
+const BALL = 1.5
 /** The iris is 11.7 mm across in nearly everybody, and here. */
 const IRIS = 0.585
 
@@ -276,7 +276,7 @@ function eyeGeometry(): THREE.BufferGeometry {
     p.fromBufferAttribute(position, i)
     const r = Math.hypot(p.x, p.y)
     const over = Math.max(0, 1 - (r / (IRIS * 1.12)) ** 2)
-    p.z += 0.13 * over ** 1.25
+    p.z += 0.17 * over ** 1.25
     position.setXYZ(i, p.x, p.y, p.z)
   }
   geometry.computeVertexNormals()
@@ -320,9 +320,9 @@ function eyeMaterial(eye: Eye, turned: THREE.Quaternion): THREE.MeshPhysicalMate
         /* glsl */ `
         vec3 into = normalize(vAt - vFrom);
         float r = length(vAt.xy);
-        vec3 white = mix(vec3(0.45, 0.425, 0.39), vec3(0.54, 0.33, 0.27), smoothstep(0.45, 1.0, dot(normalize(vAt), nose)) * 0.35);
+        vec3 white = mix(vec3(0.56, 0.5, 0.45), vec3(0.62, 0.36, 0.29), smoothstep(0.25, 0.95, dot(normalize(vAt), nose)) * 0.75);
         float vein = smoothstep(0.80, 0.98, 1.0 - abs(cloud(vec2(atan(vAt.y, vAt.x) * 5.0, r * 2.5) + cloud(vAt.xy * 6.0)) - 0.5) * 2.0);
-        white = mix(white, vec3(0.5, 0.16, 0.12), vein * 0.2 * smoothstep(0.62, 1.08, r));
+        white = mix(white, vec3(0.5, 0.16, 0.12), vein * 0.2 * smoothstep(0.75, 1.3, r));
         // Through the clear dome, bent as water bends it, down to the iris lying flat behind.
         vec3 bent = refract(into, normalize(vec3(vAt.xy * 0.85, 1.0)), 1.0 / 1.336);
         float level = ${(Math.sqrt(BALL * BALL - IRIS * IRIS) - 0.06).toFixed(3)};
@@ -330,14 +330,14 @@ function eyeMaterial(eye: Eye, turned: THREE.Quaternion): THREE.MeshPhysicalMate
         float d = length(q) / ${IRIS.toFixed(3)};
         float angle = atan(q.y, q.x);
         float fibres = cloud(vec2(angle * 26.0, d * 3.0)) * 0.6 + cloud(vec2(angle * 61.0, d * 5.0)) * 0.4;
-        vec3 brown = mix(vec3(0.02, 0.0115, 0.008), vec3(0.052, 0.03, 0.019), fibres * smoothstep(1.0, 0.45, d));
-        brown = mix(brown, vec3(0.056, 0.028, 0.015), smoothstep(0.62, 0.42, d) * 0.5);
+        vec3 brown = mix(vec3(0.026, 0.014, 0.0095), vec3(0.07, 0.04, 0.024), fibres * smoothstep(1.0, 0.45, d));
+        brown = mix(brown, vec3(0.075, 0.036, 0.018), smoothstep(0.62, 0.42, d) * 0.5);
         brown *= mix(0.22, 1.0, smoothstep(1.02, 0.80, d));
         brown = mix(vec3(0.0025), brown, smoothstep(0.33, 0.37, d + fibres * 0.02));
         diffuseColor.rgb = mix(brown, white, smoothstep(${(IRIS * 0.93).toFixed(3)}, ${(IRIS * 1.07).toFixed(3)}, r));
         float nearUp = 9.0, nearLow = 9.0;
         for (int i = 0; i < 7; i++) { nearUp = min(nearUp, away(vAt, upper[i], upper[i + 1])); nearLow = min(nearLow, away(vAt, lower[i], lower[i + 1])); }
-        float shade = mix(0.2, 1.0, smoothstep(0.0, 0.55, nearUp)) * mix(0.5, 1.0, smoothstep(0.0, 0.2, nearLow));
+        float shade = mix(0.36, 1.0, smoothstep(0.0, 0.5, nearUp)) * mix(0.5, 1.0, smoothstep(0.0, 0.2, nearLow));
         diffuseColor.rgb *= vec3(pow(shade, 0.85), shade, shade);`,
       )
       .replace('#include <aomap_fragment>', '// The board under the chin is for the skin: seen in the eye it would cloud it.\nreflectedLight.indirectSpecular *= smoothstep(0.05, 0.42, nearUp) * smoothstep(-0.25, 0.1, reflect(-geometryViewDir, normal).y);\nreflectedLight.directSpecular *= smoothstep(0.02, 0.2, nearUp);')
@@ -476,94 +476,9 @@ function strands(file: HeadFile, name: Tuft, o: Strands): THREE.Mesh {
   return mesh
 }
 
-/** An edge of the lids, from the corner by the nose, whichever way it was written: 0 to 1 along its length. */
-function edge(points: Vec[]): (t: number) => THREE.Vector3 {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
-  const flip = Math.abs(points[0]![0]) > Math.abs(points[points.length - 1]![0])
-  return (t) => curve.getPointAt(flip ? 1 - t : t)
-}
-
-/**
- * What fills the two corners, where the lids meet and the ball does not reach: by the nose a little pink mound, the
- * fold beside it, and then the white, by the temple a lining. A sheet from lid to lid, which the ball comes out of.
- */
-function corners(eye: Eye): THREE.Mesh {
-  const upper = edge(eye.upper)
-  const lower = edge(eye.lower)
-  const { smoothstep } = THREE.MathUtils
-  const white = new THREE.Color(0.475, 0.4, 0.36)
-  const pink = new THREE.Color(0.385, 0.19, 0.157)
-  const fold = new THREE.Color(0.34, 0.155, 0.125)
-  const tint = new THREE.Color()
-  const centre = new THREE.Vector3(...eye.center)
-  const normal = new THREE.Vector3()
-  const position: number[] = []
-  const color: number[] = []
-  const round: number[] = []
-  const ball = new THREE.Vector3()
-  const index: number[] = []
-  const along = 40
-  const across = 14
-  for (const [from, to] of [
-    [0, 0.45],
-    [1, 0.8],
-  ] as const) {
-    const first = position.length / 3
-    // Whichever way it runs, it faces out.
-    const right = (from === 0) === eye.center[0] > 0
-    for (let i = 0; i <= along; i++) {
-      const t = from + (to - from) * (i / along)
-      const above = upper(t)
-      const below = lower(t)
-      const open = above.distanceTo(below)
-      for (let j = 0; j <= across; j++) {
-        const v = j / across
-        const p = below.clone().lerp(above, v)
-        const mound = from === 0 ? Math.exp(-(((t - 0.065) / 0.045) ** 2)) * Math.sin(Math.PI * v) : 0
-        // Uneven, as it is, so that the lamps catch it in several places.
-        p.z += 0.07 * mound - 0.03 + 0.007 * mound * Math.sin(t * 190 + v * 7) * Math.sin(v * 17 + t * 60)
-        position.push(p.x, p.y, p.z)
-        if (from === 0) tint.copy(pink).lerp(fold, smoothstep(t, 0.09, 0.135)).lerp(white, smoothstep(t, 0.135, 0.2))
-        else tint.copy(pink).lerp(white, smoothstep(1 - t, 0.02, 0.07))
-        // In the shade of the lids, as the ball is (eyeMaterial).
-        const lids = (0.2 + 0.8 * smoothstep(open * (1 - v), 0, 0.55)) * (0.5 + 0.5 * smoothstep(open * v, 0, 0.2))
-        // All of the ball's own, and little of it on what stands out between them.
-        const own = from === 0 ? smoothstep(t, 0.1, 0.22) : 1 - 0.5 * smoothstep(t, 0.93, 1)
-        const shade = 0.75 + (lids - 0.75) * own
-        normal.copy(p).sub(centre).normalize()
-        round.push(normal.x, normal.y, normal.z, from === 0 ? smoothstep(t, 0.1, 0.32) : 1)
-        color.push(tint.r * shade ** 0.85, tint.g * shade, tint.b * shade)
-        if (i < along && j < across) {
-          const a = first + i * (across + 1) + j
-          const b = a + across + 1
-          if (right) index.push(a, b, a + 1, a + 1, b, b + 1)
-          else index.push(a, a + 1, b, a + 1, b + 1, b)
-        }
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
-  geometry.setIndex(index)
-  geometry.computeVertexNormals()
-  // It takes the light as the ball does where it goes over into it, so that no line shows between them.
-  const normals = geometry.attributes.normal as THREE.BufferAttribute
-  for (let i = 0; i < normals.count; i++) {
-    normal.fromBufferAttribute(normals, i)
-    const [x, y, z, much] = round.slice(i * 4, i * 4 + 4) as [number, number, number, number]
-    normal.multiplyScalar(1 - much).add(ball.set(x, y, z).multiplyScalar(much)).normalize()
-    normals.setXYZ(i, normal.x, normal.y, normal.z)
-  }
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.2, ior: 1.376 }))
-  mesh.receiveShadow = true
-  return mesh
-}
-
 /** The wet edge where the lower lid meets the eye. */
 function wetLine(eye: Eye): THREE.Mesh {
-  const lower = edge(eye.lower)
-  const curve = new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => lower(0.12 + 0.86 * (i / 12))))
+  const curve = new THREE.CatmullRomCurve3(eye.lower.filter((_, i) => i % 2 === 0).map((p) => new THREE.Vector3(...p)))
   const material = new THREE.MeshPhysicalMaterial({ color: '#8a5a4c', roughness: 0.08, transparent: true, opacity: 0.45 })
   return new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.028, 6), material)
 }
@@ -604,14 +519,14 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     mesh.position.set(...eye.center)
     mesh.quaternion.copy(turned)
     mesh.receiveShadow = true
-    root.add(mesh, corners(eye), wetLine(eye))
+    root.add(mesh, wetLine(eye))
   }
 
   const hair = HAIR[tier]
   root.add(
     strands(file, 'hair', { ...hair, spread: 0.16, color: '#0d0b0b', shine: 0.05, scalp: true }),
     strands(file, 'brows', { bends: 3, width: 0.0075, color: '#17110e', shine: 0.03, scalp: false }),
-    strands(file, 'lashes', { bends: 5, width: 0.0085, color: '#0f0b0a', shine: 0.015, scalp: false }),
+    strands(file, 'lashes', { bends: 5, width: 0.011, color: '#0f0b0a', shine: 0.015, scalp: false }),
   )
 
   return {
