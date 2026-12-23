@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readHead, readTables, tufts, type Tables } from '@/components/three/menFigure'
+import type { WearFile } from '@/components/three/menWear'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
 import { CHOICES } from '@/lib/men'
@@ -46,6 +47,8 @@ describe('the words of /men, where there is no WebGL', () => {
     const licence = readFileSync(resolve(process.cwd(), `public${credit.getAttribute('href')}`), 'utf8')
     expect(licence).toContain('Copyright (c) 2020 USC Institute for Creative Technologies')
     expect(licence).toContain('Permission is hereby granted, free of charge')
+    // CC BY asks for these.
+    for (const maker of ['Mindfront', 'punkduck', 'creativecommons.org/licenses/by/4.0', 'creativecommons.org/licenses/by/3.0']) expect(licence).toContain(maker)
   })
 })
 
@@ -151,11 +154,45 @@ describe('the file the portrait is read from', () => {
   })
 })
 
+const read = <File extends Tables<never>>(name: string) => {
+  const bytes = gunzipSync(asset(name))
+  return readTables<File>(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
+}
+
+describe.each(CHOICES.clothes)('what is worn: %s', (name) => {
+  const file = read<WearFile>(`wear/${name}.bin.gz`)
+
+  it('has every corner it points to, from the floor to the collar', () => {
+    let [low, high] = [Infinity, -Infinity]
+    file.parts.forEach((_, i) => {
+      const at = file.part(`${i}Position`)
+      const index = file.part(`${i}Index`)
+      expect(index.length % 3).toBe(0)
+      expect(index.reduce((most, k) => Math.max(most, k))).toBe(at.length / 3 - 1)
+      expect(file.part(`${i}Uv`).length / 2).toBe(at.length / 3)
+      for (let k = 1; k < at.length; k += 3) {
+        const y = file.low[1] + (at[k]! / 65535) * file.span
+        low = Math.min(low, y)
+        high = Math.max(high, y)
+      }
+    })
+    expect(low).toBeGreaterThan(-166)
+    expect(low).toBeLessThan(-158)
+    // Up to the neck, and not over the chin.
+    expect(high).toBeGreaterThan(-16)
+    expect(high).toBeLessThan(-5)
+  })
+
+  it('has two hands and its pictures, and is light', () => {
+    expect(file.parts.filter((piece) => piece.name === 'skin').length).toBeGreaterThan(0)
+    const pictures = file.parts.flatMap(({ map, normal }) => [map, normal].filter((it) => it !== undefined))
+    for (const picture of pictures) expect(existsSync(resolve(process.cwd(), 'src/assets/men/wear', picture)), picture).toBe(true)
+    const weight = [`${name}.bin.gz`, 'skin.webp', ...pictures].reduce((sum, it) => sum + asset(`wear/${it}`).length, 0)
+    expect(weight).toBeLessThan(800_000)
+  })
+})
+
 describe('the file it lives by', () => {
-  const read = <File extends Tables<never>>(name: string) => {
-    const bytes = gunzipSync(asset(name))
-    return readTables<File>(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
-  }
   const head = readHead(gunzipSync(asset('head.bin.gz')).buffer.slice(0) as ArrayBuffer)
   const life = read<Tables<string> & { step: number }>('faces.bin.gz')
   const at = head.part('headPosition')

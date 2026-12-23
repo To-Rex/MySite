@@ -5,7 +5,7 @@ React 19 · Vite 7 · TypeScript strict · Tailwind 4 · three.js / R3F / drei �
 Everything 3D is procedural, and so is all the sound, with two exceptions: the long walk's cars are CC BY models
 other people made, or are made here from CC0 and CC BY photographs (`tools/car-models/photo/`). Both are prepared to
 one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic); and the portrait at `/men` is made
-from photographs of its subject (`tools/portrait/`, `src/assets/men/`). **Those photographs are private: never commit them,
+from photographs of its subject (`tools/portrait/`, `src/assets/men/`), in clothes made from CC0 and CC BY models (`tools/portrait/wear/`, credited in `public/men-licence.txt`). **Those photographs are private: never commit them,
 nor send them anywhere.** The only other pictures are of the walk and the portrait themselves, shown
 until their scenes are ready (`src/assets/walk/`, `src/assets/men/still-*`, remade with `npm run stills`). There are no other model, texture or audio files.
 
@@ -53,7 +53,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | `Valley.tsx`, `ValleyScene.tsx`, `valley*.ts(x)`, `lib/valley.ts`, `glowPass.ts` | The extinction cinematic (The cast, The crater, The fire, The meadow, The ranges, What it costs, Quality, Sound) |
 | `404.html`, `NotFound*.tsx`, `notFound*.ts`, `lib/notFound.ts` | The 404 page |
 | `src/features/sound/*` | The 404 page → Sound · The extinction cinematic → Sound |
-| `men.html`, `Men*.tsx`, `menFigure.ts`, `menLife.ts`, `menMove.ts`, `lib/men.ts`, `lib/menFiles.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
+| `men.html`, `Men*.tsx`, `menFigure.ts`, `menLife.ts`, `menMove.ts`, `menWear.ts`, `lib/men.ts`, `lib/menFiles.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |

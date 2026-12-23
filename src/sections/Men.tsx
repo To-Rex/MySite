@@ -5,6 +5,7 @@ import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { MenStage, type StageState } from '@/components/three/MenStage'
 import { MenWardrobe } from '@/sections/MenWardrobe'
+import type { Frame } from '@/components/three/MenScene'
 import { supportsWebGL } from '@/hooks/useDeviceTier'
 import { menProgress, onMenProgress } from '@/lib/menFiles'
 
@@ -28,7 +29,7 @@ function Loading() {
 /** The portrait, the name under it, and the way home. Nothing on the site links here. */
 export function Men() {
   const { t, switching } = useI18n()
-  const [near, setNear] = useState(false)
+  const [frame, setFrame] = useState<Frame>('portrait')
   const [stage, setStage] = useState<StageState>(() => (supportsWebGL() ? 'loading' : 'failed'))
 
   // No <Seo>, as on the 404 page: this one is not indexed either.
@@ -45,19 +46,19 @@ export function Men() {
   return (
     <>
       <main id="main" className="lang-fade" data-switching={switching}>
-        <MenStage state={stage} onState={setStage} onNear={setNear} />
+        <MenStage state={stage} onState={setStage} onFrame={setFrame} />
         {/* Under the portrait where the window is tall, beside it where it is wide. */}
-        <div className="men-scrim pointer-events-none fixed inset-x-0 bottom-0 h-[34svh] landscape:hidden" aria-hidden />
+        <div className="men-scrim pointer-events-none fixed inset-x-0 bottom-0 h-[38svh] transition-opacity duration-500 data-[frame=away]:opacity-0 landscape:hidden" data-frame={frame} aria-hidden />
         <div
-          data-near={near}
-          className="container-x pointer-events-none fixed inset-x-0 bottom-0 z-10 transition-opacity duration-500 data-[near=true]:opacity-0 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+3.75rem)] landscape:top-0 landscape:pb-0 landscape:flex landscape:flex-col landscape:justify-center"
+          data-frame={frame}
+          className="container-x pointer-events-none fixed inset-x-0 bottom-0 z-10 transition-opacity duration-500 data-[frame=close]:opacity-0 portrait:data-[frame=away]:opacity-0 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+6.75rem)] landscape:top-0 landscape:pb-0 landscape:flex landscape:flex-col landscape:justify-center"
         >
           <h1 className="display-tight text-[clamp(1.7rem,4vw,3.6rem)] short:text-[1.5rem]">
             <span className="landscape:block">{site.firstName}</span> <span className="landscape:block">{site.lastName}</span>
           </h1>
           <p className="mt-1 text-sm text-fg-2 landscape:max-w-[22ch]">{t.hero.role}</p>
           {/* As tall whichever of the three it is, so that the name above stays where it is. */}
-          <div className="mt-3 flex min-h-9 flex-col justify-end landscape:justify-start">
+          <div className="mt-1 flex min-h-5 flex-col justify-end landscape:mt-3 landscape:min-h-9 landscape:justify-start">
             {stage === 'loading' && <Loading />}
             {stage === 'ready' && <p className="text-xs text-fg-2 landscape:max-w-[24ch]">{t.men.hint}</p>}
             {stage === 'failed' && (
@@ -67,7 +68,7 @@ export function Men() {
             )}
           </div>
           <p>
-            <a href="/men-licence.txt" className="pointer-events-auto inline-block max-w-[34ch] py-1.5 text-[0.68rem] text-fg-3 underline-offset-4 hover:underline landscape:max-w-[24ch]">
+            <a href="/men-licence.txt" className="pointer-events-auto inline-block py-1 text-[0.68rem] text-fg-3 underline-offset-4 hover:underline landscape:max-w-[24ch]">
               {t.men.credit}
             </a>
           </p>

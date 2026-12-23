@@ -266,11 +266,10 @@ describe('men.html', () => {
     for (const name of assets.filter((asset) => /^index-.*\.js$/.test(asset))) expect(read('assets', name), name).not.toMatch(/["'`]\/men["'`/]/)
   })
 
-  it('ships the portrait in little more than half a megabyte, and the picture of it in much less', () => {
+  it('ships the portrait, dressed, in three quarters of a megabyte, and the picture of it in much less', () => {
     const weigh = (pattern: RegExp) => assets.filter((name) => pattern.test(name)).map((name) => kB(statSync(join(ASSETS, name)).size))
-    const files = weigh(/^(head\.bin|skin)-/)
-    expect(files).toHaveLength(2)
-    expect(files[0]! + files[1]!).toBeLessThan(750)
+    // Two pictures are called skin: the face's, and the hands', which come with what is worn.
+    expect(weigh(/^head\.bin-/)[0]! + Math.max(...weigh(/^skin-/))).toBeLessThan(770)
     const stills = weigh(/^still-/)
     expect(stills).toHaveLength(2)
     for (const still of stills) expect(still).toBeLessThan(130)

@@ -554,6 +554,15 @@ body:has(.men-stage[data-ready='true']) .men-still {
     mask-image: linear-gradient(to right, transparent, #000 1rem calc(100% - 2.5rem), transparent);
   }
 }
+/* What was chosen is on its way. */
+.men-choices[aria-busy='true'] label:has(:checked) {
+  animation: men-waiting 0.9s ease-in-out infinite alternate;
+}
+@keyframes men-waiting {
+  to {
+    opacity: 0.55;
+  }
+}
 .men-stage {
   opacity: 0;
   cursor: grab;

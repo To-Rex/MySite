@@ -38,6 +38,10 @@ measuring was repeated until it stopped moving; the script has not been run from
 | `bake.py` | Works out the light of each photograph from the skin it fell on |
 | `align.py`, `atlas.py` | Lays each photograph to a pixel, takes its light away, and blends them: what is broad from all, what is fine from the one that sees it best. Sets the first head's skin back round the eyes. Takes the shade off the nose, and what the photographs disagree on round the ears |
 | `build.py`, `pack.py` | Finer triangles where it bends, where every hair starts, bends and ends, the jumper; writes both files, small |
+| `wear/get.py` | Fetches a grown man's shape and the garments used out of the MakeHuman community's packs (CC0 and CC BY, named in `public/men-licence.txt`) |
+| `wear/body.py`, `wear/pose.py` | That shape, 175 cm tall as an ordinary build goes (nobody was measured), under this head and standing at ease. It is what cloth lies on: of the shape itself only hands, forearms and the foot of the neck are ever written |
+| `wear/cloth.py`, `wear/sim.py`, `wear/dress.py` | Each garment made finer and let hang on it, by the lengths it was cut with; tailored ones keep their cut. Which outfit is what, and how much of the room each place sees |
+| `wear/export.py`, `skinpic.py` | The page's files. The marks of real makers come off the pictures, the track suit is dyed and gets its stripes; the skin of the hands is brought to the colour of this neck |
 | `expr.py`, `living.py` | The model's expression shapes carried over to this head. The lids are not: they go round these eyeballs, and shut on each other. The mouth behind the lips, hung from them |
 | `scores.py`, `fitface.py` | For each photograph of a face: its camera, how much of each shape it shows, how far the jaw is open (by the edges of the front teeth), and what is left between its lips and the photograph's, bent into the skin. The outlines of the lips end up within half a millimetre |
 | `faces.py` | The faces the page offers, out of those; the tongue led out over the lip; the light that reaches each place in each of them; writes `faces.bin.gz` |

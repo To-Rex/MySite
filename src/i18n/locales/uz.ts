@@ -270,8 +270,10 @@ export const uz: Dictionary = {
     loading: 'Portret yuklanmoqda',
     failed: 'Bu brauzer 3D portretni ko‘rsata olmadi.',
     sceneLabel: 'Dilshodjon Haydarovning uch o‘lchamli portreti: qisqa qora soch, qora sviter, xotirjam nigoh',
-    credit: 'Bosh modeli asosi: ICT-FaceKit, MIT litsenziyasi',
+    credit: 'Bosh: ICT-FaceKit (MIT) · Kiyimlar: MakeHuman hamjamiyati',
     choose: {
+      view: { name: 'Ko‘rinish', of: { near: 'Yaqindan', waist: 'Belgacha', whole: 'To‘liq bo‘y', far: '10 metrdan' } },
+      clothes: { name: 'Kiyim', of: { jumper: 'Sviter', tshirt: 'Futbolka', shirt: 'Ko‘ylak', jacket: 'Kurtka', suit: 'Kostyum', sport: 'Sport kiyimi' } },
       face: {
         name: 'Yuz ifodasi',
         of: { calm: 'Xotirjam', smile: 'Tabassum', broad: 'Keng tabassum', laugh: 'Kulgi', bared: 'Tishlarini ko‘rsatgan', open: 'Og‘zi ochiq', tongue: 'Tilini chiqargan', stern: 'Jiddiy' },

@@ -20,7 +20,7 @@ export interface Eye {
 }
 
 type Tuft = 'hair' | 'brows' | 'lashes'
-export type Part = `${'head' | 'body'}${'Position' | 'Normal' | 'Uv' | 'Index'}` | 'headLook' | `${Tuft}${'Root' | 'Way'}`
+export type Part = `${'head' | 'body'}${'Position' | 'Normal' | 'Uv' | 'Index'}` | 'headLook' | 'bodyOpen' | `${Tuft}${'Root' | 'Way'}`
 
 /** One table of the file: `count` rows of `stride` numbers, without their last `shift` bits. No stride, and it is an index. */
 interface Slice {
@@ -40,6 +40,8 @@ export interface HeadFile extends Tables<Part> {
   low: Vec
   span: number
   eyes: Eye[]
+  /** How many centimetres of knitting the jumper's `uv` runs over. */
+  cm: number
 }
 
 /**
@@ -80,14 +82,14 @@ export function readTables<File extends Tables<never>>(buffer: ArrayBuffer): Fil
 export const readHead = readTables<HeadFile>
 
 /** The same rows with room after each, up to the four numbers a graphics card reads at once. */
-function padded(rows: Uint16Array, stride: number): Uint16Array<ArrayBuffer> {
+export function padded(rows: Uint16Array, stride: number): Uint16Array<ArrayBuffer> {
   const out = new Uint16Array((rows.length / stride) * 4)
   for (let i = 0, o = 0; i < rows.length; i += stride, o += 4) for (let k = 0; k < stride; k++) out[o + k] = rows[i + k]!
   return out
 }
 
 /** A direction is written as where it lands on a square: an octahedron unfolded. */
-function directions(square: Uint16Array): Int16Array<ArrayBuffer> {
+export function directions(square: Uint16Array): Int16Array<ArrayBuffer> {
   const out = new Int16Array(square.length * 2)
   for (let i = 0, o = 0; i < square.length; i += 2, o += 4) {
     let x = square[i]! / 32767.5 - 1
@@ -126,8 +128,8 @@ export async function unpack<File extends Tables<never>>(file: Promise<Blob>): P
 }
 
 /** Decoded off the page's own thread, which has a figure to put together meanwhile. */
-export async function paint(file: Promise<Blob>): Promise<THREE.Texture> {
-  const texture = new THREE.Texture(await createImageBitmap(await file))
+export async function paint(file: Promise<Blob>, across?: number): Promise<THREE.Texture> {
+  const texture = new THREE.Texture(await createImageBitmap(await file, across ? { resizeWidth: across, resizeQuality: 'high' } : undefined))
   // Browsers disagree on turning a bitmap over, so the file's coordinates are read from the top instead.
   texture.flipY = false
   texture.colorSpace = THREE.SRGBColorSpace
@@ -154,13 +156,25 @@ const RIM = new THREE.Vector3(-22, 26, -40)
 /** The folds of three faces side by side in one grey picture, and how much of each there is: none, until menLife.ts says. */
 export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: { value: new THREE.Vector3() } }
 
-function skinMaterial(map: THREE.Texture): THREE.MeshPhysicalMaterial {
+/** Whether a collar stands round the neck, and shades it. */
+export const COLLAR = { collar: { value: 1 } }
+
+/** `face` is for the head, whose skin folds and has a collar round it; without, it is for the hands. */
+export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({ map, roughness: 0.52, ior: 1.4, envMapIntensity: 0.75 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, FOLDS)
+    Object.assign(shader.uniforms, FOLDS, COLLAR)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 look;\nvarying vec3 vLook;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLook = vec3(clamp(look.x + shift.w, 0.0, 1.0), look.yz);')
+      .replace('#include <common>', `#include <common>\nuniform float collar;\nattribute ${face ? 'vec3 look' : 'float open'};\nvarying vec3 vLook;`)
+      .replace(
+        '#include <begin_vertex>',
+        face
+          ? /* glsl */ `#include <begin_vertex>
+        vec3 rest = (modelMatrix * vec4(position, 1.0)).xyz;
+        float hem = -8.5 - rest.z * (0.3615 + 0.0343 * rest.z) - rest.y;
+        vLook = vec3(clamp(look.x * (1.0 - 0.6 * collar * smoothstep(-0.9, 0.3, hem)) + shift.w, 0.0, 1.0), look.yz);`
+          : '#include <begin_vertex>\nvLook = vec3(open, 0.0, 0.15);',
+      )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -172,7 +186,9 @@ function skinMaterial(map: THREE.Texture): THREE.MeshPhysicalMaterial {
       )
       .replace(
         '#include <map_fragment>',
-        /* glsl */ `#include <map_fragment>
+        !face
+          ? '#include <map_fragment>'
+          : /* glsl */ `#include <map_fragment>
         if (folded.x + folded.y + folded.z > 0.002 && vMapUv.x < 0.8)
           diffuseColor.rgb *= exp(dot(vec3(fold(0.0), fold(1.0), fold(2.0)), folded) * vec3(1.35, 1.6, 1.65));`,
       )
@@ -240,26 +256,33 @@ function skinMaterial(map: THREE.Texture): THREE.MeshPhysicalMaterial {
   return material
 }
 
-function wool(): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({ color: '#0b0c0e', roughness: 0.95, side: THREE.DoubleSide, sheen: 0.3, sheenRoughness: 0.55, sheenColor: new THREE.Color('#2e3034'), specularIntensity: 0.35, envMapIntensity: 0.4, transparent: true })
+/**
+ * Knitted wool, drawn stitch by stitch: `uv` runs along the columns, over `cm`
+ * centimetres; `open` is how much of the room a place sees, and whether the
+ * stitches gather into ribs there. `faded`, it goes out of the light below the
+ * chest: that is all there is of it until the rest has come (menWear.ts).
+ */
+export function wool(cm: number, faded: boolean): THREE.MeshPhysicalMaterial {
+  const material = new THREE.MeshPhysicalMaterial({ color: '#0e1013', roughness: 0.95, side: THREE.DoubleSide, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new THREE.Color('#3a3d43'), specularIntensity: 0.35, envMapIntensity: 0.4, transparent: faded })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vKnit;\nvarying float vHeight;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = uv;\nvHeight = (modelMatrix * vec4(position, 1.0)).y;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 open;\nvarying vec2 vKnit;\nvarying vec2 vOpen;\nvarying float vHeight;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKnit = uv * ${cm.toFixed(2)};\nvOpen = open;\nvHeight = (modelMatrix * vec4(position, 1.0)).y;`)
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         /* glsl */ `#include <common>
         varying vec2 vKnit;
+        varying vec2 vOpen;
         varying float vHeight;
-        // Stitches: columns of small Vs, and on the collar the ribs they gather into.
-        float knit(vec2 uv) {
-          float collar = 1.0 - smoothstep(0.17, 0.19, uv.y);
-          float ribs = 0.5 + 0.5 * cos(uv.x * 6.2831853 * 92.0);
-          vec2 cell = vec2(uv.x * 340.0, uv.y * 330.0);
+        // Stitches: columns of small Vs, and at the collar, the cuffs and the hem the ribs they gather into.
+        const vec2 STITCH = vec2(3.1, 4.6);
+        float knit(vec2 at) {
+          float ribs = 0.5 + 0.5 * cos(at.x * 6.2831853 * 1.55);
+          vec2 cell = at * STITCH;
           cell.y += abs(fract(cell.x) - 0.5) * 1.3;
           float stitch = (0.5 + 0.5 * cos(cell.y * 6.2831853)) * (0.5 - 0.5 * cos(cell.x * 6.2831853));
-          return mix(stitch * 0.7, ribs * 1.5 + stitch * 0.25, collar);
+          return mix(stitch * 0.7, ribs * 1.5 + stitch * 0.25, vOpen.y);
         }`,
       )
       .replace(
@@ -268,20 +291,28 @@ function wool(): THREE.MeshPhysicalMaterial {
         {
           vec2 dx = dFdx(vKnit), dy = dFdy(vKnit);
           // Too far away to tell one stitch from the next, there is nothing to draw but noise.
-          float far = smoothstep(0.55, 0.2, max(length(dx * vec2(340.0, 330.0)), length(dy * vec2(340.0, 330.0))));
+          float far = smoothstep(0.55, 0.2, max(length(dx * STITCH), length(dy * STITCH)));
           float h = knit(vKnit);
           vec2 slope = vec2(knit(vKnit + dx) - h, knit(vKnit + dy) - h) * 0.035 * far;
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
           vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
           float det = dot(sx, r1) * faceDirection;
           normal = normalize(abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2));
-          diffuseColor.rgb *= mix(1.0, 0.55 + 0.6 * h, far);
+          diffuseColor.rgb *= mix(0.85, 0.55 + 0.6 * h, far);
         }`,
       )
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= smoothstep(-35.0, -23.0, vHeight);')
+      .replace('#include <aomap_fragment>', SHADED('vOpen.x'))
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>${faded ? '\ngl_FragColor.a *= smoothstep(-35.0, -23.0, vHeight);' : ''}`)
   }
   return material
 }
+
+/** What light reaches a place that sees only so much of the room. */
+export const SHADED = (open: string) => /* glsl */ `
+  reflectedLight.indirectDiffuse *= ${open};
+  reflectedLight.indirectSpecular *= ${open} * ${open};
+  reflectedLight.directDiffuse *= 0.45 + 0.55 * smoothstep(0.0, 0.45, ${open});
+  reflectedLight.directSpecular *= smoothstep(0.05, 0.5, ${open});`
 
 /** The white of the eye is a ball of this many centimetres, as the head was measured with. */
 const BALL = 1.5
@@ -523,6 +554,8 @@ export interface Figure {
   /** The skin, whose `shift` and `tilt` are there to be written (menMove.ts). */
   head: THREE.Mesh
   eyes: { ball: THREE.Mesh; lids: Lids; wet: THREE.Mesh }[]
+  /** As much of the jumper as is seen from near, until the whole of what is worn has come. */
+  bust: THREE.Mesh
   /** What grows on the skin, and goes where it goes. */
   tufts: Record<'brows' | 'lashes', Grown>
   dispose: () => void
@@ -552,6 +585,7 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     geometry.setAttribute('normal', new THREE.BufferAttribute(directions(file.part(`${name}Normal`)), 4, true))
     geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${name}Uv`), 2, true))
     if (name === 'head') geometry.setAttribute('look', new THREE.BufferAttribute(padded(file.part('headLook'), 3), 4, true))
+    else geometry.setAttribute('open', new THREE.BufferAttribute(file.part('bodyOpen'), 2, true))
     geometry.setIndex(new THREE.BufferAttribute(file.part(`${name}Index`), 1))
     const mesh = new THREE.Mesh(geometry, material)
     // The file's 16 bits run over one cube around everything.
@@ -562,10 +596,10 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     root.add(mesh)
     return mesh
   }
-  const head = solid('head', alive(skinMaterial(skin), 'skin', true))
+  const head = solid('head', alive(skinMaterial(skin, true), 'skin', true))
   still(head.geometry)
   head.customDepthMaterial = fleshShade()
-  solid('body', alive(wool(), 'wool'))
+  const bust = solid('body', alive(wool(file.cm, true), 'bust'))
 
   const geometry = eyeGeometry()
   const eyes = file.eyes.map((eye) => {
@@ -593,6 +627,7 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     file,
     head,
     eyes,
+    bust,
     tufts: {
       brows: grown('brows', { bends: 3, width: 0.0075, color: '#17110e', shine: 0.03, scalp: false }),
       lashes: grown('lashes', { bends: 5, width: 0.011, color: '#0f0b0a', shine: 0.015, scalp: false }),

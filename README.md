@@ -1933,13 +1933,13 @@ unit test weighs them. The shaders are made side by side before the figure is pu
 the walk): on a card that had never seen them the page used to stand still for a second. The scene fades in over the picture, which is then taken away, and only then does
 the camera begin to move. Without WebGL the picture stays, with a line that says why it does not turn.
 
-**The two files.** `src/assets/men/head.bin.gz` (0.4 MB) is numbers: a JSON
+**The two files.** `src/assets/men/head.bin.gz` (0.5 MB) is numbers: a JSON
 header, then tables of 16 bits for the head, the jumper and three points for every hair. It was
 a megabyte of the same numbers. What is written now is the step from each row to the next, with
 neighbours on the head next to each other in the file, the low bytes together and then the high ones, which is
 what gzip can do something with; directions are two numbers instead of three, and a hair is where it
 stands and how far it goes from there. `readHead` in `menFigure.ts` undoes it, `tools/portrait/pack.py` does it.
-`skin.webp` (270 kB) is the colour of the skin with the light
+`skin.webp` (290 kB) is the colour of the skin with the light
 of the room taken out, so that the lamps here can light it again. `tools/portrait/`
 makes both; its README says how, and why the photographs are not in the repo.
 The shape starts from ICT-FaceKit's head (MIT), so the page links to
@@ -1961,8 +1961,19 @@ only when the face changes, one lamp a frame. The eyes jump to where the visitor
 later and less; from the side it stops trying, because a profile is for looking at. With reduced motion none of this happens and a face
 is put on at once; drawn by the processor, the same. If the files do not come, it is the portrait it was.
 
-**Hair, brows, lashes, eyes, jumper and skin are each a mesh and a material of their own**, by name in the file,
-so that one of them can one day be another without the rest being touched.
+**The whole of the person, and what they wear.** The buttons go from the face to the waist, to all of them and to ten metres off
+(`VIEWS` in `MenScene.tsx`); a wheel or two fingers go anywhere between, and the button follows. What the camera turns
+about sinks as it goes back (`level`), so that the head stays in the window until the feet are in it too. The shadows
+have two reaches, the head's and everybody's, and change over at 1.1 m. Under the shoes is a floor that is
+nothing but shade, so that it lies on the page's own background.
+
+There are six outfits (`src/assets/men/wear/`), each a file of tables like the head's and a few pictures, 370 to 700 kB, asked for
+one at a time (`menWear.ts`). The garments are models of the MakeHuman community, CC0 but for three, which are CC BY and credited in
+`public/men-licence.txt`; `tools/portrait/wear/` fits them, lets the cloth hang and works out the light between the folds.
+The jumper has no picture: its stitches are drawn. The part of it seen from near is in the head's own file, so the page opens
+dressed, and is the same triangles as in the whole of it: when the rest comes nothing is seen to change.
+Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
+the clothes there is nothing, in the files either.
 
 **What made it look unlike the photographs.** The shape was bent on to outlines, and an outline says nothing
 of what is inside it: cheeks 2 to 4 mm too full, the bridge of the nose too deep, a wing of it too wide. It is now measured: the same

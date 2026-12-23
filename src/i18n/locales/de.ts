@@ -269,8 +269,10 @@ export const de: Dictionary = {
     loading: 'Das Porträt wird geladen',
     failed: 'Dieser Browser konnte das 3D-Porträt nicht anzeigen.',
     sceneLabel: 'Ein dreidimensionales Porträt von Dilshodjon Haydarov: kurzes schwarzes Haar, schwarzer Pullover, ruhiger Blick',
-    credit: 'Kopfmodell auf Basis von ICT-FaceKit, MIT-Lizenz',
+    credit: 'Kopf: ICT-FaceKit (MIT) · Kleidung: MakeHuman-Community',
     choose: {
+      view: { name: 'Ansicht', of: { near: 'Nah', waist: 'Bis zur Taille', whole: 'Ganze Figur', far: 'Aus 10 m' } },
+      clothes: { name: 'Kleidung', of: { jumper: 'Pullover', tshirt: 'T-Shirt', shirt: 'Hemd', jacket: 'Jacke', suit: 'Anzug', sport: 'Trainingsanzug' } },
       face: {
         name: 'Mimik',
         of: { calm: 'Ruhig', smile: 'Leichtes Lächeln', broad: 'Breites Lächeln', laugh: 'Lachend', bared: 'Zähne gezeigt', open: 'Mund offen', tongue: 'Zunge heraus', stern: 'Ernst' },

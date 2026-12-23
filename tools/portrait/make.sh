@@ -63,6 +63,12 @@ $PY atlas.py
 echo '== hair, eyes, jumper, and both files; then WEIGHT in src/lib/menFiles.ts and npm run stills -- men'
 $PY build.py
 
+echo '== clothes: the shape they are cut for and the garments, fitted to this neck and let hang; the jumper goes into the first file too'
+[ -d dl/mh/cl ] || python3 -I wear/get.py dl/mh
+(cd wear && mkdir -p w see && $PY dress.py jumper tshirt shirt jacket suit sport && $PY export.py jumper tshirt shirt jacket suit sport)
+$PY skinpic.py
+$PY build.py
+
 echo '== what moves: the shapes on this head, the faces of photographs 25 to 35, the folds they make'
 $MP scores.py
 $PY living.py

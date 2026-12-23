@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useI18n } from '@/i18n/context'
-import { CHOICES, chooseMen, useMenChoice, type Choosable } from '@/lib/men'
+import { CHOICES, chooseMen, useMenChoice, useMenWaiting, type Choosable } from '@/lib/men'
 import { cn } from '@/lib/cn'
 
 const WHAT = Object.keys(CHOICES) as Choosable[]
@@ -12,12 +12,13 @@ export function MenWardrobe() {
   const { t } = useI18n()
   const choice = useMenChoice()
   const [open, setOpen] = useState<Choosable>('face')
+  const waiting = useMenWaiting()
   const { name, of } = t.men.choose[open]
 
   return (
     <div className="men-wardrobe pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] landscape:inset-x-auto landscape:top-16 landscape:right-[max(1.25rem,env(safe-area-inset-right),calc(50vw-39rem))] landscape:justify-center landscape:pb-0">
       {WHAT.length > 1 && (
-        <div className="men-row pointer-events-auto px-4 landscape:max-w-64 landscape:flex-wrap landscape:justify-end landscape:px-0">
+        <div className="men-row glass pointer-events-auto mx-4 rounded-full px-1.5 landscape:mx-0 landscape:max-w-64 landscape:flex-wrap landscape:justify-end landscape:rounded-3xl">
           {WHAT.map((what) => (
             <button
               key={what}
@@ -32,13 +33,13 @@ export function MenWardrobe() {
           ))}
         </div>
       )}
-      <fieldset key={open} className="min-w-0">
+      <fieldset key={open} aria-busy={waiting} className="men-choices min-w-0">
         <legend className="sr-only">{name}</legend>
         <div className="men-row pointer-events-auto gap-1.5 px-4 landscape:flex-col landscape:items-end landscape:px-0">
           {CHOICES[open].map((value) => (
             <label key={value} data-cursor="link" className={cn(chip, 'glass text-fg-2 hover:text-fg has-checked:bg-fg has-checked:text-bg has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent')}>
               <input type="radio" name={open} value={value} checked={choice[open] === value} onChange={() => chooseMen({ [open]: value })} className="sr-only" />
-              {of[value]}
+              {(of as Record<string, string>)[value]}
             </label>
           ))}
         </div>

@@ -1,4 +1,5 @@
 import { Component, Suspense, lazy, type ReactNode } from 'react'
+import type { Frame } from './MenScene'
 import { useDeviceTier } from '@/hooks/useDeviceTier'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useI18n } from '@/i18n/context'
@@ -28,10 +29,10 @@ export type StageState = 'loading' | 'ready' | 'failed'
 interface MenStageProps {
   state: StageState
   onState: (state: StageState) => void
-  onNear: (near: boolean) => void
+  onFrame: (frame: Frame) => void
 }
 
-export function MenStage({ state, onState, onNear }: MenStageProps) {
+export function MenStage({ state, onState, onFrame }: MenStageProps) {
   const { t } = useI18n()
   const tier = useDeviceTier()
   const reduced = useReducedMotion()
@@ -40,7 +41,7 @@ export function MenStage({ state, onState, onNear }: MenStageProps) {
       {state !== 'failed' && (
         <SceneBoundary onFail={() => onState('failed')}>
           <Suspense fallback={null}>
-            <MenScene tier={tier} reducedMotion={reduced} shown={state === 'ready'} onReady={() => onState('ready')} onNear={onNear} />
+            <MenScene tier={tier} reducedMotion={reduced} shown={state === 'ready'} onReady={() => onState('ready')} onFrame={onFrame} />
           </Suspense>
         </SceneBoundary>
       )}

@@ -6,7 +6,9 @@ import { useSyncExternalStore } from 'react'
  * the page opens with.
  */
 export const CHOICES = {
+  view: ['near', 'waist', 'whole', 'far'],
   face: ['calm', 'smile', 'broad', 'laugh', 'bared', 'open', 'tongue', 'stern'],
+  clothes: ['jumper', 'tshirt', 'shirt', 'jacket', 'suit', 'sport'],
 } as const
 
 export type Choosable = keyof typeof CHOICES
@@ -29,3 +31,12 @@ export function onMenChoice(listener: () => void) {
 }
 
 export const useMenChoice = () => useSyncExternalStore(onMenChoice, menChoice)
+
+/** Whether what was chosen last is still on its way. */
+let waiting = false
+export function setMenWaiting(next: boolean) {
+  if (next === waiting) return
+  waiting = next
+  listeners.forEach((tell) => tell())
+}
+export const useMenWaiting = () => useSyncExternalStore(onMenChoice, () => waiting)

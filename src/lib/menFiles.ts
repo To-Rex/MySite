@@ -10,7 +10,7 @@ import skinUrl from '@/assets/men/skin.webp'
  */
 
 /** In bytes. A server that packs an answer does not say how long it is; tests/unit/men.test.tsx weighs the files. */
-export const WEIGHT = { head: 394_203, skin: 274_872 }
+export const WEIGHT = { head: 470_032, skin: 286_244 }
 
 const got = { head: 0, skin: 0 }
 const listeners = new Set<() => void>()
@@ -63,3 +63,7 @@ async function later(url: string): Promise<Blob> {
 /** What moves the face, and the folds it makes: asked for once there is one. Nobody waits for them, so they are not counted above. */
 export const menFacesFile = () => later(facesUrl)
 export const menFoldsFile = () => later(foldsUrl)
+
+/** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. */
+const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url', import: 'default' })
+export const menWearFile = (name: string) => later(wear[`../assets/men/wear/${name}`] ?? name)

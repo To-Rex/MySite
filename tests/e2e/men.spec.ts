@@ -79,6 +79,28 @@ test('it turns by hand, and with reduced motion only by hand', async ({ page }) 
   await expect.poll(async () => apart(page, before, await page.screenshot({ clip }))).toBeGreaterThan(8)
 })
 
+test('all of the person can be seen, and dressed otherwise', async ({ page }) => {
+  test.slow()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  const { width, height } = page.viewportSize()!
+  // Where from near there is the chin, and from farther a chest.
+  const clip = { x: width * 0.42, y: height * 0.32, width: width * 0.16, height: height * 0.12 }
+  await page.waitForTimeout(1500)
+  const near = await page.screenshot({ clip })
+  await page.getByRole('button', { name: 'View' }).click()
+  await page.getByRole('radio', { name: 'Full figure' }).check({ force: true })
+  await expect.poll(async () => apart(page, near, await page.screenshot({ clip }))).toBeGreaterThan(20)
+  await page.getByRole('button', { name: 'Clothes' }).click()
+  const clothes = page.getByRole('group', { name: 'Clothes' })
+  await expect(clothes).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 })
+  const dark = await page.screenshot({ clip })
+  await clothes.getByRole('radio', { name: 'T-shirt' }).check({ force: true })
+  await expect(clothes).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 })
+  await expect.poll(async () => apart(page, dark, await page.screenshot({ clip }))).toBeGreaterThan(60)
+})
+
 test('its face can be chosen, by keyboard too', async ({ page }) => {
   test.slow()
   await page.emulateMedia({ reducedMotion: 'reduce' })

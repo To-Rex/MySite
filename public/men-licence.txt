@@ -22,3 +22,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+
+The clothes, and the shape they were cut for, are from the MakeHuman community (https://static.makehumancommunity.org).
+They were fitted, made finer, let hang and partly repainted for this page.
+
+CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the base mesh, the casual and elegant suits, shoes and skin of
+the MakeHuman system assets (Data Collection AB, Joel Palmius, Jonas Hauquier), and "wool pants" by MRT (Margaret Toigo).
+
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): "knitted sweater 01" by Mindfront (Sweden), and "male classic
+jeans" by punkduck. Changed: recoloured, the sweater's stitches redrawn.
+
+CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/): "running shoes 01" by punkduck.
