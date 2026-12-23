@@ -1,6 +1,7 @@
+import { existsSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
-import { ERAS, ERA_FROM, SLOW, captionAt, eraAt, eraUntil, getEvolution, resetEvolution, setEvolution, walkProgress, walkScreens, walkScrollFor } from '@/lib/evolution'
+import { ERAS, ERA_FROM, SLOW, STILL_AT, captionAt, eraAt, eraUntil, getEvolution, resetEvolution, setEvolution, walkProgress, walkScreens, walkScrollFor } from '@/lib/evolution'
 import { buildSkeleton } from '@/components/three/creatureRig'
 import { towers } from '@/components/three/evoCity'
 import { HUMAN, MAMMOTH, REGIONS, createFigure } from '@/components/three/evoFigures'
@@ -738,5 +739,20 @@ describe('the figures', () => {
       const length = top.distanceTo(end) * frame.size
       expect(length / (limb.upperLength + limb.lowerLength), upper).toBeGreaterThan(0.975)
     }
+  })
+})
+
+describe('the stills shown until the scene is ready', () => {
+  it('there is one to each era, for a wide window and a phone, light enough to be there first', () => {
+    for (const era of ERAS) {
+      expect(eraAt(STILL_AT[era]), era).toBe(era)
+      for (const shape of ['wide', 'tall']) {
+        const file = `src/assets/walk/${era}-${shape}.webp`
+        expect(existsSync(file), file).toBe(true)
+        expect(statSync(file).size, file).toBeLessThan(120_000)
+      }
+    }
+    // The one fetched with the page, by everybody.
+    expect(statSync('src/assets/walk/fire-wide.webp').size).toBeLessThan(30_000)
   })
 })

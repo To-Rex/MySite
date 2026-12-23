@@ -30,6 +30,7 @@ npm test          # unit tests — reads the source, takes a few seconds
 npm run test:dist # tests on the build output — run `npm run build` first
 npm run test:e2e  # browser tests against dist/, on a desktop and a phone
 npm run shots     # a screenshot of every section into test-results/shots/
+npm run stills    # takes the pictures the long walk shows until it is ready (after a build)
 npm run verify    # everything above, in order — the same thing CI runs
 ```
 
@@ -1187,7 +1188,7 @@ Measured on an M2 at the walk's full resolution, back to back: the cave from 47
 frames a second to 59.5, and the hunt from 33 to 36 for the grass alone.
 
 It is built ahead of being seen, in three steps after the intro.
-`evoPrefetch.ts` asks the workers for its meshes the moment the intro is over:
+`evoPrefetch.ts` asks the workers for the rest of its meshes the moment the intro is over:
 the rock of the cave and its people first, then the herd and the people of the
 city. They are a few seconds of arithmetic, off the main thread, and they are in
 before anyone has scrolled to them. Asked for only when the scene was built,
@@ -1201,8 +1202,19 @@ afterwards (`walk.later`), one to an idle moment. Where WebGL is drawn by the CP
 none of this is done ahead: the scene waits six seconds for someone who has
 plainly stopped to look.
 
-And it is not shown until what is in shot is all there (`walk.readyAt`): meshed,
-built and its programs compiled. It comes up out of the dark of the stage whole,
+And nobody waits for it. Under the scene is a still of each era, taken from the
+walk itself (`src/assets/walk/`, `content/walkStills.ts`): the first comes with the
+page, 13 kB, and the rest are fetched only for a reader who is at the walk before
+the scene is. They are WebP, for a wide window and for a phone, and
+`npm run build && npm run stills` takes them again — do that when what is in shot at
+one of `STILL_AT` changes. What the walk opens on goes first at every step: its rock and
+its people are meshed while the intro is still up, by the worker the hero does not
+use, and built ahead of the city, behind which they used to stand in line. On a first
+visit with nothing cached, straight to the walk: a picture at once, and the scene
+itself 2.4–3.1 s later where it was 5 (1.1 for 2.8 at a phone's size).
+
+The scene is not shown until what is in shot is all there (`walk.readyAt`): meshed,
+built and its programs compiled. It comes up over the still whole,
 over six tenths of a second, rather than as a cave its people walk into a moment
 later. With nobody looking, that is once its sets have been drawn out of sight
 by the warm-up below; with a reader already looking, the frame loop draws it out

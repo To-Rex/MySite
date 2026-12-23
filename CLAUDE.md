@@ -4,7 +4,8 @@ Personal brand site of Dilshodjon Haydarov (To-Rex), live at https://torexdev.uz
 React 19 · Vite 7 · TypeScript strict · Tailwind 4 · three.js / R3F / drei · motion · lenis.
 Everything 3D is procedural, and so is all the sound, with one exception: some of the long walk's cars are
 CC BY models other people made, prepared to a contract into `public/models/cars/` and credited in
-`src/content/carModels.ts` (README → The long walk → The traffic). There are no other model, texture or audio files.
+`src/content/carModels.ts` (README → The long walk → The traffic). The only pictures are of the walk itself, shown
+until its scene is ready (`src/assets/walk/`, remade with `npm run stills`). There are no other model, texture or audio files.
 
 ## Commands
 
@@ -17,6 +18,7 @@ npm run build      # tsc + vite build + dist/_headers (CSP) + robots/sitemap rew
 npm run test:dist  # tests on dist/ — needs the build
 npm run test:e2e   # Playwright against dist/ with production headers, desktop + phone (~1 min)
 npm run shots      # screenshots of every section into test-results/shots/ (not a test)
+npm run stills     # retakes the walk's stand-in pictures from dist/; after the walk's look changes
 npm run verify     # all of the above in order; what CI runs
 ```
 

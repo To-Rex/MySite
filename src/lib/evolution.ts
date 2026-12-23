@@ -20,6 +20,12 @@ export type Era = (typeof ERAS)[number]
 /** Where each era begins, as a share of the walk. The last one runs to the end. */
 export const ERA_FROM: Record<Era, number> = { fire: 0, hunt: 0.2, field: 0.47, city: 0.645, now: 0.89 }
 
+/**
+ * Where on the walk each era's still is taken: what is shown until the scene
+ * is ready (`content/walkStills.ts`, `scripts/walk-stills.mjs`).
+ */
+export const STILL_AT: Record<Era, number> = { fire: 0, hunt: 0.33, field: 0.57, city: 0.78, now: 0.9 }
+
 /** The era a point of the walk belongs to. */
 export function eraAt(progress: number): Era {
   let era: Era = 'fire'

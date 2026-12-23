@@ -82,7 +82,7 @@ export interface RequestOptions {
  * was enough to put the browser tests on a CI runner past their time.
  */
 let pool = 0
-function poolSize(): number {
+export function poolSize(): number {
   if (pool > 0) return pool
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
   pool = gpuClass() === 'software' ? 1 : Math.min(3, Math.max(2, Math.floor(cores / 2)))

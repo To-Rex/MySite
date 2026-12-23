@@ -74,18 +74,25 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
     // texture nothing reads (`leanShadow.ts`).
     leanShadowMaps(walk.root, gl)
     let gone = false
-    // What the graphics card is to be got ready for, one thing after another:
-    // what has to be built before what only has to be drawn once. Each waits
-    // until the card is done with the last (`readyAhead.ts`), because what it
-    // has to do the first time is long, and whatever is asked of it meanwhile
-    // stops the page until it is over.
-    const builds: (() => Promise<void>)[] = []
-    const draws: (() => Promise<void>)[] = []
+    // What the graphics card is to be got ready for, one thing after another,
+    // the most wanted first: what the walk's first picture is waiting for, the
+    // same things in its other lightings, the sets that come later, and last
+    // what only has to be drawn once. (In one line the people of the cave
+    // stood behind the whole of the city, and were not in the first picture.)
+    // Each waits until the card is done with the last (`readyAhead.ts`),
+    // because what it has to do the first time is long, and whatever is asked
+    // of it meanwhile stops the page until it is over.
+    type Job = () => Promise<void>
+    const first: Job[] = []
+    const soon: Job[] = []
+    const builds: Job[] = []
+    const draws: Job[] = []
+    const next = () => first.shift() ?? soon.shift() ?? builds.shift() ?? draws.shift()
     let busy = false
     const work = async (): Promise<void> => {
       if (busy) return
       busy = true
-      for (let job = builds.shift() ?? draws.shift(); job && !gone; job = builds.shift() ?? draws.shift()) {
+      for (let job = next(); job && !gone; job = next()) {
         await job()
         await caughtUp(gl)
       }
@@ -128,7 +135,7 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
       }
       void work()
     }
-    const build = (object: Object3D) => {
+    const build = (object: Object3D, wantedNow: boolean) => {
       // Once for each way the walk is lit, or the first frame out of the cave
       // would be spent building everything again for a sky with no fire in it:
       // the way it is lit now first.
@@ -138,7 +145,8 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
       const built = lightings.map(
         (wanted) =>
           new Promise<void>((done) => {
-            builds.push(async () => {
+            const line = !wantedNow ? builds : wanted === now ? first : soon
+            line.push(async () => {
               const compile = () => gl.compile(object, camera, scene)
               // A program is built for what it is drawn into, and the glow
               // draws the scene into a frame of its own: compiled for the
@@ -158,13 +166,16 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
           }),
       )
       void work()
-      return { first: built[0]!, all: Promise.all(built) }
+      return { inThisLight: built[0]!, all: Promise.all(built) }
     }
     // Something that has come in: built, then drawn once out of sight, and
-    // only then let into shot (its promise is done when it is built).
-    const compile = (object: Object3D) => {
-      const { all } = build(object)
-      return all.then(() => warm(object))
+    // only then let into shot (its promise is done when it is built). Until the
+    // walk is shown, a mesh is what it is waiting for: that goes first, and is
+    // let in as soon as it is built for the light the first picture is in.
+    const compile = (object: Object3D, wantedNow = false) => {
+      const { inThisLight, all } = build(object, wantedNow)
+      const warmed = all.then(() => warm(object))
+      return wantedNow ? inThisLight : warmed
     }
     // None of that where WebGL is drawn by the CPU. There a program is seconds
     // of the whole machine, and building every one of them ahead — for every
@@ -173,7 +184,7 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
     // walk and not gone into it. Each is built by the first frame that needs
     // it instead: slow, but only for someone looking at the walk.
     const ahead = gpuClass() !== 'software'
-    walk.arrivals.arrived = ahead ? compile : undefined
+    walk.arrivals.arrived = ahead ? (object) => compile(object, !show.current.revealed) : undefined
     walkRef.current = walk
     postRef.current = post
     scene.add(walk.root)
@@ -192,8 +203,8 @@ function Stage({ quality, theme, wrapperRef, onSlow }: StageProps) {
       const rect = wrapperRef.current?.getBoundingClientRect()
       const viewport = gl.domElement.clientHeight || window.innerHeight
       walk.frame(gl, camera as PerspectiveCamera, rect ? walkProgress(rect.top, rect.height, viewport) : 0, 0)
-      const { first, all } = build(scene)
-      void first.then(() => {
+      const { inThisLight, all } = build(scene, true)
+      void inThisLight.then(() => {
         shown.compiled = true
       })
       void all.then(() => warm())

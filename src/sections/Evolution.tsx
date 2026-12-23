@@ -1,10 +1,11 @@
-import { Suspense, lazy, useEffect, useMemo, useRef } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useIntroDone } from '@/app/intro'
+import { WALK_STILLS } from '@/content/walkStills'
 import { gpuClass, supportsWebGL, useDeviceTier } from '@/hooks/useDeviceTier'
 import { useIsMobile, useIsTouch } from '@/hooks/useMediaQuery'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useI18n } from '@/i18n/context'
-import { ERAS, captionAt, eraAt, setEvolution, useEvolution, walkProgress, walkScreens } from '@/lib/evolution'
+import { ERAS, STILL_AT, captionAt, eraAt, setEvolution, useEvolution, walkProgress, walkScreens } from '@/lib/evolution'
 import { useValley, valleyQuality } from '@/lib/valley'
 import { useTheme } from '@/theme/context'
 
@@ -72,12 +73,17 @@ export function Evolution() {
   const narrow = useIsMobile()
   const introDone = useIntroDone()
   const quality = useMemo(() => valleyQuality(tier, gpuClass(), touch), [tier, touch])
-  const { near, onScreen } = useEvolution()
+  const { near, onScreen, era: here } = useEvolution()
   const { act: valley } = useValley()
   const wrapper = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const captions = useRef<(HTMLLIElement | null)[]>([])
   const usable = !reduced && supportsWebGL()
+  /** Whether the scene has come up all the way, over the still that stood in for it. */
+  const [live, setLive] = useState(false)
+  // The first is fetched with the page, being the next thing on it; the rest
+  // only for a reader who is at the walk before the scene is.
+  const stills = live ? [] : onScreen ? ERAS : ERAS.slice(0, 1)
 
   useEffect(() => {
     if (!usable) return
@@ -131,6 +137,12 @@ export function Evolution() {
     }
   }, [usable, narrow])
 
+  // While the intro is up: what the walk opens on, if there is a worker to spare.
+  useEffect(() => {
+    if (!usable || gpuClass() === 'software') return
+    void import('@/components/three/evoPrefetch').then((m) => m.prefetchFirst(quality), () => undefined)
+  }, [usable, quality])
+
   // Once the intro is out of the way: the meshes, then the chunk, then the
   // scene, once the hero has had the main thread to itself for a moment.
   useEffect(() => {
@@ -162,7 +174,15 @@ export function Evolution() {
       style={{ height: `${walkScreens(narrow) * 100}svh` }}
     >
       <div ref={stage} className="evolution-stage">
-        <div className="evolution-scene" aria-hidden>
+        <div className="evolution-stills" aria-hidden>
+          {stills.map((era) => (
+            <picture key={era} data-on={era === here || undefined}>
+              <source media="(max-aspect-ratio: 4/5)" srcSet={WALK_STILLS[era].tall} />
+              <img src={WALK_STILLS[era].wide} alt="" loading="lazy" decoding="async" style={{ '--at': STILL_AT[era] } as CSSProperties} />
+            </picture>
+          ))}
+        </div>
+        <div className="evolution-scene" aria-hidden onTransitionEnd={(event) => setLive(event.currentTarget.dataset.ready !== undefined)}>
           {near && (
             <Suspense fallback={null}>
               <EvolutionScene quality={quality} theme={theme} wrapperRef={wrapper} active={onScreen && valley === 'idle'} />
