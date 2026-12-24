@@ -253,29 +253,33 @@ test('in an upright window nothing is over the face, and all the pictures can be
 test('every word on a button is whole, in every language and on every phone', async ({ page }) => {
   test.slow()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 360, height: 640 })
-  await page.goto('/men')
-  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
-  for (const language of ['oz', 'uz', 'en', 'de', 'ru']) {
-    await page.getByRole('combobox').selectOption(language)
-    await expect(page.getByRole('combobox')).toHaveValue(language)
-    for (const tab of await page.locator('.men-kinds button').all()) {
-      await tab.click()
-      // A larger phone has more of the pictures side by side, and each of them can be the narrower for it.
-      for (const width of [360, 375, 430]) {
-        await page.setViewportSize({ width, height: 640 })
-        const cut = await page.locator('.men-kinds span, .men-tile span').evaluateAll((all) =>
-          all
-            .filter((it) => {
-              const [box, text] = [it.closest('button, label')!.getBoundingClientRect(), document.createRange()]
-              text.selectNodeContents(it)
-              const { left, right } = text.getBoundingClientRect()
-              return left < box.left || right > box.right
-            })
-            .map((it) => it.textContent),
-        )
-        expect(cut, `${language}, ${width} wide`).toEqual([])
-      }
+  // A larger phone has more of the pictures side by side, and each of them can be the narrower for it.
+  for (const width of [360, 375, 430]) {
+    await page.setViewportSize({ width, height: 640 })
+    if (width === 360) {
+      await page.goto('/men')
+      await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+      // The scene is not what is looked at, and draws no more: without a graphics card it would for minutes.
+      await page.evaluate(() => void (window.requestAnimationFrame = () => 0))
+    }
+    for (const language of ['oz', 'uz', 'en', 'de', 'ru']) {
+      await page.getByRole('combobox').selectOption(language)
+      await expect(page.getByRole('combobox')).toHaveValue(language)
+      const cut = await page.locator('.men-kinds button').evaluateAll(async (kinds) => {
+        const short: (string | null)[] = []
+        for (const kind of kinds) {
+          ;(kind as HTMLElement).click()
+          await new Promise((done) => setTimeout(done))
+          for (const it of document.querySelectorAll('.men-kinds span, .men-tile span')) {
+            const [box, text] = [it.closest('button, label')!.getBoundingClientRect(), document.createRange()]
+            text.selectNodeContents(it)
+            const { left, right } = text.getBoundingClientRect()
+            if (left < box.left || right > box.right) short.push(it.textContent)
+          }
+        }
+        return short
+      })
+      expect(cut, `${language}, ${width} wide`).toEqual([])
     }
   }
 })
