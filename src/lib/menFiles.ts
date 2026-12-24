@@ -2,6 +2,7 @@ import facesUrl from '@/assets/men/faces.bin.gz?url'
 import foldsUrl from '@/assets/men/folds.webp'
 import headUrl from '@/assets/men/head.bin.gz?url'
 import skinUrl from '@/assets/men/skin.webp'
+import type { Choosable } from '@/lib/men'
 
 /**
  * The two files the portrait is made of, asked for before there is anything to
@@ -67,3 +68,7 @@ export const menFoldsFile = () => later(foldsUrl)
 /** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. */
 const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url', import: 'default' })
 export const menWearFile = (name: string) => later(wear[`../assets/men/wear/${name}`] ?? name)
+
+/** The portrait with each of the things there are to choose, side by side in the order of `CHOICES`: taken from the scene by npm run stills. */
+const pictures = import.meta.glob<string>('../assets/men/choice/*.webp', { eager: true, query: '?url', import: 'default' })
+export const menChoicePicture = (what: Choosable) => pictures[`../assets/men/choice/${what}.webp`]!

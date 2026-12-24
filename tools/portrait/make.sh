@@ -60,7 +60,7 @@ $PY atlas.py back &
 wait
 $PY atlas.py
 
-echo '== hair, eyes, jumper, and both files; then WEIGHT in src/lib/menFiles.ts and npm run stills -- men'
+echo '== hair, eyes, jumper, and both files; then WEIGHT in src/lib/menFiles.ts and npm run stills -- men choices'
 $PY build.py
 
 echo '== clothes: the shape they are cut for and the garments, fitted to this neck and let hang; the jumper goes into the first file too'

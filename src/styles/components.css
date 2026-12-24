@@ -519,7 +519,8 @@
   background: radial-gradient(75vmax 75vmax at 50% 42%, #f4f3f1, #d3d1cd 58%, #b3b0ab);
 }
 /* The picture of it that men.html opens with, taken from the scene (npm run stills) and laid exactly where the scene
-   will draw it: as high as the window, and in a narrow one as wide. It leaves once the scene has faded in over it. */
+   will draw it: as high as the window, or in a tall one as `framesFor` in MenScene.tsx has it. It leaves once the scene
+   has faded in over it. */
 .men-still img {
   position: fixed;
   top: 50%;
@@ -529,10 +530,15 @@
   max-width: none;
   translate: -50% -50%;
 }
-@media (max-aspect-ratio: 18/25) {
+@media (orientation: portrait) {
   .men-still img {
+    /* A centimetre of it on the window; and in the picture, 40 across, there is room for a hat under the uppermost 64 of its 760 pixels. */
+    --cm: min(100vw / 28.7, max(8.5px, (100svh - 342px) / 30.6), 100svh / 39.94);
+    top: 64px;
+    width: calc(40 * var(--cm));
     height: auto;
-    width: 100%;
+    translate: -50% -8.42%;
+    mask: linear-gradient(to top, transparent, #000 12%) intersect, linear-gradient(to right, transparent, #000 8% 92%, transparent);
   }
 }
 body:has(.men-stage[data-ready='true']) .men-still {
@@ -541,7 +547,7 @@ body:has(.men-stage[data-ready='true']) .men-still {
 }
 /* The jumper goes out of the light before it reaches the name written over it. */
 .men-scrim {
-  background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent) 38%, transparent);
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent) 86%, transparent);
 }
 /* A row that runs off the side of a phone, and says so by fading there. */
 .men-row {
@@ -551,8 +557,90 @@ body:has(.men-stage[data-ready='true']) .men-still {
 }
 @media (orientation: portrait), (max-height: 619.98px) {
   .men-row {
-    mask-image: linear-gradient(to right, transparent, #000 1rem calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 0.75rem calc(100% - 0.75rem), transparent);
   }
+}
+/* A thing that can be chosen: the portrait with it, before paper light enough for black hair, and its name along the bottom. */
+.men-tile {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  width: 4.5rem;
+  aspect-ratio: 4 / 5;
+  border-radius: 0.9rem;
+  background: radial-gradient(circle at 50% 35%, #a6a9b1, #5c5f67);
+  cursor: pointer;
+}
+[data-theme='light'] .men-tile {
+  background: radial-gradient(circle at 50% 35%, #f3f1ee, #c6c2bc);
+}
+@media (orientation: landscape) and (max-height: 619.98px) {
+  .men-tile {
+    width: 4rem;
+  }
+}
+@media (orientation: landscape) and (min-height: 620px) {
+  /* Beside the portrait: larger in a larger window, in line with the header where the ear of the turning head leaves room. */
+  .men-wardrobe {
+    --wide: clamp(12rem, min(50vw - var(--gutter) - 23svh, max(18rem, 32svh)), 24rem);
+    width: var(--wide);
+    right: max(var(--gutter), min(50vw - 39rem, 50vw - 27svh - var(--wide)));
+  }
+  .men-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    overflow: visible;
+  }
+  .men-tile {
+    width: auto;
+  }
+}
+/* All over the tile, though nothing is seen of it: a finger that feels for it finds it where the picture is. */
+.men-tile input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* A hair's breadth larger, or the edge of the next picture shows where a tile's width is no whole number of pixels. */
+.men-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  scale: 1.02;
+}
+/* Both lie over the button: a press on them that slips would drag the one or mark the other. */
+.men-tile :is(img, span) {
+  pointer-events: none;
+}
+.men-tile span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1rem 0.1rem 0.3rem;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.78) 35%, transparent);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.12;
+  text-align: center;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.men-tile:hover {
+  outline: 1px solid var(--fg-3);
+}
+/* In two parts, for in a low window it lies over the jumper, which is as black as the ring. */
+.men-tile:has(:checked) {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.men-tile:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
 }
 /* What was chosen is on its way. */
 .men-choices[aria-busy='true'] label:has(:checked) {
@@ -560,6 +648,11 @@ body:has(.men-stage[data-ready='true']) .men-still {
 }
 @keyframes men-waiting {
   to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .men-choices[aria-busy='true'] label:has(:checked) {
     opacity: 0.55;
   }
 }

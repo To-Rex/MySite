@@ -30,7 +30,7 @@ npm test          # unit tests — reads the source, takes a few seconds
 npm run test:dist # tests on the build output — run `npm run build` first
 npm run test:e2e  # browser tests against dist/, on a desktop and a phone
 npm run shots     # a screenshot of every section into test-results/shots/
-npm run stills    # takes the pictures the long walk and /men show until they are ready (after a build)
+npm run stills    # takes the pictures the long walk and /men show until they are ready, and those on /men's buttons (after a build)
 npm run verify    # everything above, in order — the same thing CI runs
 ```
 
@@ -1922,13 +1922,14 @@ and `lib/men.ts` what they choose.
 
 **Nobody waits for it.** `men.html` opens with a picture of the portrait, taken from the
 scene itself (`npm run stills -- men`, with nothing behind it, so that it lies on the paper roll of
-either theme): one for a wide window, one for a phone, laid by CSS exactly where the scene
-will draw the same thing. So there is a face on the page before any script has
+either theme): one for a wide window, one for a tall one, laid by CSS exactly where the scene
+will draw the same thing (`.men-still` in `components.css` and `framesFor` in `MenScene.tsx` are one rule written twice; an e2e
+test lays the one over the other). So there is a face on the page before any script has
 run. The document itself also asks for everything the portrait is made of, both files and
 the scene's code (the `men-scene` plugin in `vite.config.ts` adds the hashed names), rather than
 each when the last has finished: that alone was a third of the wait. `lib/menFiles.ts`
 reads the two files as they arrive and counts, and the page says how much has come
-where the hint will be. `WEIGHT` in it is what they weigh, because a server does not always say; a
+where the hint, or in a tall window the buttons, will be. `WEIGHT` in it is what they weigh, because a server does not always say; a
 unit test weighs them. The shaders are made side by side before the figure is put in the room (`readyAhead.ts`, as on
 the walk): on a card that had never seen them the page used to stand still for a second. The scene fades in over the picture, which is then taken away, and only then does
 the camera begin to move. Without WebGL the picture stays, with a line that says why it does not turn.
@@ -1952,18 +1953,37 @@ the model's: `tools/portrait/README.md` says how. Only the slight smile and the 
 as no photograph shows them. `Flesh` in `menLife.ts` adds the shapes up on the processor, a millisecond or two when something changes,
 because the lashes and brows (each hair keeps its place in one triangle), the wet line and the shade of the lids on
 the eye have to know where the skin has gone. The lids go round the ball and give way to the dome over the iris when it turns under them.
+That push moves the lashes and does not turn them (`Flesh.shaped`): each stands in one tiny triangle at the edge of the lid, which the
+dome tips right over, and with the eyes to one side half a dozen lashes used to stand on end.
 The normals are the file's, plus only what the triangles that moved add, so that at rest the portrait is to the bit
 what it was. The light in the mouth is worked out for each face by `faces.py`: there is no lamp that could do it here.
 
 **Turning the head** is in the shaders, one function for everything (`menMove.ts`): all of the face turns, none of the shoulders, and of the
 neck more the higher. Shadows are looked up where a place was at rest, so they turn with the head and are drawn again
 only when the face changes, one lamp a frame. The eyes jump to where the visitor is, or to where the mouse goes, and the head follows
-later and less; from the side it stops trying, because a profile is for looking at. With reduced motion none of this happens and a face
-is put on at once; drawn by the processor, the same. If the files do not come, it is the portrait it was.
+later and less; from the side it stops trying, because a profile is for looking at. The eyes in the file look at the lens that took
+the photographs, 36 cm away (`LOOKED_AT` in `menFigure.ts`), so whoever looks at them is that much aside of it and not simply straight
+ahead: taken as straight ahead, the gaze went five degrees over the visitor's head. For the same reason the page is first seen from as high
+as the eyes (`VISITOR`): from lower down a face looks up. Neither eye is turned to anything nearer than that lens was, or they cross.
+With reduced motion none of this moves: a face is put on at once, and the eyes are as high as whoever looks is by then (`pose`);
+drawn by the processor, the same. If the files do not come, it is the portrait it was.
 
-**The whole of the person, and what they wear.** The buttons go from the face to the waist, to all of them and to ten metres off
-(`VIEWS` in `MenScene.tsx`); a wheel or two fingers go anywhere between, and the button follows. What the camera turns
-about sinks as it goes back (`level`), so that the head stays in the window until the feet are in it too. The shadows
+**What there is to choose is shown.** Seven things can be changed, all seven in sight in every window, each with a line drawing and its word; and every
+choice is a picture of the portrait with it, "none" the bare head. On the owner's word: as chips with words, three of the seven ran off the side of a phone,
+and nobody saw that there were hats. The pictures are the scene's own, one strip to a thing (`src/assets/men/choice/`, 180 kB in all, asked for once the portrait is there), taken by
+`npm run stills -- choices` out of the built site: `SHOWN` in `scripts/stills.mjs` says how much of the person each has in it. Whatever is
+worn is seen from the side the lamp is on; there is nothing behind any of them, and the page puts paper under them that black hair shows on. Take them again when what can be worn, or the
+portrait, has changed; a unit test counts them. The word along the bottom of each is also there before its picture, or without it.
+From near nothing is seen of the clothes but a collar, so when they are opened the camera steps back to the waist, and comes again after them.
+
+**Where it stands in the window.** In a wide window the words are on one side and the pictures on the other. In a tall one they are under the
+portrait, and `framesFor` has it stand between them and the header, by so many pixels each: moved up by the camera's view offset so that there is room for the tallest hat
+under the header, and smaller where the chin would then come under the name (the browser's own bars leave an iPhone 664 pixels of its 844). When the height of what is under it changes, so do `WARDROBE` and `WORDS`, and the
+same numbers in `.men-still`.
+
+**The whole of the person, and what they wear.** The buttons go from the face to the waist, to all of them and to ten metres off;
+a wheel or two fingers go anywhere between, and the button follows. What the camera turns
+about sinks as it goes back (`levelAt`), so that the head stays in the window until the feet are in it too. The shadows
 have two reaches, the head's and everybody's, and change over at 1.1 m. Under the shoes is a floor that is
 nothing but shade, so that it lies on the page's own background.
 
@@ -1991,13 +2011,14 @@ and without the ears; everything is told as a direction and a height over that.
   face changes, so that a jaw that goes down opens its pleats.
 
 `alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
-In a low window, a phone on its side, the buttons are one row under the chin instead of a column (`beside` in `globals.css`); what is pressed in a row that runs off the side comes to its middle.
+In a low window, a phone on its side, the buttons are one row under the chin instead of a column (`beside` in `globals.css`); the picture that is pressed in a row that runs off the side comes to its middle.
 
 **What made it look unlike the photographs.** The shape was bent on to outlines, and an outline says nothing
 of what is inside it: cheeks 2 to 4 mm too full, the bridge of the nose too deep, a wing of it too wide. It is now measured: the same
 spots of skin are found in photograph after photograph, and where the lines from the cameras to one spot meet is where it is
 (`tools/portrait/README.md`). The surface is within a third of a millimetre of those points. The camera
-stands 58 cm away, as the one that took the photographs did, because from farther a face is flatter and wider.
+stands 58 cm from the middle of the head, a little farther than the one that took the photographs from in front (some 43 cm), because from
+farther still a face is flatter and wider.
 Tone mapping is linear: the neutral curve took a constant from every colour, which on brown skin is a heavier,
 redder jaw. The underside of the chin is shaded by `build.py`, or it reads as a second one.
 The shade on the wings of the nose and behind the ears is taken off the skin by `atlas.py`, because the lamps make it here and

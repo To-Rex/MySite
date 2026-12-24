@@ -145,12 +145,29 @@ describe('the file the portrait is read from', () => {
     expect(WEIGHT).toEqual({ head: weigh('head.bin.gz'), skin: weigh('skin.webp') })
   })
 
-  it.each(['skin.webp', 'still-wide.webp', 'still-tall.webp'])('says nothing in %s of the photographs it came from', (name) => {
+  it.each(['skin.webp', 'still-wide.webp', 'still-tall.webp', ...Object.keys(CHOICES).map((what) => `choice/${what}.webp`)])('says nothing in %s of the photographs it came from', (name) => {
     // The originals knew where they were taken. A WebP keeps such things in chunks of these names.
     const picture = asset(name).toString('latin1')
     for (const chunk of ['EXIF', 'XMP ', 'GPS', 'Apple', 'iPhone']) {
       expect(picture.slice(0, 64).includes(chunk) || picture.includes(`${chunk}\0`), chunk).toBe(false)
     }
+    // And says at its beginning that it has them.
+    if (picture.startsWith('VP8X', 12)) expect(picture.charCodeAt(20) & 0b1100).toBe(0)
+  })
+})
+
+describe('the pictures on the buttons', () => {
+  it.each(Object.entries(CHOICES))('has one of each %s there is to choose', (what, all) => {
+    // A WebP that is see-through begins with how wide and how high it is, less one.
+    const picture = asset(`choice/${what}.webp`)
+    expect(picture.toString('latin1', 12, 16)).toBe('VP8X')
+    expect(picture.readUIntLE(24, 3) + 1).toBe(all.length * 200)
+    expect(picture.readUIntLE(27, 3) + 1).toBe(250)
+  })
+
+  it('weighs less than a third of the portrait, all of them together', () => {
+    const weight = Object.keys(CHOICES).reduce((sum, what) => sum + asset(`choice/${what}.webp`).length, 0)
+    expect(weight).toBeLessThan((WEIGHT.head + WEIGHT.skin) / 3)
   })
 })
 

@@ -1,14 +1,16 @@
 /**
  * Takes the pictures that stand in for a scene until it is ready, out of the
  * built site itself: one to an era of the long walk, and one of the portrait at
- * /men, each for a wide window and for a phone.
+ * /men, each for a wide window and for a phone. And the pictures on that page's
+ * buttons: the portrait with each haircut, each hat and so on.
  *
- *   npm run build && npm run stills          (or: npm run stills -- walk | men)
+ *   npm run build && npm run stills          (or: npm run stills -- walk | men | choices)
  *
- * Writes src/assets/walk/<era>-<wide|tall>.webp and src/assets/men/still-<wide|tall>.webp.
- * Run it again whenever what an era looks like at its point of the walk
- * (`STILL_AT` in src/lib/evolution.ts), or the portrait, has changed. It needs a
- * real graphics card, so it is not part of the build: the pictures are committed.
+ * Writes src/assets/walk/<era>-<wide|tall>.webp, src/assets/men/still-<wide|tall>.webp
+ * and src/assets/men/choice/<what>.webp. Run it again whenever what an era looks like
+ * at its point of the walk (`STILL_AT` in src/lib/evolution.ts), the portrait, or what it
+ * can wear has changed. It needs a real graphics card, so it is not part of the build: the
+ * pictures are committed.
  */
 import { spawn } from 'node:child_process'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
@@ -21,8 +23,8 @@ const WALK = 'src/assets/walk'
 const MEN = 'src/assets/men'
 /** The two shapes, in CSS pixels, and how many of the picture's own go to one. */
 const FRAMES = { wide: { width: 1440, height: 810, scale: 1 }, tall: { width: 390, height: 844, scale: 1.7 } }
-/** The portrait's: from the head's crown to the jumper's fading, and both shoulders. */
-const MEN_FRAMES = { wide: { width: 1300, height: 1000, scale: 1.2 }, tall: { width: 390, height: 844, scale: 2 } }
+/** The portrait's: from the head's crown to the jumper's fading, and both shoulders. The .men-still rule in styles/components.css knows the tall one's. */
+const MEN_FRAMES = { wide: { width: 1300, height: 1000, scale: 1.2 }, tall: { width: 546, height: 760, scale: 1.85 } }
 
 async function open(browser, { width, height, scale }, path, ready, only, more = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, bypassCSP: true, ...more })
@@ -40,20 +42,25 @@ async function open(browser, { width, height, scale }, path, ready, only, more =
   return page
 }
 
-async function keep(page, file, quality, omitBackground = false) {
-  const png = (await page.screenshot({ scale: 'device', omitBackground })).toString('base64')
-  const webp = await page.evaluate(async ({ png, quality }) => {
-    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-    canvas.getContext('2d').drawImage(bitmap, 0, 0)
+/** Lays pictures side by side, each as large as `tile` says or as it is, and writes them down. */
+async function write(page, file, quality, shots, tile) {
+  const webp = await page.evaluate(async ({ shots, quality, tile }) => {
+    const bitmaps = await Promise.all(shots.map(async (png) => createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())))
+    const { width, height } = tile ?? bitmaps[0]
+    const canvas = new OffscreenCanvas(width * bitmaps.length, height)
+    const context = canvas.getContext('2d')
+    context.imageSmoothingQuality = 'high'
+    bitmaps.forEach((bitmap, i) => context.drawImage(bitmap, i * width, 0, width, height))
     const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp', quality })).arrayBuffer())
     let text = ''
     for (const byte of bytes) text += String.fromCharCode(byte)
     return btoa(text)
-  }, { png, quality })
+  }, { shots: shots.map((shot) => shot.toString('base64')), quality, tile })
   writeFileSync(file, Buffer.from(webp, 'base64'))
   console.log(file, statSync(file).size)
 }
+
+const keep = async (page, file, quality, omitBackground = false) => write(page, file, quality, [await page.screenshot({ scale: 'device', omitBackground })])
 
 async function walk(browser) {
   // Where on the walk each is taken, and where that is on the page.
@@ -82,7 +89,77 @@ async function men(browser) {
   }))
 }
 
-const jobs = { walk, men }
+/** The picture on a button, in its own pixels. */
+const TILE = { width: 200, height: 250 }
+/**
+ * What of the person is in the picture for each thing, and for each view: so many centimetres across, their middle so
+ * far aside and up from the window's, the camera turned so many degrees round to their left, where the lamp is and the
+ * hair is parted. The lowest quarter is under the name, and nearly half where that takes two lines.
+ */
+const SHOWN = {
+  near: { across: 28.5, up: -2.1 },
+  waist: { across: 72, up: 3, from: 'waist' },
+  whole: { across: 192, up: -27, from: 'far' },
+  far: { across: 400, from: 'far' },
+  face: { across: 22, up: -6.2 },
+  hair: { across: 25, up: 2.5, turn: 32 },
+  headwear: { across: 31.5, up: 0.25, turn: 24 },
+  glasses: { across: 22, up: 0.5, aside: -1.4, turn: 18 },
+  mask: { across: 22, up: -2.8, turn: 28 },
+  clothes: { across: 82, up: 39, turn: 20, from: 'whole' },
+}
+/** How far off each view is in a wide window, by `framesFor` in MenScene.tsx. */
+const OFF = { near: 58, waist: 150, whole: 300, far: 1000 }
+
+/** The portrait with everything it can be given, one after another, each thing on a page of its own. */
+async function choices(browser) {
+  const { module: choice } = await runnerImport('./src/lib/men.ts')
+  mkdirSync(`${MEN}/choice`, { recursive: true })
+  const [width, height] = [1250, 1000]
+  const take = async (what) => {
+    const page = await open(browser, { width, height, scale: 1.5 }, '/men?lang=en', '.men-stage[data-ready=true]', '.men-stage', { reducedMotion: 'reduce' })
+    await page.addStyleTag({ content: 'html,body{background:none!important}' })
+    const press = async (what, value) => {
+      await page.evaluate(([at, what, value]) => {
+        document.querySelectorAll('.men-wardrobe button')[at].click()
+        requestAnimationFrame(() => document.querySelector(`.men-choices input[name=${what}][value=${value}]`).click())
+      }, [Object.keys(choice.CHOICES).indexOf(what), what, value])
+      await page.waitForTimeout(900)
+      await page.waitForFunction(() => document.querySelector('.men-choices').getAttribute('aria-busy') === 'false')
+    }
+    await page.waitForTimeout(2000)
+    const turn = SHOWN[what]?.turn
+    if (turn) {
+      // As far as OrbitControls turns by hand, at the speed MenScene.tsx gives it.
+      await page.mouse.move(width / 2, height / 2)
+      await page.mouse.down()
+      await page.mouse.move(width / 2 - ((turn / 360) * height) / 0.55, height / 2, { steps: 5 })
+      await page.mouse.up()
+    }
+    const shots = []
+    for (const value of choice.CHOICES[what]) {
+      const { across, up = 0, aside = 0, from = 'near' } = SHOWN[value] ?? SHOWN[what]
+      if (what !== 'view') await press(what, value)
+      await press('view', from)
+      await page.waitForTimeout(700)
+      const cm = height / (2 * Math.tan((19 * Math.PI) / 180) * OFF[from])
+      const [wide, high] = [across * cm, (across * cm * TILE.height) / TILE.width]
+      const clip = { x: width / 2 + aside * cm - wide / 2, y: height / 2 - up * cm - high / 2, width: wide, height: high }
+      // What is over the window's edge would be left out without a word, and the rest stretched.
+      if (clip.x < 0 || clip.y < 0 || clip.x + wide > width || clip.y + high > height) throw new Error(`${what} ${value}: ${JSON.stringify(clip)} is not all in the window`)
+      shots.push(await page.screenshot({ clip, omitBackground: true }))
+    }
+    await write(page, `${MEN}/choice/${what}.webp`, 0.8, shots, TILE)
+    await page.close()
+  }
+  // Two at a time: each of these pages has the whole portrait in it.
+  const due = Object.keys(choice.CHOICES)
+  await Promise.all([0, 1].map(async () => {
+    while (due.length) await take(due.shift())
+  }))
+}
+
+const jobs = { walk, men, choices }
 const asked = process.argv.slice(2)
 const server = spawn(process.execPath, ['tests/e2e/serve.mjs', String(PORT)], { stdio: 'ignore' })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })

@@ -13,8 +13,8 @@
     <meta name="description" content="Dilşodjon Haydarovning uç ölçamli portreti: pirpiraydi, nafas oladi va sizga qaraydi." />
     <meta name="robots" content="noindex" />
     <!-- A picture of the portrait first, then what the portrait is made of, all of it asked for before any script has run. -->
-    <link rel="preload" as="image" href="/src/assets/men/still-wide.webp" media="(min-aspect-ratio: 18/25)" fetchpriority="high" />
-    <link rel="preload" as="image" href="/src/assets/men/still-tall.webp" media="not all and (min-aspect-ratio: 18/25)" fetchpriority="high" />
+    <link rel="preload" as="image" href="/src/assets/men/still-wide.webp" media="(orientation: landscape)" fetchpriority="high" />
+    <link rel="preload" as="image" href="/src/assets/men/still-tall.webp" media="(orientation: portrait)" fetchpriority="high" />
     <link rel="preload" as="fetch" href="/src/assets/men/head.bin.gz" crossorigin fetchpriority="low" />
     <link rel="preload" as="fetch" href="/src/assets/men/skin.webp" crossorigin fetchpriority="low" />
 
@@ -41,7 +41,7 @@
   <body>
     <div class="men-backdrop fixed inset-0" aria-hidden="true"></div>
     <picture class="men-still">
-      <source media="(min-aspect-ratio: 18/25)" srcset="/src/assets/men/still-wide.webp" />
+      <source media="(orientation: landscape)" srcset="/src/assets/men/still-wide.webp" />
       <img src="/src/assets/men/still-tall.webp" alt="" />
     </picture>
     <div id="root"></div>

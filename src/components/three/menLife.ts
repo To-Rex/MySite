@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { CHOICES, type Face } from '@/lib/men'
 import { menFacesFile, menFoldsFile } from '@/lib/menFiles'
 import { finite } from '@/lib/scroll'
-import { FOLDS, lidPoints, paint, still, unpack, type Figure, type Grown, type Tables, type Vec } from './menFigure'
+import { EYES_AT, FOLDS, FORWARD, LOOKED_AT, VISITOR, lidPoints, lookAt, paint, still, unpack, type Figure, type Grown, type Tables, type Vec } from './menFigure'
 import { MOVE, alive, fleshShade } from './menMove'
 
 /**
@@ -46,6 +46,8 @@ const HELD: Record<Face, { shut: number; pitch: number; roll?: number }> = {
 /** A surface that changes its shape, with the light on it. */
 class Flesh {
   readonly at: Float32Array
+  /** The same by the shapes alone, before `after` moved any. */
+  readonly shaped: Float32Array
   readonly shift: Float32Array
   private tilt: Float32Array
   private moves = new Map<string, { where: Uint16Array; by: Int16Array }>()
@@ -65,6 +67,7 @@ class Flesh {
     private tone: number,
   ) {
     this.at = rest.slice()
+    this.shaped = rest.slice()
     this.attributes = [geometry.attributes.shift as THREE.BufferAttribute, geometry.attributes.tilt as THREE.BufferAttribute]
     this.shift = this.attributes[0]!.array as Float32Array
     this.tilt = this.attributes[1]!.array as Float32Array
@@ -140,12 +143,9 @@ class Flesh {
         shift[i * 4 + 3]! += by[o + 3]! * tone
       }
     }
+    this.settle(this.shaped)
     after?.()
-    for (let i = 0, o = 0; i < rest.length; i += 3, o += 4) {
-      at[i] = rest[i]! + shift[o]!
-      at[i + 1] = rest[i + 1]! + shift[o + 1]!
-      at[i + 2] = rest[i + 2]! + shift[o + 2]!
-    }
+    this.settle(at)
     // Only what the triangles that moved add to the light is worked out again.
     gone.fill(0)
     for (let t = 0; t < index.length; t += 3) {
@@ -183,6 +183,15 @@ class Flesh {
       tilt[i + 2] = z * is - rz * was
     }
     for (const attribute of this.attributes) attribute.needsUpdate = true
+  }
+
+  private settle(into: Float32Array) {
+    const { rest, shift } = this
+    for (let i = 0, o = 0; i < rest.length; i += 3, o += 4) {
+      into[i] = rest[i]! + shift[o]!
+      into[i + 1] = rest[i + 1]! + shift[o + 1]!
+      into[i + 2] = rest[i + 2]! + shift[o + 2]!
+    }
   }
 
   /** The whole normal at rest, for a surface whose file has none. */
@@ -227,9 +236,15 @@ function frame(at: Float32Array, a: number, b: number, c: number, into: Float32A
   into[8] = nz
 }
 
-/** Hairs carried by the skin: each stands in one triangle, and keeps its place and its lean there. */
+/**
+ * Hairs carried by the skin: each stands in one triangle, and keeps its place and its lean there. Where a lid only gives
+ * way to the eye turning under it, a lash goes out with the lid and leans as it did: the triangle at its root is so
+ * small that it tips over there, and would stand the lash on end.
+ */
 class Carried {
   private own: Float32Array
+  /** How much a root goes with the second and the third corner of its triangle. */
+  private share: Float32Array
   private points: Uint16Array
   private buffer: THREE.InstancedInterleavedBuffer
   private axes = new Float32Array(9)
@@ -246,13 +261,16 @@ class Carried {
     this.buffer = ((mesh.geometry as THREE.InstancedBufferGeometry).attributes.root as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer
     this.buffer.setUsage(THREE.DynamicDrawUsage)
     this.own = new Float32Array(points.length)
+    this.share = new Float32Array(on.length * 2)
     for (let hair = 0; hair < on.length; hair++) {
       const [a, b, c] = this.corners(hair)
       frame(skin.at, a, b, c, this.axes)
-      for (let k = 0; k < 3; k++) {
-        const p = [0, 1, 2].map((i) => low[i]! + (points[hair * 9 + k * 3 + i]! / 65535) * span - skin.at[a * 3 + i]!)
-        for (let j = 0; j < 3; j++) this.own[hair * 9 + k * 3 + j] = p[0]! * this.axes[j * 3]! + p[1]! * this.axes[j * 3 + 1]! + p[2]! * this.axes[j * 3 + 2]!
-      }
+      const inFrame = (at: (i: number) => number) => [0, 1, 2].map((j) => [0, 1, 2].reduce((sum, i) => sum + (at(i) - skin.at[a * 3 + i]!) * this.axes[j * 3 + i]!, 0)) as Vec
+      for (let k = 0; k < 3; k++) this.own.set(inFrame((i) => low[i]! + (points[hair * 9 + k * 3 + i]! / 65535) * span), hair * 9 + k * 3)
+      const [long] = inFrame((i) => skin.at[b * 3 + i]!)
+      const [over, high] = inFrame((i) => skin.at[c * 3 + i]!)
+      const third = THREE.MathUtils.clamp(this.own[hair * 9 + 1]! / high, 0, 1)
+      this.share.set([THREE.MathUtils.clamp((this.own[hair * 9]! - third * over) / long, 0, 1 - third), third], hair * 2)
     }
   }
 
@@ -262,20 +280,25 @@ class Carried {
   }
 
   follow() {
-    const { axes, own, points, skin, low, span } = this
+    const { axes, own, share, points, skin, low, span } = this
+    const { shift, at, shaped } = skin
     const out = this.buffer.array as Uint16Array
+    const moved = (i: number) => shift[i * 4] !== 0 || shift[i * 4 + 1] !== 0 || shift[i * 4 + 2] !== 0
     for (let hair = 0; hair < this.on.length; hair++) {
       const [a, b, c] = this.corners(hair)
       const o = hair * 9
-      const { shift, at } = skin
-      if (!(shift[a * 4] || shift[a * 4 + 1] || shift[a * 4 + 2] || shift[b * 4 + 1] || shift[c * 4 + 1])) {
+      if (!(moved(a) || moved(b) || moved(c))) {
         for (let i = 0; i < 9; i++) out[o + i] = points[o + i]!
         continue
       }
-      frame(at, a, b, c, axes)
-      for (let k = 0; k < 9; k += 3) {
-        for (let i = 0; i < 3; i++) {
-          const v = at[a * 3 + i]! + own[o + k]! * axes[i]! + own[o + k + 1]! * axes[3 + i]! + own[o + k + 2]! * axes[6 + i]!
+      frame(shaped, a, b, c, axes)
+      const second = share[hair * 2]!
+      const third = share[hair * 2 + 1]!
+      for (let i = 0; i < 3; i++) {
+        const [p, q, r] = [a * 3 + i, b * 3 + i, c * 3 + i]
+        const pushed = (at[p]! - shaped[p]!) * (1 - second - third) + (at[q]! - shaped[q]!) * second + (at[r]! - shaped[r]!) * third
+        for (let k = 0; k < 9; k += 3) {
+          const v = shaped[p]! + pushed + own[o + k]! * axes[i]! + own[o + k + 1]! * axes[3 + i]! + own[o + k + 2]! * axes[6 + i]!
           out[o + k + i] = Math.min(65535, Math.max(0, ((v - low[i]!) / span) * 65535))
         }
       }
@@ -284,7 +307,6 @@ class Carried {
   }
 }
 
-const FORWARD = new THREE.Vector3(0, 0, 1)
 /** The clear dome over the iris stands out this far from the ball: `eyeGeometry` says the same. */
 const dome = (across: number) => 0.17 * Math.max(0, 1 - (across / 0.655) ** 2) ** 1.25
 
@@ -293,8 +315,6 @@ class Look {
   private centre: THREE.Vector3
   private turned = new THREE.Quaternion()
   private gaze = new THREE.Vector3()
-  private yaw: number
-  private pitch: number
   private rims: { at: Uint16Array; rest: Vec[]; own: THREE.Vector3[] }[]
   private near: Uint16Array
   private spare: Float32Array
@@ -302,23 +322,23 @@ class Look {
 
   constructor(
     private eye: Figure['eyes'][number],
-    { center, gaze, upper, lower }: Figure['file']['eyes'][number],
+    private its: Figure['file']['eyes'][number],
     lids: [Uint16Array, Uint16Array],
     private skin: Flesh,
     blink: Uint16Array,
   ) {
+    const { center, upper, lower } = its
     this.centre = new THREE.Vector3(...center)
-    this.yaw = Math.atan2(gaze[0], gaze[2])
-    this.pitch = Math.asin(gaze[1] / Math.hypot(...gaze))
     this.rims = [
       { at: lids[0], rest: upper, own: eye.lids.upper.value },
       { at: lids[1], rest: lower, own: eye.lids.lower.value },
     ]
-    this.turned.copy(eye.ball.quaternion)
     this.wetRest = ((eye.wet.geometry.attributes.position as THREE.BufferAttribute).array as Float32Array).slice()
     // The corners that can lie on the dome, and how far into it they are let to be, which is as far as they are at rest.
     this.near = blink.filter((i) => Math.hypot(...[0, 1, 2].map((c) => skin.at[i * 3 + c]! - center[c]!)) < 1.9)
+    lookAt(its, LOOKED_AT, this.turned)
     this.spare = Float32Array.from(this.near, (i) => Math.max(0, this.under(i)))
+    this.turned.copy(eye.ball.quaternion)
   }
 
   private p = new THREE.Vector3()
@@ -337,13 +357,9 @@ class Look {
 
   private q = new THREE.Vector3()
 
-  /** Looks so far to the side and up of where it looks at rest. */
-  turn(yaw: number, pitch: number) {
-    const y = this.yaw + yaw
-    const p = this.pitch + pitch
-    this.gaze.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p))
-    this.turned.setFromUnitVectors(FORWARD, this.gaze)
-    this.eye.ball.quaternion.copy(this.turned)
+  /** Looks at a place, told as the head has it. */
+  at(place: THREE.Vector3) {
+    this.eye.ball.quaternion.copy(lookAt(this.its, place, this.turned))
   }
 
   /** The lids give way to the dome where it has turned under them. */
@@ -434,21 +450,21 @@ function mouthMaterial(): THREE.MeshPhysicalMaterial {
 }
 
 const ease = (x: number) => x * x * (3 - 2 * x)
+/** How far to the side a direction goes, and how far up. */
+const way = ({ x, y, z }: THREE.Vector3) => [finite(Math.atan2(x, z)), finite(Math.atan2(y, Math.hypot(x, z)))] as const
 const between = (low: number, high: number) => low + Math.random() * (high - low)
 
 export interface Watcher {
-  /** Where whoever looks stands. */
-  from: THREE.Vector3
-  /** Which way they point, from -1 to 1 each way, or nothing if they do not. */
-  toward: { x: number; y: number } | null
+  /** What there is to look at: whoever looks, or what they point to. */
+  at: THREE.Vector3
   face: Face
 }
 
 export interface Life {
   /** One step on. Says whether the face has changed so that its shadows are out of date. */
   live: (delta: number, watcher: Watcher) => boolean
-  /** With motion reduced: the face asked for, at once, and nothing else. */
-  pose: (face: Face) => void
+  /** With motion reduced: the face asked for, at once, and the eyes as high as whoever looks. Nothing else. */
+  pose: (face: Face, at: THREE.Vector3) => void
 }
 
 export async function createLife(figure: Figure): Promise<Life> {
@@ -498,7 +514,11 @@ export async function createLife(figure: Figure): Promise<Life> {
   const much = Object.fromEntries(FACES.map((face) => [face, face === 'calm' ? 1 : 0])) as Record<Face, number>
   const blink = { in: between(1.5, 3), at: -1 }
   const glance = { in: 0.8, x: 0, y: 0 }
-  const eyes = { x: 0, y: 0 }
+  // The head and the lids are at rest as they were for what the eyes looked at then.
+  const [, LEVEL] = way(LOOKED_AT.clone().sub(EYES_AT))
+  const [, AHEAD] = way(VISITOR.clone().sub(EYES_AT))
+  const LENS = LOOKED_AT.distanceTo(EYES_AT)
+  const eyes = { x: 0, y: AHEAD }
   const head = { x: 0, y: 0, roll: 0 }
   const lift = { value: 0, to: 0, in: 4 }
   let clock = Math.random() * 100
@@ -508,9 +528,13 @@ export async function createLife(figure: Figure): Promise<Life> {
   const turn = new THREE.Matrix4()
   const euler = new THREE.Euler(0, 0, 0, 'YXZ')
   const aim = new THREE.Vector3()
-  const middle = new THREE.Vector3(0, 4, 8)
-  // As it looks at rest it looks at somebody straight in front of the portrait, whose eyes are a little lower than its own.
-  const LEVEL = Math.atan2(4, 50)
+  /** As far up and down as eyes go. */
+  const raised = (y: number) => THREE.MathUtils.clamp(y, LEVEL - 0.3, LEVEL + 0.26)
+  /** Both of them on the place that far off where they are turned to; but none nearer than the lens of the photographs, or they cross. */
+  const aimed = (far: number) => {
+    aim.set(Math.sin(eyes.x) * Math.cos(eyes.y), Math.sin(eyes.y), Math.cos(eyes.x) * Math.cos(eyes.y)).multiplyScalar(Math.max(LENS, finite(far, 50))).add(EYES_AT)
+    looks.forEach((look) => look.at(aim))
+  }
 
   /** Puts the shapes where they are asked to be, if that is anywhere else than where they are. */
   const shape = (weights: Weights): boolean => {
@@ -530,7 +554,10 @@ export async function createLife(figure: Figure): Promise<Life> {
     if (teeth.visible) mouth.bend(weights)
   }
 
-  const live = (delta: number, { from, toward, face }: Watcher): boolean => {
+  /** The lids go with an eye that looks up or down, as far as they are open. */
+  const lidded = (open: number) => ({ up: Math.max(0, (eyes.y - LEVEL) / 0.36) * open, down: Math.max(0, (LEVEL - eyes.y) / 0.5) * open })
+
+  const live = (delta: number, { at, face }: Watcher): boolean => {
     const dt = finite(Math.min(Math.max(delta, 0), 0.25), 0)
     clock += dt
 
@@ -544,21 +571,12 @@ export async function createLife(figure: Figure): Promise<Life> {
       much[name] = Math.abs(way) < 0.004 ? to : much[name] + way * (1 - Math.exp(-dt * 7))
     }
 
-    // Where to look: at whoever looks, or at what they point to, as long as the neck lets it.
-    aim.copy(from)
-    if (toward) {
-      const far = from.distanceTo(middle)
-      const side = Math.atan2(from.x, from.z)
-      aim.x += Math.cos(side) * toward.x * far * 0.42
-      aim.z -= Math.sin(side) * toward.x * far * 0.42
-      aim.y += toward.y * far * 0.26
-    }
-    aim.sub(middle)
-    const around = Math.atan2(aim.x, aim.z)
+    // Where to look, as long as the neck lets it.
+    const [around, above] = way(aim.copy(at).sub(EYES_AT))
     // Past this it stops trying, and looks ahead again: a profile is for looking at.
     const cares = 1 - THREE.MathUtils.smoothstep(Math.abs(around), 0.75, 1.35)
     const yaw = THREE.MathUtils.clamp(around, -0.9, 0.9) * cares
-    const pitch = THREE.MathUtils.clamp(Math.atan2(aim.y, Math.hypot(aim.x, aim.z)) + LEVEL, -0.5, 0.5) * cares
+    const pitch = THREE.MathUtils.clamp(above - LEVEL, -0.5, 0.5) * cares
 
     // The eyes get there at once and in jumps, the head a while after and only part of the way.
     if ((glance.in -= dt) < 0) Object.assign(glance, { in: between(0.35, 2.2), x: between(-0.022, 0.022), y: between(-0.014, 0.014) })
@@ -567,15 +585,20 @@ export async function createLife(figure: Figure): Promise<Life> {
     head.x += (yaw * 0.42 + Math.sin(clock * 0.31) * 0.016 + Math.sin(clock * 0.83 + 1) * 0.006 - head.x) * slow
     head.y += (pitch * 0.4 - held.pitch + Math.sin(clock * 0.43 + 2) * 0.01 - head.y) * slow
     head.roll += (held.roll + Math.sin(clock * 0.37 + 4) * 0.012 - head.roll) * slow
-    const x = THREE.MathUtils.clamp(yaw - head.x + glance.x, -0.42, 0.42)
-    const y = THREE.MathUtils.clamp(pitch - head.y + glance.y, -0.3, 0.26)
+    euler.set(finite(-head.y), finite(head.x), finite(head.roll))
+    nod.makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
+    // The rest of the way is for the eyes, which are in the head: where the place is for them, as that stands now.
+    const [side, height] = way(aim.copy(at).applyMatrix4(turn.copy(nod).invert()).sub(EYES_AT))
+    const far = aim.length()
+    const x = THREE.MathUtils.clamp(side * cares + glance.x, -0.42, 0.42)
+    const y = raised(THREE.MathUtils.lerp(AHEAD, height, cares) + glance.y)
     const jump = Math.hypot(x - eyes.x, y - eyes.y)
     const quick = 1 - Math.exp(-dt * 38)
     eyes.x += (x - eyes.x) * quick
     eyes.y += (y - eyes.y) * quick
     // A long look somewhere else is mostly begun with a blink.
     if (jump > 0.25 && blink.at < 0 && blink.in < 4) blink.in = 0
-    looks.forEach((look) => look.turn(eyes.x, eyes.y))
+    aimed(far)
 
     let shut = 0
     if (blink.at < 0) {
@@ -596,11 +619,8 @@ export async function createLife(figure: Figure): Promise<Life> {
     const breath = (clock % 5) / 5
     MOVE.breath.value = finite(breath < 0.4 ? ease(breath / 0.4) : breath < 0.88 ? 1 - ease((breath - 0.4) / 0.48) : 0, 0)
 
-    euler.set(finite(-head.y), finite(head.x), finite(head.roll))
-    nod.makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
-
     const half = 4 * shut * (1 - shut)
-    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, up: Math.max(0, eyes.y / 0.36) * (1 - shut), down: Math.max(0, -eyes.y / 0.5) * (1 - shut), brows: lift.value, ...much }
+    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, ...lidded(1 - shut), brows: lift.value, ...much }
     shape(weights)
     if (changed) {
       within(much)
@@ -609,9 +629,11 @@ export async function createLife(figure: Figure): Promise<Life> {
     return changed
   }
 
-  const pose = (face: Face) => {
+  const pose = (face: Face, at: THREE.Vector3) => {
     for (const name of FACES) much[name] = name === face ? 1 : 0
-    shape(much)
+    Object.assign(eyes, { x: 0, y: raised(way(aim.copy(at).sub(EYES_AT))[1]) })
+    aimed(aim.length())
+    shape({ ...lidded(1), ...much })
     within(much)
     figure.stirred()
   }

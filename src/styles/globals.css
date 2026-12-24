@@ -128,6 +128,8 @@
 }
 
 @custom-variant short (@media (orientation: landscape) and (max-height: 540px));
+/* The smallest phones, held upright. */
+@custom-variant tiny (@media (orientation: portrait) and (max-height: 600px));
 /* Wide, and tall enough for a column of buttons beside what is shown. */
 @custom-variant beside (@media (orientation: landscape) and (min-height: 620px));
 

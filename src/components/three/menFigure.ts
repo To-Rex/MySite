@@ -203,7 +203,8 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         '#include <map_pars_fragment>',
         /* glsl */ `#include <map_pars_fragment>
         // The face's part of the picture is a square, four fifths of its width; each of the three folds is laid on that.
-        float fold(float which) { return texture2D(folds, vec2((clamp(vMapUv.x * 1.25, 0.004, 0.996) + which) / 3.0, vMapUv.y)).r - 0.6275; }
+        // The skin between two of them is lighter, but by no more than this: the photographs have the flash on it, and here it was a white scratch.
+        float fold(float which) { return min(0.09, texture2D(folds, vec2((clamp(vMapUv.x * 1.25, 0.004, 0.996) + which) / 3.0, vMapUv.y)).r - 0.6275); }
         // Pores and fine lines are dark in the picture; what is darker than its surroundings is deeper.
         float relief(vec2 uv) {
           vec3 fine = texture2D(map, uv).rgb, wide = texture2D(map, uv, 3.2).rgb;
@@ -323,6 +324,30 @@ export const SHADED = (open: string) => /* glsl */ `
   reflectedLight.indirectSpecular *= ${open} * ${open};
   reflectedLight.directDiffuse *= 0.45 + 0.55 * smoothstep(0.0, 0.45, ${open});
   reflectedLight.directSpecular *= smoothstep(0.05, 0.5, ${open});`
+
+/** Between the two eyes. */
+export const EYES_AT = new THREE.Vector3(0, 4, 8)
+/**
+ * What the eyes looked at when they were photographed as they are in the file: the lens, level with them and at arm's
+ * length. (A centimetre over it, so that the irises stand between the lids where they do in three of the photographs.)
+ * Whoever comes to the page stands elsewhere, and is looked over the head of unless the eyes are told.
+ */
+export const LOOKED_AT = new THREE.Vector3(0.8, 5.7, 44.1)
+/** Where the page is first seen from: as high as the eyes, for from lower a face seems to look up. */
+export const VISITOR = new THREE.Vector3(0, 4, 58.9)
+
+export const FORWARD = new THREE.Vector3(0, 0, 1)
+
+/** How an eye is turned to look at a place: as it was when it was photographed, and from there as far as the place is from that one. */
+export function lookAt({ center, gaze }: Eye, at: THREE.Vector3, into: THREE.Quaternion): THREE.Quaternion {
+  const way = (x: number, y: number, z: number) => [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))] as const
+  const [yaw, pitch] = way(...gaze)
+  const [wasYaw, wasPitch] = way(LOOKED_AT.x - center[0], LOOKED_AT.y - center[1], LOOKED_AT.z - center[2])
+  const [isYaw, isPitch] = way(at.x - center[0], at.y - center[1], at.z - center[2])
+  const y = yaw + isYaw - wasYaw
+  const p = pitch + isPitch - wasPitch
+  return into.setFromUnitVectors(FORWARD, new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)))
+}
 
 /** The white of the eye is a ball of this many centimetres, as the head was measured with. */
 const BALL = 1.5
@@ -645,7 +670,7 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
 
   const geometry = eyeGeometry()
   const eyes = file.eyes.map((eye) => {
-    const turned = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...eye.gaze))
+    const turned = lookAt(eye, VISITOR, new THREE.Quaternion())
     const { material, lids } = eyeMaterial(eye, turned)
     const ball = new THREE.Mesh(geometry, material)
     ball.position.set(...eye.center)

@@ -37,7 +37,7 @@ export function LanguageSwitcher({ variant = 'compact', className, layoutId = 'l
             data-cursor="link"
             className={cn(
               'relative rounded-full font-medium transition-colors duration-300',
-              variant === 'compact' ? 'h-8 px-2.5 font-mono text-[0.7rem] tracking-[0.12em] uppercase' : 'h-10 px-4 text-sm max-xs:px-2.5 max-xs:text-[0.82rem]',
+              variant === 'compact' ? 'h-8 px-2.5 max-[22.375rem]:px-1.5 font-mono text-[0.7rem] tracking-[0.12em] uppercase' : 'h-10 px-4 text-sm max-xs:px-2.5 max-xs:text-[0.82rem]',
               active ? 'text-fg' : 'text-fg-3 hover:text-fg-2',
             )}
           >

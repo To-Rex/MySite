@@ -279,7 +279,7 @@ export const uz: Dictionary = {
       mask: { name: 'Niqob', of: { none: 'Yo‘q', medical: 'Tibbiy', black: 'Qora' } },
       clothes: { name: 'Kiyim', of: { jumper: 'Sviter', tshirt: 'Futbolka', shirt: 'Ko‘ylak', jacket: 'Kurtka', suit: 'Kostyum', sport: 'Sport kiyimi' } },
       face: {
-        name: 'Yuz ifodasi',
+        name: 'Mimika',
         of: { calm: 'Xotirjam', smile: 'Tabassum', broad: 'Keng tabassum', laugh: 'Kulgi', bared: 'Tishlarini ko‘rsatgan', open: 'Og‘zi ochiq', tongue: 'Tilini chiqargan', stern: 'Jiddiy' },
       },
     },

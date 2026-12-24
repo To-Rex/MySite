@@ -276,9 +276,9 @@ export const ru: Dictionary = {
       headwear: { name: 'Головной убор', of: { none: 'Нет', doppi: 'Дуппи', cap: 'Кепка', beanie: 'Шапка', hat: 'Шляпа' } },
       glasses: { name: 'Очки', of: { none: 'Нет', clear: 'Прозрачные', round: 'Круглые', dark: 'Тёмные' } },
       mask: { name: 'Маска', of: { none: 'Нет', medical: 'Медицинская', black: 'Чёрная' } },
-      clothes: { name: 'Одежда', of: { jumper: 'Свитер', tshirt: 'Футболка', shirt: 'Рубашка', jacket: 'Куртка', suit: 'Костюм', sport: 'Спортивный костюм' } },
+      clothes: { name: 'Одежда', of: { jumper: 'Свитер', tshirt: 'Футболка', shirt: 'Рубашка', jacket: 'Куртка', suit: 'Костюм', sport: 'Спортивный' } },
       face: {
-        name: 'Выражение лица',
+        name: 'Мимика',
         of: { calm: 'Спокойное', smile: 'Лёгкая улыбка', broad: 'Широкая улыбка', laugh: 'Смех', bared: 'Оскал', open: 'Рот открыт', tongue: 'Язык наружу', stern: 'Строгое' },
       },
     },
