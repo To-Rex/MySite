@@ -4,7 +4,8 @@ import { menWearFile } from '@/lib/menFiles'
 import { COLLAR, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
 import { SHADED } from './menLight'
 import type { Vec } from './menMath'
-import { alive } from './menMove'
+import { armOf, slopeOf } from './menArms'
+import { alive, armShade } from './menMove'
 
 /**
  * What the person of `/men` has on, from the collar to the shoes, with the
@@ -21,7 +22,7 @@ interface Piece {
   normal?: string
 }
 
-type Table = `${number}${'Position' | 'Normal' | 'Uv' | 'Open' | 'Index'}`
+type Table = `${number}${'Position' | 'Normal' | 'Uv' | 'Open' | 'Arm' | 'Away' | 'Index'}`
 
 export interface WearFile extends Tables<Table> {
   low: Vec
@@ -73,7 +74,7 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
   await Promise.all(
     file.parts.map(async (piece, i) => {
       const [map, normalMap] = await Promise.all([piece.name === 'wool' ? null : picture(piece.map ?? 'skin.webp', true), piece.normal ? picture(piece.normal, false) : null])
-      const material = !map ? alive(wool(piece.cm ?? 100, false), 'wool') : piece.name === 'skin' ? alive(skinMaterial(map, false), 'hands') : alive(cloth(piece, map, normalMap), 'cloth')
+      const material = !map ? alive(wool(piece.cm ?? 100, false), 'wool', false, true) : piece.name === 'skin' ? alive(skinMaterial(map, false), 'hands', false, true) : alive(cloth(piece, map, normalMap), 'cloth', false, true)
       const geometry = new THREE.BufferGeometry()
       const places = file.part(`${i}Position`)
       for (let k = 0; k < places.length && piece.name !== 'skin'; k += 3) {
@@ -84,9 +85,17 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
       geometry.setAttribute('normal', new THREE.BufferAttribute(directions(file.part(`${i}Normal`)), 4, true))
       geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${i}Uv`), 2, true))
       const open = file.part(`${i}Open`)
-      geometry.setAttribute('open', new THREE.BufferAttribute(open, piece.name === 'wool' ? 2 : 1, true))
-      geometry.setIndex(new THREE.BufferAttribute(file.part(`${i}Index`), 1))
+      const every = piece.name === 'wool' ? 2 : 1
+      geometry.setAttribute('open', new THREE.BufferAttribute(open, every, true))
+      const index = file.part(`${i}Index`)
+      geometry.setIndex(new THREE.BufferAttribute(index, 1))
+      const arm = file.part(`${i}Arm`)
+      geometry.setAttribute('arm', new THREE.BufferAttribute(armOf(open, every, file.part(`${i}Away`), arm), 2, true))
+      geometry.setAttribute('slope', new THREE.BufferAttribute(slopeOf(places, index, arm, file.span), 3))
       const mesh = new THREE.Mesh(geometry, material)
+      mesh.customDepthMaterial = armShade()
+      // A raised hand is not where its corners are.
+      mesh.frustumCulled = !arm.some(Boolean)
       mesh.scale.setScalar(file.span)
       mesh.position.set(...file.low)
       mesh.castShadow = true
@@ -108,6 +117,7 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
         if (!(object instanceof THREE.Mesh)) return
         ;(object.geometry as THREE.BufferGeometry).dispose()
         ;(object.material as THREE.Material).dispose()
+        object.customDepthMaterial?.dispose()
       })
     },
   }

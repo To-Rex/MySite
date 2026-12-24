@@ -43,7 +43,7 @@ def to_skin(q):
 def joined(q):
     """The foot of the neck goes on where the head's own skin ends: as light as that is there, and facing the same way."""
     edge=pack.rim(HP,HI,np.c_[HEAD['LOOK'][:,0],HN]); P=q['P']; i=((np.arctan2(P[:,0],P[:,2]+.2)/(2*np.pi)+.5)*len(edge)).astype(int)%len(edge); y,o,n=edge[i,0],edge[i,1],edge[i,2:]; k=smooth(-4,0,P[:,1]-y); f=smooth(-1.5,0,P[:,1]-y)[:,None]; N=q['N']*(1-f)+n*f
-    return dict(q,O=q['O']*(1-k)+o*k,N=N/np.linalg.norm(N,axis=1,keepdims=True))
+    return dict(q,O=q['O']*(1-k)+o*k,O2=q['O2']*(1-k)+o*k,N=N/np.linalg.norm(N,axis=1,keepdims=True))
 def knit(q):
     """Along the columns of stitches, in centimetres over KNIT: up the body, and along each sleeve; and where they gather into ribs."""
     U=q['U'].copy(); e=q['F'][:,[0,1]]; L=np.linalg.norm(q['P'][e[:,0]]-q['P'][e[:,1]],axis=1); l=np.linalg.norm(U[e[:,0]]-U[e[:,1]],axis=1); cm=np.median(L/np.maximum(l,1e-6)); print('cm across the picture',cm.round(1)); return U,cm
@@ -53,9 +53,10 @@ def write(name,parts,file):
         nonlocal blob
         head['arrays'][k]=dict(at=len(blob),**kw); blob+=raw; sz[k]=round(len(gzip.compress(raw,9))/1024,1)
     table=lambda k,a,shift:put(k,pack.rows(a,shift),count=len(a),stride=a.shape[1],shift=shift)
+    six=lambda v:np.round(v.clip(0,1)*65535).astype(int)>>10
     for i,p in enumerate(parts):
         idx,old=pack.order(p['F'],len(p['P'])); P,N,U,O=p['P'][old],p['N'][old],p['U'][old].copy(),p['O'][old]; U[:,1]=1-U[:,1]; assert len(P)<65536
-        table(f'{i}Position',np.round((P-lo)/sp_*65535).clip(0,65535),2); table(f'{i}Normal',pack.octa(N),7); table(f'{i}Uv',np.round(U.clip(0,1)*65535),3 if not p.get('knit') else 2); table(f'{i}Open',np.round(np.stack([O,p.get('rib',np.zeros(len(P)))[old] if p.get('knit') else np.zeros(len(P))],1)[:, :2 if p.get('knit') else 1].clip(0,1)*65535),10); put(f'{i}Index',pack.index(idx.reshape(-1)),count=int(idx.size)); head['parts'].append({k:v for k,v in dict(name=p['kind'],color=p.get('color'),rough=p.get('rough'),cm=p.get('cm'),map=p.get('map'),normal=p.get('normal')).items() if v is not None})
+        table(f'{i}Position',np.round((P-lo)/sp_*65535).clip(0,65535),2); table(f'{i}Normal',pack.octa(N),7); table(f'{i}Uv',np.round(U.clip(0,1)*65535),3 if not p.get('knit') else 2); table(f'{i}Open',np.round(np.stack([O,p.get('rib',np.zeros(len(P)))[old] if p.get('knit') else np.zeros(len(P))],1)[:, :2 if p.get('knit') else 1].clip(0,1)*65535),10); table(f'{i}Arm',np.round(p['A'][old]/3*65535)[:,None],4); table(f'{i}Away',(six(p['O2'][old])-six(O))[:,None],0); put(f'{i}Index',pack.index(idx.reshape(-1)),count=int(idx.size)); head['parts'].append({k:v for k,v in dict(name=p['kind'],color=p.get('color'),rough=p.get('rough'),cm=p.get('cm'),map=p.get('map'),normal=p.get('normal')).items() if v is not None})
     h=json.dumps(head,separators=(',',':')).encode(); z=gzip.compress(struct.pack('<I',len(h))+h+blob,9,mtime=0); open(OUT+file,'wb').write(z); print(name,'corners',[len(p['P']) for p in parts],'file',len(z)//1024,'kB'); return sz
 def ready(name):
     ps=[]; o=OUTFITS[name]
@@ -84,7 +85,7 @@ def woollen(q):
     vs=np.array(vs); i=vs[:,0]; s=vs[:,1]==1; U=np.where(s[:,None],U[i][:,::-1],U[i]);
     pos=np.unique(P.round(4),axis=0,return_inverse=True)[1].reshape(-1); e=np.sort(np.concatenate([pos[F[:,[0,1]]],pos[F[:,[1,2]]],pos[F[:,[2,0]]]]),1); ue,c=np.unique(e,axis=0,return_counts=True); b=np.unique(ue[c==1]); bp=np.isin(pos,b); d=cKDTree(P[bp]).query(P)[0]; rib=smooth(5.2,4.7,d); print('ribs',(rib>.5).mean().round(2))
     np.savez('w/jumper-top.npz',P=P[i],N=q['N'][i],O=q['O'][i],U=U,F=np.array(idx).reshape(-1,3),rib=rib[i],cm=round(float(cm),2))
-    return dict(q,P=P[i],N=q['N'][i],O=q['O'][i],U=U,F=np.array(idx).reshape(-1,3),rib=rib[i],cm=round(float(cm),2),kind='wool',knit=1)
+    return dict(q,P=P[i],N=q['N'][i],O=q['O'][i],O2=q['O2'][i],A=q['A'][i],U=U,F=np.array(idx).reshape(-1,3),rib=rib[i],cm=round(float(cm),2),kind='wool',knit=1)
 if __name__=='__main__':
     for n in sys.argv[1:]:
         if n in OUTFITS: sz=write(n,ready(n),n+'.bin.gz')

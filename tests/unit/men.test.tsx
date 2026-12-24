@@ -2,13 +2,13 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readHead, readTables, tufts, type Tables } from '@/components/three/menFigure'
 import type { WearFile } from '@/components/three/menWear'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
-import { CHOICES, DOTS, DYES, KINDS, toneOf } from '@/lib/men'
+import { CHOICES, DOTS, DYES, KINDS, onMenDeed, setMenTouched, toneOf } from '@/lib/men'
 import { WEIGHT } from '@/lib/menFiles'
 import { Men } from '@/sections/Men'
 import { ThemeProvider } from '@/theme/ThemeProvider'
@@ -49,6 +49,18 @@ describe('the words of /men, where there is no WebGL', () => {
     expect(licence).toContain('Permission is hereby granted, free of charge')
     // CC BY asks for these.
     for (const maker of ['Mindfront', 'punkduck', 'creativecommons.org/licenses/by/4.0', 'creativecommons.org/licenses/by/3.0']) expect(licence).toContain(maker)
+  })
+
+  it('keeps whoever undoes everything on the button for it, and offers it to nobody else while there is nothing to undo', () => {
+    const deaf = onMenDeed(() => (setMenTouched(false), true))
+    act(() => setMenTouched(true))
+    const button = screen.getByRole('button', { name: dictionaries.de.men.reset })
+    expect([button.getAttribute('aria-disabled'), button.tabIndex]).toEqual(['false', 0])
+    button.focus()
+    act(() => button.click())
+    expect(document.activeElement).toBe(button)
+    expect([button.getAttribute('aria-disabled'), button.tabIndex]).toEqual(['true', -1])
+    deaf()
   })
 })
 

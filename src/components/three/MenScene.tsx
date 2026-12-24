@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
@@ -9,7 +9,9 @@ import { pointer } from '@/lib/pointer'
 import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
 import { ROOM, keepAdorned } from './menAdorn'
 import { createLife, type Life } from './menLife'
+import type { Orbit } from './menHold'
 import { FILL, KEY, RIM, carried } from './menLight'
+import { LYING, touching, type Touch } from './menTouch'
 import { GROUND, keepDressed } from './menWear'
 import { primed, shadowsToo } from './readyAhead'
 
@@ -58,7 +60,7 @@ const sheetOf = (height: number) => THREE.MathUtils.clamp(0.43 * height, 260, 33
  */
 function framesFor({ width, height }: Size, { up, down }: typeof ROOM): Frames {
   if (width > height) {
-    return { lift: 0, views: { near: { distance: DISTANCE, level: 0 }, waist: { distance: 150, level: -30 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
+    return { lift: 0, views: { near: { distance: DISTANCE, level: 0 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
   }
   const free = height - TOP - sheetOf(height)
   // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the sheet.
@@ -69,7 +71,7 @@ function framesFor({ width, height }: Size, { up, down }: typeof ROOM): Frames {
     return { distance: height / SEEN / scale, level: up * (1 - near / scale) }
   }
   const whole = to(166)
-  return { lift: height / 2 - TOP - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, waist: to(66), whole, far: { ...whole, distance: 1000 } } }
+  return { lift: height / 2 - TOP - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, waist: to(98), whole, far: { ...whole, distance: 1000 } } }
 }
 
 /** The same between the views, where a wheel or two fingers have taken it. */
@@ -83,10 +85,10 @@ const ON_GLASS = new THREE.Vector3()
 
 /** Every lamp's shadow at once. */
 const ALL = Infinity
-/** How many lamps' shadows are out of date. */
-const SHADOWS = { due: 0 }
+/** How many lamps' shadows are out of date, and whose turn it is. */
+const SHADOWS = { due: 0, next: 0 }
 
-function Person({ tier, sparse, posed, shown, onReady }: { sparse: boolean; posed: boolean } & Pick<MenSceneProps, 'tier' | 'shown' | 'onReady'>) {
+function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boolean; posed: boolean; onHold: () => void } & Pick<MenSceneProps, 'tier' | 'shown' | 'onReady'>) {
   const get = useThree((state) => state.get)
   const [figure, setFigure] = useState<Figure | null>(null)
   const [life, setLife] = useState<Life | null>(null)
@@ -148,10 +150,11 @@ function Person({ tier, sparse, posed, shown, onReady }: { sparse: boolean; pose
     invalidate()
     return onMenChoice(() => invalidate())
   }, [life, posed, get])
+  const touch = useRef<Touch | null>(null)
   // What is worn comes after the face: the top of the jumper is there from the start, and all of it takes that one's place.
   useEffect(() => {
     if (!figure || !shown) return
-    const { gl, camera, scene, invalidate } = get()
+    const { gl, camera, scene, controls, invalidate } = get()
     const compile = async (root: THREE.Object3D, gone: () => boolean) => {
       const all = () => gl.compile(root, camera, scene)
       all()
@@ -162,13 +165,21 @@ function Person({ tier, sparse, posed, shown, onReady }: { sparse: boolean; pose
       SHADOWS.due = ALL
       invalidate()
     }
-    const { cover, stop } = keepAdorned(figure, compile, changed)
+    const adorned = keepAdorned(figure, compile, changed)
+    const hands = touching({ figure, adorned, stage: gl.domElement, camera: camera as THREE.PerspectiveCamera, orbit: controls as unknown as Orbit, onHold, changed: invalidate })
+    touch.current = hands
+    const cover = (cloth: Float32Array) => {
+      adorned.cover(cloth)
+      hands.cover(cloth)
+    }
     const undress = keepDressed(figure, { anisotropy: gl.capabilities.getMaxAnisotropy(), small: tier === 'low', compile, cover }, changed)
     return () => {
       undress()
-      stop()
+      touch.current = null
+      hands.stop()
+      adorned.stop()
     }
-  }, [figure, shown, tier, get])
+  }, [figure, shown, tier, onHold, get])
   const whole = useRef(false)
   const pointed = useRef({ x: 0, y: 0, for: 0, at: new THREE.Vector3() })
   useFrame(({ camera, gl, scene }, delta) => {
@@ -198,15 +209,19 @@ function Person({ tier, sparse, posed, shown, onReady }: { sparse: boolean; pose
         const { z } = ON_GLASS.copy(EYES_AT).project(camera)
         last.at.lerp(ON_GLASS.set(last.x, last.y, z).unproject(camera), 0.43)
       }
+      // What is in a hand, or flies, is looked at before that.
+      if (touch.current?.seen) last.at.copy(touch.current.seen)
       if (life.live(delta, { at: last.at, face: menChoice().face })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
     }
-    // The shadows of a face that changes: one lamp's each frame, for all of them at once are the most this scene can ask.
+    if (touch.current?.live(delta, posed)) SHADOWS.due = posed ? ALL : Math.max(SHADOWS.due, lamps.length)
+    // The shadows of what changes: one lamp's each frame in turn, for all of them at once are the most this scene can ask.
     if (SHADOWS.due <= 0 || !lamps.length) return
     const all = SHADOWS.due === ALL
     SHADOWS.due = all ? 0 : SHADOWS.due - 1
+    SHADOWS.next = (SHADOWS.next + 1) % lamps.length
     lamps.forEach((lamp, i) => {
       lamp.shadow.autoUpdate = false
-      lamp.shadow.needsUpdate = all || i === SHADOWS.due % lamps.length
+      lamp.shadow.needsUpdate = all || i === SHADOWS.next
     })
     gl.shadowMap.needsUpdate = true
   })
@@ -252,16 +267,19 @@ function Floor() {
   const material = useMemo(() => {
     const made = new THREE.ShadowMaterial({ transparent: true, depthWrite: false })
     made.onBeforeCompile = (shader) => {
+      shader.uniforms.lying = LYING
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = vec2(position.x, -position.y);')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vOn;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vOn;\nuniform vec4 lying[3];')
         .replace(
           'gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );',
           /* glsl */ `
           float shoes = 0.0;
           for (int i = 0; i < 2; i++) { vec2 from = (vOn - vec2(i == 0 ? 17.5 : -17.5, 4.0)) / vec2(9.0, 17.0); shoes += exp(-dot(from, from)); }
           float body = exp(-dot(vOn, vOn) / 2600.0);
-          float shade = 1.0 - (1.0 - 0.62 * min(1.0, shoes)) * (1.0 - 0.3 * body) * (1.0 - 0.14 * (1.0 - getShadowMask()) * smoothstep(150.0, 10.0, length(vOn)));
+          float rest = 1.0;
+          for (int i = 0; i < 3; i++) { vec2 from = (vOn - lying[i].xy) / lying[i].z; rest *= 1.0 - (lying[i].w > 0.0 ? lying[i].w * exp(-dot(from, from)) : 0.0); }
+          float shade = 1.0 - rest * (1.0 - 0.62 * min(1.0, shoes)) * (1.0 - 0.3 * body) * (1.0 - 0.14 * (1.0 - getShadowMask()) * smoothstep(150.0, 10.0, length(vOn)));
           gl_FragColor = vec4(vec3(0.0), shade);`,
         )
     }
@@ -287,6 +305,8 @@ function SideLamp() {
   })
   return <directionalLight ref={lamp} intensity={0} color="#fffdfa" />
 }
+
+const TOUCHES = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }
 
 /** The camera is what moves: a slow sway until somebody takes hold of it, and as far off as they choose. */
 function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: boolean; posed: boolean; onHold: () => void } & Pick<MenSceneProps, 'reducedMotion' | 'shown' | 'onFrame'>) {
@@ -387,6 +407,8 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
       dampingFactor={0.06}
       rotateSpeed={0.55}
       zoomSpeed={1.4}
+      // The page is not moved by two fingers, and what they were not meant to turn they did not turn either (menHold.ts).
+      touches={TOUCHES}
       minPolarAngle={Math.PI * 0.32}
       onStart={onHold}
       onChange={() => {
@@ -416,6 +438,7 @@ export default function MenScene({ tier, reducedMotion, shown, onReady, onFrame 
   const asked = useRef(0)
   useEffect(() => onMenChoice(() => void (asked.current = 0)), [])
   const [held, setHeld] = useState(false)
+  const hold = useCallback(() => setHeld(true), [])
   // Once somebody has taken hold of it, it turns only by their hand.
   const still = reducedMotion || held
   // A person is not held still by it, though: they go on breathing. Drawn by the processor they would be a slide show.
@@ -455,8 +478,8 @@ export default function MenScene({ tier, reducedMotion, shown, onReady, onFrame 
       <directionalLight position={RIM} intensity={0.8} color="#eaf1ff" {...shade} />
       <SideLamp />
       <Floor />
-      <Person tier={tier} sparse={drawnByHand} posed={posed} shown={shown} onReady={onReady} />
-      <Turn still={still} posed={posed} reducedMotion={reducedMotion} shown={shown} onHold={() => setHeld(true)} onFrame={onFrame} />
+      <Person tier={tier} sparse={drawnByHand} posed={posed} shown={shown} onReady={onReady} onHold={hold} />
+      <Turn still={still} posed={posed} reducedMotion={reducedMotion} shown={shown} onHold={hold} onFrame={onFrame} />
     </Canvas>
   )
 }

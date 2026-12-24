@@ -72,13 +72,13 @@ def dress(name):
             q['X']=Xs; q['lay']=lay; done.append(q); print(name,gn,lay,len(Xs),len(q['F3']),'moved',np.linalg.norm(Xs-X0,axis=1).max().round(1),round(time.time()-t0),'s',flush=True)
     ps=[]
     for gn in dict.fromkeys(q['name'] for q in done):
-        P=[];U=[];F=[];Nn=[];k=0
+        P=[];U=[];F=[];Nn=[];W_=[];k=0
         for q in done:
             if q['name']!=gn: continue
-            p,t,f,w=split(dict(q,F=q['F3'].tolist(),FT=q['FT3'].tolist()),q['X']); P.append(p);U.append(t);Nn.append(normals(p,f,w));F.append(f+k);k+=len(p)
-        ps.append(dict(name=gn,P=np.concatenate(P),U=np.concatenate(U),N=np.concatenate(Nn),F=np.concatenate(F),mat=q['mat'] if q['name']==gn else [z for z in done if z['name']==gn][0]['mat'],dir=MH+'cl/'+gn+'/'))
+            p,t,f,w=split(dict(q,F=q['F3'].tolist(),FT=q['FT3'].tolist()),q['X']); P.append(p);U.append(t);W_.append(q['W'][w]);Nn.append(normals(p,f,w));F.append(f+k);k+=len(p)
+        ps.append(dict(name=gn,W=np.concatenate(W_),P=np.concatenate(P),U=np.concatenate(U),N=np.concatenate(Nn),F=np.concatenate(F),mat=q['mat'] if q['name']==gn else [z for z in done if z['name']==gn][0]['mat'],dir=MH+'cl/'+gn+'/'))
     # hands, by the picture of them
-    A=(col('lowerarm','wrist','finger','metacarpal','upperarm')>.35)&(X[:,1]<o['arms']+5); B_=[(f,t) for f,t,g in zip(BF,BFT,BG) if g=='body' and all(A[j] for j in f)]; hp,hu,hf,hw=split(dict(F=[b for b,_ in B_],FT=[t for _,t in B_],T=BT),X); hands=dict(name='hands',P=hp,U=hu,F=hf,N=normals(hp,hf,hw)); ps.append(hands)
+    A=(col('lowerarm','wrist','finger','metacarpal','upperarm')>.35)&(X[:,1]<o['arms']+5); B_=[(f,t) for f,t,g in zip(BF,BFT,BG) if g=='body' and all(A[j] for j in f)]; hp,hu,hf,hw=split(dict(F=[b for b,_ in B_],FT=[t for _,t in B_],T=BT),X); hands=dict(name='hands',W=WM[hw],P=hp,U=hu,F=hf,N=normals(hp,hf,hw)); ps.append(hands)
     if o.get('neck'): p,f,edge=neck_patch(); u=np.unique(f); r=np.full(len(p),-1); r[u]=np.arange(len(u)); p,f=p[u],r[f]; ps.append(dict(name='neck',**unrolled(p,f,normals(p,f),np.stack([np.arctan2(p[:,0],p[:,2]+.2)/(2*np.pi)+.5,np.clip((p[:,1]+31)/20,0,1)],1))))
     AV=np.concatenate([HP]+[q['P'] for q in ps]); k=np.cumsum([len(HP)]+[len(q['P']) for q in ps]); AF=np.concatenate([HI]+[q['F']+k[i] for i,q in enumerate(ps)])
     for q in ps: q['O']=open_to(q['P'],q['N'],AV,AF)

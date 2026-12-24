@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import * as THREE from 'three'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Barber } from '@/components/three/menBarber'
 import { keepAdorned } from '@/components/three/menAdorn'
 import { readHead, readTables, tufts, type Figure, type Tables } from '@/components/three/menFigure'
@@ -13,7 +13,7 @@ import { hat } from '@/components/three/menHats'
 import { Mask } from '@/components/three/menMask'
 import { MIDDLE, type Vec } from '@/components/three/menMath'
 import { Skull } from '@/components/three/menShape'
-import { HAIR_DYE, Strands } from '@/components/three/menStrands'
+import { HAIR_DYE, Strands, TURNS } from '@/components/three/menStrands'
 import { CHOICES, chooseMen, type Face } from '@/lib/men'
 
 /** What the person of /men can have on their head is worked out from the head's own file: here it is held against that file. */
@@ -64,7 +64,7 @@ describe.each(CHOICES.hair)('hair cut %s', (name) => {
   const strands = Array.from({ length: line.length / 3 / knots }, (_, i) => Array.from({ length: knots }, (_, k) => place(line, (i * knots + k) * 3)))
 
   it('is told in whole numbers, from the skin where the person has hair', () => {
-    expect(strands.length).toBeGreaterThan(name === 'dreads' ? 90 : 700)
+    expect(strands.length).toBeGreaterThan(name === 'dreads' ? 90 : name === 'braids' ? 40 : 700)
     expect(line.every(Number.isFinite)).toBe(true)
     expect(deep.length).toBe(line.length / 3)
     expect(deep.every((v) => v >= 0 && v <= 1)).toBe(true)
@@ -95,7 +95,34 @@ describe.each(CHOICES.hair)('hair cut %s', (name) => {
   })
 })
 /** Centimetres of the middling strand, where it is not somewhere between one and seven. */
-const LENGTHS: Partial<Record<(typeof CHOICES.hair)[number], [number, number]>> = { bald: [0, 0.1], buzz: [0.1, 1], mohawk: [0.05, 5], hightop: [0.1, 9], long: [28, 50], wavy: [22, 48], flow: [9, 26], mullet: [2, 20], bowl: [5, 20], curtains: [5, 18], slick: [1, 10], quiff: [1, 9], side: [1, 9], half: [14, 45], bun: [12, 45], tail: [16, 60], dreads: [15, 45], braids: [0.05, 40], afro: [3, 12] }
+const LENGTHS: Partial<Record<(typeof CHOICES.hair)[number], [number, number]>> = { bald: [0, 0.1], buzz: [0.1, 1], mohawk: [0.05, 5], hightop: [0.1, 9], long: [28, 50], wavy: [22, 48], flow: [9, 26], mullet: [2, 20], bowl: [5, 20], curtains: [5, 18], slick: [1, 10], quiff: [1, 9], side: [1, 9], half: [14, 45], bun: [12, 45], tail: [16, 60], dreads: [15, 45], braids: [15, 45], afro: [3, 12] }
+
+it('leaves no bald place between locs, and none of them on another', () => {
+  const { at: line, knots } = barber.hair('dreads', SOME).groom
+  const { scalp } = barber.hair('own', SOME)
+  const roots = Array.from({ length: line.length / 3 / knots }, (_, i) => place(line, i * knots * 3))
+  const near = (p: Vec, but = -1) => Math.min(...roots.map((r, i) => (i === but ? Infinity : Math.hypot(r[0] - p[0], r[1] - p[1], r[2] - p[2]))))
+  expect(Math.min(...roots.map(near))).toBeGreaterThan(1.69)
+  expect(at(0.99, skin.filter((_, i) => scalp[i]! > 220).map((p) => near(p)))).toBeLessThan(1.8)
+})
+
+it('plaits three ropes to a braid, each over the next, in rows that keep apart over the head', () => {
+  const { at: line, knots } = barber.hair('braids', SOME).groom
+  const rope = (i: number) => Array.from({ length: knots }, (_, k) => place(line, (i * knots + k) * 3))
+  const middle = (row: number) => {
+    const three = [0, 1, 2].map((i) => rope(row * 3 + i))
+    return three[0]!.map((_, k) => [0, 1, 2].map((c) => (three[0]![k]![c]! + three[1]![k]![c]! + three[2]![k]![c]!) / 3) as Vec)
+  }
+  const rows = Array.from({ length: line.length / 9 / knots }, (_, row) => middle(row))
+  for (let row = 0; row < rows.length; row++) {
+    // Which of them is outermost on its left changes all along it.
+    const first = rope(row * 3).map((p, k) => Math.sign(p[0] - rows[row]![k]![0]))
+    expect(first.filter((side, k) => k > 0 && side !== first[k - 1]).length).toBeGreaterThan(6)
+    if (!row) continue
+    const top = rows[row]!.filter((p) => p[1] > 11)
+    for (const p of top) expect(Math.min(...rows[row - 1]!.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))).toBeGreaterThan(1.1)
+  }
+})
 
 it('lays long hair on the shoulders, and over what is worn there', () => {
   // A board across the shoulders, where a thick collar would be.
@@ -208,6 +235,18 @@ it('hides under a hat what hair is tied with, and none of the hair', async () =>
   expect(hidden).toEqual(['tie'])
   stop()
   chooseMen({ hair: 'own', headwear: 'none' })
+})
+
+it('lights hair that was moved in so many turns, and writes no more than what that changes', () => {
+  const { groom } = barber.hair('long', 0.02)
+  const hair = new Strands(groom, { children: 1, bends: 2, width: 0.1, spread: 0.1, shine: 0, dye: HAIR_DYE })
+  const [deep, shut] = [groom.deep.slice(), groom.shut!.slice()]
+  for (let i = 0; i < hair.count; i += 5) deep.fill(0.5, i * groom.knots, (i + 1) * groom.knots)
+  const write = vi.spyOn(hair, 'write')
+  for (let turn = 0; turn < TURNS; turn++) hair.shade(deep, shut, turn)
+  expect(Math.max(...groom.deep.map((v, p) => Math.abs(v - deep[p]!)))).toBeLessThan(0.002)
+  expect(write.mock.calls.length).toBeGreaterThan(0)
+  expect(write.mock.calls.filter(([i]) => i % 5)).toEqual([])
 })
 
 describe.each(CHOICES.glasses.slice(1) as Exclude<(typeof CHOICES.glasses)[number], 'none'>[])('on the nose: %s', (name) => {

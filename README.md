@@ -1907,7 +1907,7 @@ energy where it should, but whether it is frightening is for someone to listen t
 
 `/men` is a portrait: the head and shoulders of the person the site is about,
 made from thirty-four of their own photographs, which a visitor can turn and come
-close to. It blinks, breathes, looks at whoever is looking, and makes the faces they choose. It is reached by typing the address. Nothing on the site links to it,
+close to. It blinks, breathes, looks at whoever is looking, makes the faces they choose, and can be touched: a hat, the hair, an arm. It is reached by typing the address. Nothing on the site links to it,
 it says `noindex`, and it is in neither the sitemap nor `robots.txt` (naming it
 there would be telling everybody). That hides it from search, not from people:
 whoever has the address can open it.
@@ -1917,7 +1917,7 @@ for the reason the 404 page is a second one: neither it nor the site should
 carry the other. Netlify answers `/men` with `dist/men.html`, and
 `tests/e2e/serve.mjs` does the same. In development it is at `/men.html`.
 `MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
-lamps, `menFigure.ts` the person, `menLife.ts` and `menMove.ts` what makes them live, `menAdorn.ts` what they have on; `MenWardrobe.tsx` is the buttons
+lamps, `menFigure.ts` the person, `menLife.ts` and `menMove.ts` what makes them live, `menAdorn.ts` what they have on, `menTouch.ts` what hands do with that; `MenWardrobe.tsx` is the buttons
 and `lib/men.ts` what they choose.
 
 **Nobody waits for it.** `men.html` opens with a picture of the portrait, taken from the
@@ -1991,7 +1991,7 @@ about sinks as it goes back (`levelAt`), so that the head stays in the window un
 have two reaches, the head's and everybody's, and change over at 1.1 m. Under the shoes is a floor that is
 nothing but shade, so that it lies on the page's own background.
 
-There are six outfits (`src/assets/men/wear/`), each a file of tables like the head's and a few pictures, 370 to 700 kB, asked for
+There are six outfits (`src/assets/men/wear/`), each a file of tables like the head's and a few pictures, 400 to 730 kB, asked for
 one at a time (`menWear.ts`). The garments are models of the MakeHuman community, CC0 but for three, which are CC BY and credited in
 `public/men-licence.txt`; `tools/portrait/wear/` fits them, lets the cloth hang and works out the light between the folds.
 The jumper has no picture: its stitches are drawn. The part of it seen from near is in the head's own file, so the page opens
@@ -2006,7 +2006,8 @@ and without the ears; everything is told as a direction and a height over that.
 
 - Haircuts (`menHair.ts`, twenty-three of them) are not the person's own hair made longer. New roots are strewn over the skin where hair grows on this head, as many to a square centimetre as
   that cut needs, and each strand is laid from there: along the head as it is combed (`lay`), or a step at a time as it falls, out of the head, over the ears and on to whatever is worn on the shoulders (`fall`).
-  Then they gather into locks, the more the nearer their tips, for hairs that each lie for themselves are fur; or are wound into waves, corkscrews, braids and ropes. The first hairs along the edge are short and few, or it is a wig.
+  Then they gather into locks, the more the nearer their tips, for hairs that each lie for themselves are fur; or are wound into waves and corkscrews. The first hairs along the edge are short and few, or it is a wig.
+  Locs and cornrows are ropes, and are drawn as such: a round body with hairs felted about it, and round its root others that run in to it over the skin, or it is stuck on. A cornrow is three of them, each going over the next (`plaited`), in rows that begin with the first hair on their way.
   How deep in the hair every point is, is counted in cubes of the room (`bury`): that is its shade, and what nobody can see is not drawn. Under it all is a dark body, so that no light is seen through a thick head of hair.
 - Beards (`menBeard.ts`, seventeen) grow where they grow on a face: how dense and which way was laid down once for the cheek, the jaw, the lip and the neck, and a style is a comb, a length and scissors.
   A beard is on skin that moves, so every strand is carried by the triangle it stands in (`menFollow.ts`): it opens with the mouth. Under a mask what is on the lip is left out, and the rest hangs out of it.
@@ -2021,6 +2022,18 @@ and without the ears; everything is told as a direction and a height over that.
 - Glasses (`menGlasses.ts`) stand on this nose and hold on to these ears. A lens is only its gleam, laid over what is behind it.
 - The mask (`menMask.ts`) has no shape of its own. It is drawn tight over whatever is under it, skin, lips and tongue, and again whenever the
   face changes, so that a jaw that goes down opens its pleats.
+
+**Hands on it.** What is under the pointer and can be held is held, and everything else turns the camera as before (`menHold.ts`). A finger that comes down on the hair may be the first of two that mean to zoom: if the second
+is there within a third of a second, whatever the first has done is undone. The camera's controls are told of every finger all the same, and only their turning is off, or two would do nothing.
+`find` in `menTouch.ts` says what is nearest: something on the floor, a hat, glasses, a mask, hair, an arm. Whatever a hand can do a button does too (`MenDeeds.tsx`), for not everybody can drag;
+with reduced motion it is done at once, and a hand that waves is only held up. "Back to how I am" puts all of it right again.
+
+- A hat (`menLoose.ts`) goes along on the head as far as heads allow (`LIMITS`), back to where it bares the brow, down over it and to one side, and gives less and less past that. Lifted, it is off, and the wardrobe says so; let go of in the air it is thrown as fast as the hand was going,
+  turns as it flies, and falls to the floor, where three things may lie and be picked up again. Brought back near the head it is put on. Glasses and masks do the same, except that who draws those sideways means to turn the head. Hair is flat under a hat, and takes half a second to get up.
+- Hair (`menComb.ts`) goes with the hand, lock by lock, the more the nearer. No hair gets longer or shorter for it, none goes into the head, and at its root it stands as it grew. One way combs; to and fro messes up, by whole centimetres, for a hand trembles. What then stands off falls, as the hair of that cut does, and on the shoulders it goes on along the cloth:
+  `FEEL` has a line for each, from a slicked one that stays where it is put to curls that spring back; a bun and cornrows are not to be moved. It is all worked out on the processor, for as long as something moves, and only the strands that do. How deep in the hair each point is now, and so how dark, the barber counts again in his worker, about twice a second while a hand is in it.
+- An arm (`menArms.ts`) is taken from a third of the way down the upper arm on, and goes where it is led: shoulder and elbow turn, a raised arm stays bent, and the hand keeps in line with the forearm. It swings back when it is let go of. How each corner of a sleeve goes with it was worked out once for every outfit (`tools/portrait/wear/arms.py`);
+  the shaders bend it. While it moves its shadow is drawn again. Nothing else of the person can be held.
 
 `alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
 Long hair costs a card twice what short hair does, so after a new choice the picture may give up pixels for frames, and gets them back when it can (`PerformanceMonitor` in `MenScene.tsx`).
@@ -2080,7 +2093,7 @@ pixels each way, a fifth of the hair and no shadows.
 
 **The camera** sways until somebody takes hold of it, and from then on goes only where they take it. With reduced
 motion a frame is drawn only when something has changed. The portrait is a likeness: its faces are the person's
-own, and it does not say or do anything they did not.
+own, and it says nothing they did not. What can be done with it is what a hat, hair and an arm allow.
 
 ### Canvases and the pointer
 

@@ -284,7 +284,8 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         reflectedLight.indirectDiffuse *= pow(vec3(open), vec3(0.72, 0.77, 0.79));
         reflectedLight.indirectSpecular *= open * open;
         reflectedLight.directSpecular *= smoothstep(0.1, 0.6, open);
-        float under = (1.0 - 0.9 * vShorn * max(0.0, cropped - 1.0)) * (1.0 - vBeard);
+        // Nor does the lamp behind the head gleam on a temple that has hair behind it.
+        float under = (1.0 - 0.9 * vShorn * max(0.0, cropped - 1.0)) * (1.0 - vBeard) * (1.0 - 0.95 * bared * smoothstep(0.0, 0.5, vGrown) * smoothstep(0.3, 0.8, cropped));
         reflectedLight.directSpecular *= under;
         reflectedLight.indirectSpecular *= under;`,
       )

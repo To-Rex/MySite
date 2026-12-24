@@ -76,6 +76,8 @@ export function hire(coming: Promise<Skin>): Hired {
       return ask('cover', at)
     },
     hair: (...given) => ask('hair', ...given),
+    locks: (...given) => ask('locks', ...given),
+    lit: (...given) => ask('lit', ...given),
     beard: (...given) => ask('beard', ...given),
     dismiss: () => {
       gone = true

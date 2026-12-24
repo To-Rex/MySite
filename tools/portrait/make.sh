@@ -65,7 +65,7 @@ $PY build.py
 
 echo '== clothes: the shape they are cut for and the garments, fitted to this neck and let hang; the jumper goes into the first file too'
 [ -d dl/mh/cl ] || python3 -I wear/get.py dl/mh
-(cd wear && mkdir -p w see && $PY dress.py jumper tshirt shirt jacket suit sport && $PY export.py jumper tshirt shirt jacket suit sport)
+(cd wear && mkdir -p w see && $PY dress.py jumper tshirt shirt jacket suit sport && $PY arms.py jumper tshirt shirt jacket suit sport && $PY export.py jumper tshirt shirt jacket suit sport)
 $PY skinpic.py
 $PY build.py
 

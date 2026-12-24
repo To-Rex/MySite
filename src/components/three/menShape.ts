@@ -13,6 +13,13 @@ export class Skull extends Round {
     return toward(around, up, into).multiplyScalar(this.reach(around, up) + height).add(CENTRE)
   }
 
+  /** How high a place is over the skin; in it, less than nothing. */
+  high({ x, y, z }: THREE.Vector3): number {
+    const [u, v, w] = [x - MIDDLE[0], y - MIDDLE[1], z - MIDDLE[2]]
+    const far = Math.sqrt(u * u + v * v + w * w) || 1e-6
+    return far - this.reach(Math.atan2(u, w), Math.asin(v / far))
+  }
+
   /** Moves a place out until it is at least so high over the skin. */
   clear(place: THREE.Vector3, height: number): THREE.Vector3 {
     place.sub(CENTRE)

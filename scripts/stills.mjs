@@ -102,7 +102,7 @@ async function men(browser) {
 /** The picture on a button, in its own pixels. */
 const TILE = { width: 160, height: 200 }
 /** From farther off, for from near it goes out of the window. */
-const LONG = { across: 32, up: 26.5, from: 'waist' }
+const LONG = { across: 32, up: 34.5, from: 'waist' }
 /**
  * What of the person is in the picture for each kind of thing, and for some of the things: so many centimetres across,
  * their middle so far aside and up from the window's. For a whole kind the camera is turned so many degrees round to
@@ -111,16 +111,16 @@ const LONG = { across: 32, up: 26.5, from: 'waist' }
  */
 const SHOWN = {
   'view.near': { across: 28.5, up: -2.1 },
-  'view.waist': { across: 72, up: 3, from: 'waist' },
+  'view.waist': { across: 84, up: 3.5, from: 'waist' },
   'view.whole': { across: 192, up: -27, from: 'far' },
   'view.far': { across: 400, from: 'far' },
   face: { across: 22, up: -6.2 },
   hair: { across: 25, up: 2.5, turn: 32 },
   ...Object.fromEntries(['mullet', 'long', 'wavy', 'half', 'tail', 'dreads'].map((cut) => [`hair.${cut}`, LONG])),
-  'hair.half': { ...LONG, up: 28.5 },
-  ...Object.fromEntries(['afro', 'hightop', 'mohawk'].map((cut) => [`hair.${cut}`, { across: 28, up: 34, from: 'waist' }])),
+  'hair.half': { ...LONG, up: 36.5 },
+  ...Object.fromEntries(['afro', 'hightop', 'mohawk'].map((cut) => [`hair.${cut}`, { across: 28, up: 42, from: 'waist' }])),
   beard: { across: 20, up: -7, turn: 16 },
-  ...Object.fromEntries(['ducktail', 'garibaldi', 'natural'].map((beard) => [`beard.${beard}`, { across: 25, up: 21.5, from: 'waist' }])),
+  ...Object.fromEntries(['ducktail', 'garibaldi', 'natural'].map((beard) => [`beard.${beard}`, { across: 25, up: 29.5, from: 'waist' }])),
   tone: { across: 23, up: -1 },
   headwear: { across: 31.5, up: 0.25, turn: 24 },
   glasses: { across: 22, up: 0.5, aside: -1.4, turn: 18 },
@@ -128,7 +128,7 @@ const SHOWN = {
   clothes: { across: 82, up: 39, turn: 20, from: 'whole' },
 }
 /** How far off each view is in a wide window, by `framesFor` in MenScene.tsx. */
-const OFF = { near: 58, waist: 150, whole: 300, far: 1000 }
+const OFF = { near: 58, waist: 175, whole: 300, far: 1000 }
 
 /** The portrait with everything it can be given, one after another, each thing on a page of its own. */
 async function choices(browser) {

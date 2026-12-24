@@ -266,7 +266,7 @@ export const uz: Dictionary = {
   men: {
     metaTitle: 'Dilshodjon Haydarov · 3D portret',
     metaDescription: 'Dilshodjon Haydarovning uch o‘lchamli portreti: pirpiraydi, nafas oladi va sizga qaraydi.',
-    hint: 'Aylantirish uchun suring, yaqinlashtirish uchun kattalashtiring',
+    hint: 'Soch, bosh kiyim, qo‘lni suring; yonidan aylantiring',
     loading: 'Portret yuklanmoqda',
     failed: 'Bu brauzer 3D portretni ko‘rsata olmadi.',
     sceneLabel: 'Dilshodjon Haydarovning uch o‘lchamli portreti',
@@ -274,6 +274,11 @@ export const uz: Dictionary = {
     reset: 'Asl holiga qaytarish',
     redo: 'Tanlanganlarini qaytarish',
     toneNote: 'E’lon qilingan o‘lchovlarning o‘rtachasi: har bir mamlakatda teri rangi har xil odamlar yashaydi.',
+    hands: {
+      name: 'Qo‘l bilan',
+      do: { aside: 'Yonga', ruffle: 'To‘zitish', comb: 'Tarash', tilt: 'Qiyshiq', toss: 'Yechish', slide: 'Surish', raise: 'Ko‘tarish', wave: 'Silkitish', lower: 'Tushirish' },
+      did: { aside: 'Soch yonga yotqizildi', ruffle: 'Soch to‘zitildi', comb: 'Soch taraldi', tilt: 'Bosh kiyim qiyshaydi', toss: 'Yechildi', slide: 'Ko‘zoynak surildi', raise: 'Qo‘l ko‘tarildi', wave: 'Qo‘l silkidi', lower: 'Qo‘l tushirildi' },
+    },
     choose: {
       view: { name: 'Ko‘rinish', of: { near: 'Yaqindan', waist: 'Belgacha', whole: 'To‘liq bo‘y', far: '10 metrdan' } },
       hair: {
@@ -307,6 +312,7 @@ export const uz: Dictionary = {
     },
   },
   cursor: {
+    hold: 'Ushlang',
     open: 'Ochish',
     view: 'Ko‘rish',
     drag: 'Surish',

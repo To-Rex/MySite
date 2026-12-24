@@ -7,7 +7,8 @@ import type { Tie } from './menHair'
 import { hat } from './menHats'
 import { Mask } from './menMask'
 import { alive } from './menMove'
-import { BEARD_DYE, HAIR_DYE, HAT, type Dye } from './menStrands'
+import type { Off } from './menLoose'
+import { BEARD_DYE, HAIR_DYE, HAT, HATTED, type Dye, type Strands } from './menStrands'
 
 /**
  * What changes about the head of `/men`: how the hair is cut, and what is on
@@ -93,7 +94,7 @@ const SHORN = new THREE.Color(0.037, 0.037, 0.039)
 const SHADOW = new THREE.Color(0.0075, 0.0065, 0.006)
 
 /** Something that is put on, what else that means, and how that is undone when it comes off. */
-interface Worn {
+export interface Worn {
   object: THREE.Object3D
   on?: () => (() => void) | void
   /** How far up from the middle of the head it is seen to go, or down: centimetres. */
@@ -112,18 +113,49 @@ const STEPS = {
 /** The highest and the lowest of so many points, as they are seen from where the visitor stands: but for one in a thousand, for nobody steps back for a stray hair. */
 function seen(at: Float32Array): { up: number; down: number } {
   // One point in thirteen: no strand has a number of points that goes into it, so the tips are among them.
-  const y = new Float32Array(Math.ceil(at.length / 39)).map((_, i) => VISITOR.y + ((at[i * 39 + 1]! - VISITOR.y) * (VISITOR.z - 1)) / (VISITOR.z - at[i * 39 + 2]!)).sort()
+  const y = new Float32Array(Math.ceil(at.length / 39)).map((_, i) => {
+    const [high, z] = [at[i * 39 + 1]! - VISITOR.y, at[i * 39 + 2]!]
+    // In a tall window one stands farther off, and sees what is up behind the head the higher.
+    return VISITOR.y + high * (high > 0 && z < 1 ? 1 : (VISITOR.z - 1) / (VISITOR.z - z))
+  }).sort()
   const stray = Math.floor(y.length / 1000)
   return { up: Math.max(0, y[y.length - 1 - stray] ?? 0), down: Math.max(0, -(y[stray] ?? 0)) }
 }
 
 /** Hair and beards that lie on what is worn on the shoulders. */
-const FALLS = new Set<MenChoice['hair'] | MenChoice['beard']>(['flow', 'mullet', 'long', 'wavy', 'half', 'tail', 'dreads', 'ducktail', 'garibaldi', 'natural'])
+const FALLS = new Set<MenChoice['hair'] | MenChoice['beard']>(['flow', 'mullet', 'long', 'wavy', 'half', 'tail', 'dreads', 'braids', 'ducktail', 'garibaldi', 'natural'])
+
+/** Something that was put on, and as what. */
+export interface Taken {
+  as: string
+  it: Worn
+}
 
 export interface Adorned {
   /** Other clothes: where they are, in centimetres, three numbers to a place. */
   cover: (cloth: Float32Array) => void
+  /** The hair there is now, and how it is cut. */
+  hair: () => { strands: Strands; cut: MenChoice['hair'] }
+  /** What is on the head, off it into somebody's hand (menTouch.ts), on to it again, and done away with. */
+  worn: (place: Off) => Taken | null
+  release: (place: Off) => Taken | null
+  adopt: (place: Off, taken: Taken) => void
+  drop: (taken: Taken) => void
+  /** Whom to ask whether what is chosen is still lying about somewhere. */
+  lying: (ask: (place: Off, as: string) => Taken | null) => void
+  /** Makes room in the picture for what is on now. */
+  settle: () => void
   stop: () => void
+}
+
+const LOOSE = new Set<string>(['headwear', 'glasses', 'mask'] satisfies Off[])
+/** Off the head it no longer goes with it: each has a number for that of its own, on the card. */
+function apart(object: THREE.Object3D): THREE.Object3D {
+  const worn = (object.userData.worn = { value: 1 })
+  object.traverse((it) => {
+    if (it instanceof THREE.Mesh) (it.material as THREE.Material).userData.move = { worn }
+  })
+  return object
 }
 
 /** Has the head be as it is chosen, now and whenever that changes. */
@@ -134,7 +166,8 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
   /** How many times the clothes have changed. */
   let clothes = 0
   const is: Record<Place, string> = { hair: 'own 0', beard: 'none', headwear: 'none', glasses: 'none', mask: 'none' }
-  const worn: Partial<Record<Place, Pick<Worn, 'object' | 'up' | 'down'> & { off?: (() => void) | void }>> = { hair: { object: hairs.now.mesh, off: () => hairs.now.dispose() } }
+  const worn: Partial<Record<Place, Worn & { off?: (() => void) | void }>> = { hair: { object: hairs.now.mesh, off: () => hairs.now.dispose() } }
+  let lies: Parameters<Adorned['lying']>[0] = () => null
   /** Which corners of the skin are how dark for the hair on them. */
   const shaded = (row: number, much: Uint8Array | null) => {
     const grown = figure.head.geometry.attributes.grown as THREE.BufferAttribute
@@ -181,11 +214,12 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
     headwear: ({ headwear }) => {
       if (headwear === 'none') return null
       const { root: object, edge } = hat(headwear, figure.skull())
+      // Over its edge, which is level across and goes up or down towards the front, the hair lies flat.
+      const crown = (object.userData.crown = new THREE.Vector4(0, 1, edge(0) - edge(1), edge(0)))
       const on = () => {
-        // Over its edge, which is level across and goes up or down towards the front, the hair lies flat.
-        HAT.crown.value.set(0, 1, edge(0) - edge(1), edge(0))
-        HAT.covered.value = 1
-        return () => void (HAT.covered.value = 0)
+        HAT.crown.value.copy(crown)
+        HATTED.is = true
+        return () => void (HATTED.is = false)
       }
       return { object, on, up: Infinity }
     },
@@ -202,6 +236,27 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
     },
   }
 
+  const put = (place: Place, as: string, it: Worn | null) => {
+    const was = worn[place]
+    if (was) {
+      root.remove(was.object)
+      was.off?.()
+      drop(was.object)
+    }
+    worn[place] = it ? { ...it, off: it.on?.() } : undefined
+    if (it) root.add(it.object)
+    is[place] = as
+  }
+  const settle = () => {
+    // Hair is pressed flat under a hat, and what it is tied with is not.
+    const tie = hairs.now.mesh.getObjectByName('tie')
+    if (tie) tie.visible = !worn.headwear
+    for (const way of ['up', 'down'] as const) {
+      const far = Math.max(...Object.values(worn).map((it) => it?.[way] ?? 0))
+      ROOM[way] = STEPS[way].find(([most]) => far <= most)![1]
+    }
+    changed()
+  }
   /** The hair in the photographs is black, and seen on the skin: not under any other, whatever is chosen but not on yet. */
   const bare = () => void (CROPPED.bared.value = is.hair.startsWith('own ') && menChoice().dye === 'own' ? 0 : 1)
 
@@ -229,31 +284,22 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
     // The button is seen to be pressed first: what follows is work.
     await new Promise((soon) => requestAnimationFrame(() => setTimeout(soon)))
     if (gone) return
-    const next = await Promise.all(due.map(async (place) => [place, await make[place](choice)] as const))
+    const next = await Promise.all(
+      due.map(async (place) => {
+        const found = LOOSE.has(place) ? lies(place as Off, wanted[place])?.it : null
+        const it = found ?? (await make[place](choice))
+        if (it && !found && LOOSE.has(place)) apart(it.object)
+        return [place, it] as const
+      }),
+    )
     const all = new THREE.Group()
-    for (const [, it] of next) if (it) all.add(it.object)
+    // What was lying about is in the room, and stays there.
+    for (const [, it] of next) if (it && it.object.parent !== root) all.add(it.object)
     if (!gone) await compile(all, () => gone)
     if (gone) return drop(all)
-    for (const [place, it] of next) {
-      const was = worn[place]
-      if (was) {
-        root.remove(was.object)
-        was.off?.()
-        drop(was.object)
-      }
-      worn[place] = it ? { ...it, off: it.on?.() } : undefined
-      if (it) root.add(it.object)
-      is[place] = wanted[place]
-    }
+    for (const [place, it] of next) put(place, wanted[place], it)
     bare()
-    // Hair is pressed flat under a hat, and what it is tied with is not.
-    const tie = hairs.now.mesh.getObjectByName('tie')
-    if (tie) tie.visible = headwear === 'none'
-    for (const way of ['up', 'down'] as const) {
-      const far = Math.max(...Object.values(worn).map((it) => it?.[way] ?? 0))
-      ROOM[way] = STEPS[way].find(([most]) => far <= most)![1]
-    }
-    changed()
+    settle()
   }
   // One thing after another, however fast the buttons are pressed: what was passed over meanwhile is never made.
   let [busy, again] = [false, false]
@@ -276,6 +322,27 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
       void barber.cover(cloth)
       void go()
     },
+    hair: () => ({ strands: hairs.now, cut: is.hair.split(' ')[0] as MenChoice['hair'] }),
+    worn: (place) => {
+      const it = worn[place]
+      return it ? { as: is[place], it } : null
+    },
+    release: (place) => {
+      const it = worn[place]
+      if (!it) return null
+      it.off?.()
+      worn[place] = undefined
+      const as = is[place]
+      is[place] = 'none'
+      return { as, it: { ...it } }
+    },
+    adopt: (place, { as, it }) => {
+      put(place, as, it)
+      settle()
+    },
+    drop: ({ it }) => drop(it.object),
+    lying: (ask) => void (lies = ask),
+    settle,
     stop: () => {
       gone = true
       stop()

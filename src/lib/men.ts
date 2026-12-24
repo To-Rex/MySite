@@ -68,12 +68,14 @@ export function toneOf(tone: MenChoice['tone']): [number, number, number] {
 const FIRST = Object.fromEntries(Object.entries(CHOICES).map(([what, all]) => [what, all[0]])) as MenChoice
 let choice = FIRST
 const listeners = new Set<() => void>()
+/** The page, which shows more than what was chosen. Nobody who sees to a choice listens for that: one that failed would wake itself, for ever. */
+const watching = new Set<() => void>()
 
 export const menChoice = () => choice
 
 export function chooseMen(change: Partial<MenChoice>) {
   choice = { ...choice, ...change }
-  listeners.forEach((tell) => tell())
+  for (const set of [listeners, watching]) set.forEach((tell) => tell())
 }
 
 export function onMenChoice(listener: () => void) {
@@ -81,30 +83,66 @@ export function onMenChoice(listener: () => void) {
   return () => void listeners.delete(listener)
 }
 
-export const useMenChoice = () => useSyncExternalStore(onMenChoice, menChoice)
+function onMenShown(listener: () => void) {
+  watching.add(listener)
+  return () => void watching.delete(listener)
+}
 
-/** Whether the person is as the page opened with them, wherever they are looked at from: a colour for no beard is seen by nobody. */
-export const asTheyAre = (now: MenChoice) => (Object.keys(FIRST) as Choosable[]).every((what) => what === 'view' || now[what] === FIRST[what] || (what === 'tint' && now.beard === 'none'))
+export const useMenChoice = () => useSyncExternalStore(onMenShown, menChoice)
+
+/** What a hand can do to the person, and a button for whoever does not drag: none of it is a choice, for it leaves off where it likes. */
+export const DEEDS = {
+  hair: ['aside', 'ruffle', 'comb'],
+  headwear: ['tilt', 'toss'],
+  glasses: ['slide', 'toss'],
+  mask: ['toss'],
+  clothes: ['raise', 'wave', 'lower'],
+} as const satisfies Partial<Record<Kind, readonly string[]>>
+export type Handled = keyof typeof DEEDS
+/** What is not there, or stays as it is whatever a hand does: hair that is shorn or tied. */
+const FIRM: readonly string[] = ['none', 'bald', 'buzz', 'bun', 'tail', 'braids']
+export const handled = (what: Kind, { [what]: value }: MenChoice): what is Handled => what in DEEDS && !FIRM.includes(value)
+export type Deed = (typeof DEEDS)[Handled][number]
+/** The last is no button's: everything is picked up and combed. */
+export type Done = Deed | 'tidy'
+const doers = new Set<(deed: Done, what?: Handled) => boolean>()
+/** Says whether it could be done: a hat that is still being made is not on yet. */
+export const doMen = (deed: Done, what?: Handled) => [...doers].map((does) => does(deed, what)).some(Boolean)
+export function onMenDeed(does: (deed: Done, what?: Handled) => boolean) {
+  doers.add(does)
+  return () => void doers.delete(does)
+}
+/** Whether hands have left anything otherwise than it was cut or put on. */
+let touched = false
+export const touchedMen = () => touched
+export function setMenTouched(now: boolean) {
+  if (now === touched) return
+  touched = now
+  watching.forEach((tell) => tell())
+}
+
+/** But for where they are looked at from; and a colour for no beard is seen by nobody. */
+const chosen = () => (Object.keys(FIRST) as Choosable[]).some((what) => what !== 'view' && choice[what] !== FIRST[what] && !(what === 'tint' && choice.beard === 'none'))
+/** Whether the person is as the page opened with them, wherever they are looked at from. */
+const asTheyAre = () => !touched && !chosen()
+export const useAsTheyAre = () => useSyncExternalStore(onMenShown, asTheyAre)
 /** What was undone last. */
 let undone: MenChoice | null = null
 export const wasUndone = () => undone !== null
-/** Undoes all that was chosen; and pressed again, that: it is many choices, and one button among others. */
+/** Undoes all that was chosen; and pressed again, that: it is many choices, and one button among others. What hands have done is not brought back, and undoing only that forgets no choices. */
 export function resetMen() {
-  const next = asTheyAre(choice) ? undone : FIRST
-  undone = next === FIRST ? choice : null
+  const next = asTheyAre() ? undone : FIRST
+  if (next !== FIRST) undone = null
+  else if (chosen()) undone = choice
+  doMen('tidy')
   if (next) chooseMen({ ...next, view: choice.view })
 }
 
-/** Who is still at work on what was chosen last. Not told to them, who listen for choices: one that failed would wake itself, for ever. */
+/** Who is still at work on what was chosen last. */
 const waiting = new Set<string>()
-const watching = new Set<() => void>()
 export function setMenWaiting(who: string, busy: boolean) {
   if (busy === waiting.has(who)) return
   waiting[busy ? 'add' : 'delete'](who)
   watching.forEach((tell) => tell())
 }
-function onMenWaiting(listener: () => void) {
-  watching.add(listener)
-  return () => void watching.delete(listener)
-}
-export const useMenWaiting = () => useSyncExternalStore(onMenWaiting, () => waiting.size > 0)
+export const useMenWaiting = () => useSyncExternalStore(onMenShown, () => waiting.size > 0)

@@ -2,13 +2,14 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { act, renderHook } from '@testing-library/react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Barber, type Answered, type Asked, type Skin } from '@/components/three/menBarber'
 import { readHead, tufts, type Figure } from '@/components/three/menFigure'
 import { hire } from '@/components/three/menHire'
 import { keepDressed } from '@/components/three/menWear'
-import { asTheyAre, chooseMen, menChoice, resetMen, wasUndone } from '@/lib/men'
+import { chooseMen, menChoice, onMenDeed, resetMen, setMenTouched, useAsTheyAre, wasUndone } from '@/lib/men'
 
 /** What /men does when something does not come: it is tried again once and not for ever, and nobody waits for good. */
 
@@ -114,10 +115,16 @@ describe('undoing what was chosen', () => {
   const FIRST = { ...menChoice() }
 
   it('does not count where the person is looked at from, nor the colour of a beard that is not there', () => {
-    chooseMen({ view: 'far', beard: 'full', tint: 'blond' })
-    expect(asTheyAre(menChoice())).toBe(false)
-    chooseMen({ beard: 'none' })
-    expect(asTheyAre(menChoice())).toBe(true)
+    const { result: same } = renderHook(useAsTheyAre)
+    act(() => chooseMen({ view: 'far', beard: 'full', tint: 'blond' }))
+    expect(same.current).toBe(false)
+    act(() => chooseMen({ beard: 'none' }))
+    expect(same.current).toBe(true)
+    // What a hand has done counts, though nothing was chosen.
+    act(() => setMenTouched(true))
+    expect(same.current).toBe(false)
+    act(() => setMenTouched(false))
+    expect(same.current).toBe(true)
   })
 
   it('brings it back when it is pressed again', () => {
@@ -129,5 +136,19 @@ describe('undoing what was chosen', () => {
     resetMen()
     expect(menChoice()).toEqual(was)
     expect(wasUndone()).toBe(false)
+  })
+
+  it('does not forget it when only what hands did is undone after it', () => {
+    // As the scene does: whatever hands left is put right.
+    const deaf = onMenDeed(() => (setMenTouched(false), true))
+    chooseMen({ beard: 'full' })
+    resetMen()
+    setMenTouched(true)
+    resetMen()
+    expect(menChoice().beard).toBe('none')
+    expect(wasUndone()).toBe(true)
+    resetMen()
+    expect(menChoice().beard).toBe('full')
+    deaf()
   })
 })

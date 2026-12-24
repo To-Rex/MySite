@@ -265,7 +265,7 @@ export const en: Dictionary = {
   men: {
     metaTitle: 'Dilshodjon Haydarov · 3D portrait',
     metaDescription: 'A three-dimensional portrait of Dilshodjon Haydarov that blinks, breathes and looks at you.',
-    hint: 'Drag to turn, zoom to come closer',
+    hint: 'Drag the hair, a hat or a hand; drag beside them to turn',
     loading: 'Loading the portrait',
     failed: 'This browser could not show the 3D portrait.',
     sceneLabel: 'A three-dimensional portrait of Dilshodjon Haydarov',
@@ -273,6 +273,11 @@ export const en: Dictionary = {
     reset: 'Back to how I am',
     redo: 'Bring back what I chose',
     toneNote: 'An average of published measurements: every country has people of every tone.',
+    hands: {
+      name: 'By hand',
+      do: { aside: 'Aside', ruffle: 'Ruffle', comb: 'Comb', tilt: 'Tilt', toss: 'Take off', slide: 'Slide', raise: 'Raise', wave: 'Wave', lower: 'Lower' },
+      did: { aside: 'Hair swept aside', ruffle: 'Hair ruffled', comb: 'Hair combed', tilt: 'Hat tilted', toss: 'Taken off', slide: 'Glasses moved', raise: 'Hand raised', wave: 'Waved', lower: 'Hand lowered' },
+    },
     choose: {
       view: { name: 'View', of: { near: 'Close', waist: 'Waist up', whole: 'Full figure', far: 'From 10 m' } },
       hair: {
@@ -306,6 +311,7 @@ export const en: Dictionary = {
     },
   },
   cursor: {
+    hold: 'Hold',
     open: 'Open',
     view: 'View',
     drag: 'Drag',

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useI18n } from '@/i18n/context'
-import { CHOICES, DOTS, DYES, KINDS, chooseMen, useMenChoice, useMenWaiting, type Kind, type MenChoice } from '@/lib/men'
+import { CHOICES, DOTS, DYES, KINDS, chooseMen, handled, useMenChoice, useMenWaiting, type Deed, type Kind, type MenChoice } from '@/lib/men'
 import { menChoicePicture } from '@/lib/menFiles'
 import { cn } from '@/lib/cn'
 import { prefersReducedMotion } from '@/hooks/useReducedMotion'
+import { MenDeeds } from '@/sections/MenDeeds'
 
 /** A line drawing of each, on a sheet of 24 by 24 like the site's other icons. */
 const DRAWN: Record<Kind, string> = {
@@ -58,6 +59,8 @@ export function MenWardrobe() {
   const { name, of } = t.men.choose[open]
   const colour = DOTS[open]
   const chosen = choice[open]
+  /** What was done last, and the how manieth thing that is: the same thing done again is said again. */
+  const [did, setDid] = useState<{ deed: Deed; at: number } | null>(null)
 
   // Pictures that open do so at the one that was chosen, and what is chosen stays in sight, however it was: a line of colours can come in under it and take of its room.
   const pictures = useRef<HTMLFieldSetElement>(null)
@@ -132,6 +135,10 @@ export function MenWardrobe() {
       </fieldset>
       {colour && !(open === 'beard' && choice.beard === 'none') && <Colours of={colour} choice={choice} />}
       {open === 'tone' && <p className="men-note">{t.men.toneNote}</p>}
+      {handled(open, choice) && <MenDeeds of={open} onDone={(deed) => setDid((last) => ({ deed, at: (last?.at ?? 0) + 1 }))} />}
+      <p role="status" className="sr-only">
+        {did && <span key={did.at}>{t.men.hands.did[did.deed]}</span>}
+      </p>
     </div>
   )
 }

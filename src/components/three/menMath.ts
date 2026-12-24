@@ -72,6 +72,27 @@ export class Round {
   }
 }
 
+/** How high what is worn on the shoulders reaches at each place seen from above, for long hair to lie on. */
+export class Shoulders {
+  private top = new Float32Array(56 * 32).fill(-60)
+
+  constructor(cloth: Float32Array) {
+    const { top } = this
+    for (let i = 0; i < cloth.length; i += 3) {
+      const [x, z] = [Math.floor(cloth[i]! + 28), Math.floor(cloth[i + 2]! + 16)]
+      for (let a = Math.max(0, x - 1); a <= Math.min(55, x + 1); a++) for (let b = Math.max(0, z - 1); b <= Math.min(31, z + 1); b++) top[b * 56 + a] = Math.max(top[b * 56 + a]!, cloth[i + 1]!)
+    }
+  }
+
+  at(x: number, z: number): number {
+    const u = clamp(x + 27.5, 0, 54.99)
+    const v = clamp(z + 15.5, 0, 30.99)
+    const [i, j] = [Math.floor(u), Math.floor(v)]
+    const at = (a: number, b: number) => this.top[b * 56 + a]!
+    return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j)
+  }
+}
+
 /** Blurs a grid over all directions so many times: near the poles its cells are narrow, and more of them are as far. */
 function spread(grid: Float32Array, times: number): Float32Array<ArrayBuffer> {
   let from = new Float32Array(grid)

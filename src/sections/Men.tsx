@@ -7,7 +7,7 @@ import { MenStage, type StageState } from '@/components/three/MenStage'
 import { MenWardrobe } from '@/sections/MenWardrobe'
 import type { Frame } from '@/components/three/MenScene'
 import { supportsWebGL } from '@/hooks/useDeviceTier'
-import { asTheyAre, resetMen, useMenChoice, wasUndone } from '@/lib/men'
+import { resetMen, useAsTheyAre, wasUndone } from '@/lib/men'
 import { menProgress, onMenProgress } from '@/lib/menFiles'
 
 /** How much of the portrait has come, while a picture of it stands in. */
@@ -30,10 +30,12 @@ function Loading() {
 /** Undoes all that was chosen, and pressed again brings it back. Nothing is seen of it while there is nothing to undo, but it keeps its place, and whoever is on it theirs. */
 function Reset() {
   const { t } = useI18n()
-  const again = asTheyAre(useMenChoice())
+  const again = useAsTheyAre()
   const label = again ? t.men.redo : t.men.reset
+  const idle = again && !wasUndone()
   return (
-    <button type="button" onClick={resetMen} disabled={again && !wasUndone()} aria-label={label} title={label} data-cursor="link" className="glass inline-flex h-11 w-11 items-center justify-center rounded-full transition-opacity duration-300 disabled:opacity-0">
+    // Not `disabled`, which would take the focus from whoever has just pressed it.
+    <button type="button" onClick={resetMen} aria-disabled={idle} tabIndex={idle ? -1 : 0} aria-label={label} title={label} data-cursor="link" className="glass inline-flex h-11 w-11 items-center justify-center rounded-full transition-opacity duration-300 aria-disabled:pointer-events-none aria-disabled:opacity-0 aria-disabled:focus-visible:opacity-40">
       <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable={false} className={again ? '-scale-x-100' : undefined}>
         <path d="M4.5 9.5A8 8 0 1 1 4 13M4.3 4.8v4.9h4.9" />
       </svg>

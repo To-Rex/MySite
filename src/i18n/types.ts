@@ -1,4 +1,4 @@
-import type { Choosable, MenChoice } from '@/lib/men'
+import type { Choosable, Deed, MenChoice } from '@/lib/men'
 /**
  * In switcher order. `oz` — Uzbek in the new 28-letter Latin alphabet, derived
  * from `uz` by `newLatin.ts` rather than translated — is the default and comes
@@ -267,6 +267,8 @@ export interface Dictionary {
     redo: string
     /** What the skin tones are. */
     toneNote: string
+    /** What can be done to the person by hand: the buttons that do the same, what they are together, and what a screen reader is told was done. */
+    hands: { name: string; do: Record<Deed, string>; did: Record<Deed, string> }
     /**
      * What can be changed about the person, by the names lib/men.ts has for it. A button is 51 px wide on many
      * phones: a longer word has a soft hyphen in it, for browsers know where to break one in few of these languages.
@@ -274,6 +276,8 @@ export interface Dictionary {
     choose: { [K in Choosable]: { name: string; of: Record<MenChoice[K], string> } }
   }
   cursor: {
+    /** Over something that a hand can take hold of. */
+    hold: string
     open: string
     view: string
     drag: string

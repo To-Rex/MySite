@@ -1,6 +1,6 @@
 import { groomBeard, type Beard, type Bearded } from './menBeard'
-import { Shoulders, facing, groom, overlaid, shade, type Cut, type Head, type Styled } from './menHair'
-import { Round } from './menMath'
+import { facing, groom, lit, locked, overlaid, shade, type Cut, type Head, type Styled } from './menHair'
+import { Round, Shoulders } from './menMath'
 
 /** The head as it is in the file, in centimetres: its skin, and the hair as it was measured. */
 export interface Skin {
@@ -35,10 +35,16 @@ export class Barber {
 
   hair = (name: Cut, share: number): Styled => groom(name, this.head, share)
 
+  /** For a hand in the hair: which lock each strand is in. */
+  locks = (at: Float32Array, knots: number, name: Cut): Int32Array => locked(name, at, knots)
+
+  /** How hidden each point of it is, now that a hand has been there. */
+  lit = (at: Float32Array<ArrayBuffer>, knots: number) => (this.head.lit?.much.length === at.length / 3 / knots ? lit(at, knots, this.head.lit, this.head) : null)
+
   beard = (name: Beard, share: number, masked: boolean, hair: Cut): Bearded => groomBeard(name, this.head, share, masked, hair)
 }
 
 /** What he can be asked for, and what he is given for it. */
-export type Trade = Pick<Barber, 'looks' | 'cover' | 'hair' | 'beard'>
+export type Trade = Pick<Barber, 'looks' | 'cover' | 'hair' | 'locks' | 'lit' | 'beard'>
 export type Asked = { id: number } & ({ skin: Skin } | { [K in keyof Trade]: { call: K; given: Parameters<Trade[K]> } }[keyof Trade])
 export type Answered = { id: number; made?: unknown; error?: string }

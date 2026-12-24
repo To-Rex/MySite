@@ -1,5 +1,5 @@
 import type { MenChoice } from '@/lib/men'
-import { MIDDLE, clamp, hills, hypot, lerp, own, smoothstep, type Round, type Vec } from './menMath'
+import { MIDDLE, clamp, hills, hypot, lerp, own, smoothstep, type Round, type Shoulders, type Vec } from './menMath'
 import type { Groom, Ribbons } from './menStrands'
 
 /**
@@ -118,27 +118,6 @@ export class Near {
       if (far < least) [least, best] = [far, it]
     })
     return best
-  }
-}
-
-/** How high what is worn on the shoulders reaches at each place seen from above, for long hair to lie on. */
-export class Shoulders {
-  private top = new Float32Array(56 * 32).fill(-60)
-
-  constructor(cloth: Float32Array) {
-    const { top } = this
-    for (let i = 0; i < cloth.length; i += 3) {
-      const [x, z] = [floor(cloth[i]! + 28), floor(cloth[i + 2]! + 16)]
-      for (let a = max(0, x - 1); a <= min(55, x + 1); a++) for (let b = max(0, z - 1); b <= min(31, z + 1); b++) top[b * 56 + a] = max(top[b * 56 + a]!, cloth[i + 1]!)
-    }
-  }
-
-  at(x: number, z: number): number {
-    const u = clamp(x + 27.5, 0, 54.99)
-    const v = clamp(z + 15.5, 0, 30.99)
-    const [i, j] = [floor(u), floor(v)]
-    const at = (a: number, b: number) => this.top[b * 56 + a]!
-    return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j)
   }
 }
 
@@ -411,12 +390,12 @@ export function curl(at: Float32Array, knots: number, wide: (t: number, i: numbe
   }
 }
 
-/** Of all the roots so many that none is nearer to another than that. */
+/** Of all the roots so many that none is nearer to another than that: from the middle of the forehead on, each beside the ones before, and the skin shows between them nowhere more than elsewhere. */
 function spaced({ at, out, much, corners, shares, count }: Roots, apart: number): Roots {
   const near = new Near(at, 3, apart)
   const kept: number[] = []
-  for (let n = 0; n < count; n++) {
-    const i = (n * 7919) % count
+  const first = (i: number) => hypot(at[i * 3]!, at[i * 3 + 1]! - 12.5, at[i * 3 + 2]! - 8.5)
+  for (const i of Array.from({ length: count }, (_, i) => i).filter((i) => much[i]! > 0.35).sort((p, q) => first(p) - first(q))) {
     const [x, y, z] = [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]
     const next = near.to(x, y, z)
     if (next >= 0 && hypot(at[next * 3]! - x, at[next * 3 + 1]! - y, at[next * 3 + 2]! - z) < apart) continue
@@ -504,7 +483,7 @@ function among(cells: Float32Array, x: number, y: number, z: number): number {
  * is; and how much at the least, whatever side it is looked at from. `thick`:
  * how many strands across one another leave next to nothing of either.
  */
-export function bury(at: Float32Array, knots: number, thick: number, ground: Ground): Pick<Groom, 'deep' | 'shut'> {
+export function bury(at: Float32Array, knots: number, thick: number, ground: Ground): Required<Pick<Groom, 'deep' | 'shut'>> {
   const points = at.length / 3
   let cells = new Float32Array(CX * CY * CZ)
   const key = (x: number, y: number, z: number) => clamp(floor((z - LZ) / CELL), 0, CZ - 1) * CX * CY + clamp(floor((y - LY) / CELL), 0, CY - 1) * CX + clamp(floor((x - LX) / CELL), 0, CX - 1)
@@ -585,6 +564,8 @@ export interface Head extends Ground {
   grown: Uint8Array<ArrayBuffer>
   /** The hair as it was measured: root, bend and tip of each. */
   own: Float32Array
+  /** Of the cut it has now: none where that is as it was measured, which hides nothing. */
+  lit?: Lit | null
 }
 
 interface Style {
@@ -602,6 +583,8 @@ interface Style {
   apart?: number
   /** How many strands across one another leave next to no light. */
   thick?: number
+  /** How far a hair that keeps to no lock stands off: 1 as straight hair does. */
+  loose?: number
   tie?: Tie
 }
 
@@ -653,9 +636,11 @@ const long = (hair: Hair, line: Float32Array, o: number, knots: number, ground: 
 const halves = (x: number) => (x < 0 ? 0 : 1)
 /** What of a mullet is left long, for the border of it is no line. */
 const behind = (x: number, y: number, z: number) => smoothstep(-z + 0.1 * abs(x), -1, 3.4) > 0.5 + 0.4 * hills(x * 0.8, y * 0.8, z * 0.8, 78)
-const FALLING: Partial<Ribbons> = { children: 3, bends: 12, width: 0.02, spread: 0.28, gather: 0.75, stray: 0.05, uneven: 0.12 }
+const FALLING: Partial<Ribbons> = { children: 3, bends: 14, early: 1.8, width: 0.02, spread: 0.28, gather: 0.75, stray: 0.05, uneven: 0.12 }
 
 const KNOT: Vec = [0, 14.6, -4.6]
+/** Points of a strand to there; with the rest of them it is wound into a bun. */
+const WOUND = 9
 /** A tail drawn high, and then over the shoulder: one that hangs down the back is not seen. */
 const OVER: Vec[] = [[0, 13.4, -7.4], [0.3, 14.7, -9.7], [2, 13.8, -11.7], [5, 9.8, -12], [8.2, 4.1, -10], [9.9, -2.4, -6.4], [9.9, -8.6, -1.6], [9.2, -14.4, 4.2], [8.6, -20, 8], [8.2, -24.2, 10.2]]
 /** Square to every part of that, or nearly. */
@@ -675,11 +660,8 @@ function onward(line: Vec[], t: number, c: number): number {
   const [p, a, b, q] = [max(0, i - 1), i, i + 1, min(line.length - 1, i + 2)].map((k) => line[k]![c]!) as [number, number, number, number]
   return a + 0.5 * f * (b - p + f * (2 * p - 5 * a + 4 * b - q + f * (3 * (a - b) + q - p)))
 }
-/** A braid along the head: rows so far from each other, and one crossing in so many centimetres. */
-const ROW = 0.2
-const CROSSING = 1.15
 
-const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
+const STYLES: Record<Exclude<Cut, 'own' | 'braids'>, Style> = {
   bald: { dense: 70, knots: 2, shade: 0.3, ribbons: { children: 1, bends: 2, width: 0.008 }, thick: 4000, comb: (hair, line, o, knots) => stubble(hair, line, o, knots, 0.05) },
   buzz: { dense: 95, knots: 3, shade: 0.9, ribbons: { children: 3, bends: 2 }, where: fade(0.25), thick: 900, comb: (hair, line, o, knots) => stubble(hair, line, o, knots, lerp(0.08, 0.5, faded(hair.y, hair.z)) + 0.15 * hair.top) },
   crew: {
@@ -736,6 +718,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     dense: 60,
     knots: 8,
     shade: 2,
+    ribbons: { bends: 8 },
     comb: (hair, line, o, knots, ground) => {
       const { x, z, top, lot, inside } = hair
       if (top < 0.08) return sides(hair, line, o, knots, ground, 1.3)
@@ -757,7 +740,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     dense: 70,
     knots: 9,
     shade: 2,
-    ribbons: { shine: 0.09, stray: 0.015, spread: 0.12 },
+    ribbons: { bends: 9, shine: 0.09, stray: 0.015, spread: 0.12 },
     // Nothing but a shade at the sides: what is left on top is seen to end.
     where: (_, y, z) => (y + 0.12 * z > 8.4 ? 1 : 0.5 * faded(y, z) + 0.12),
     comb: (hair, line, o, knots, ground) => {
@@ -766,7 +749,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
       const [front, crown] = [smoothstep(z, 1, 8), smoothstep(-z, -1, 5)]
       const even = 0.5 + 0.5 * hills(x * 0.5, y * 0.5, z * 0.5, 77)
       const high = 0.3 + 0.3 * even + 0.12 * lot(2) + 1.35 * front * (0.7 + 0.3 * even)
-      lay(line, o, knots, ground, hair, [x * 0.03, 0, -1], 11 * (0.85 + 0.2 * lot(1)) * lerp(1, 0.55, crown), (t) => 0.1 + high * sin(PI * min(1, 0.06 + t * 1.25)) ** 0.7 + 0.25 * min(1, t * 6))
+      lay(line, o, knots, ground, hair, [x * 0.03, 0, -1], 11 * (0.85 + 0.2 * lot(1)) * lerp(1, 0.55, crown), (t) => 0.1 + high * sin(PI * min(1, 0.06 + t * 1.25)) ** 0.7 + 0.25 * min(1, t * 6) * (1 - t))
     },
     then: (at, knots, top) => {
       gather(at, knots, locks(at, knots, 1), (t, i) => 0.35 * min(1, t * 3) * top[i]!)
@@ -777,6 +760,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     dense: 60,
     knots: 8,
     shade: 2,
+    ribbons: { bends: 8 },
     where: fade(0.4),
     comb: (hair, line, o, knots, ground) => {
       const { y, z, top, lot } = hair
@@ -875,7 +859,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     dense: 40,
     knots: 14,
     shade: 2,
-    ribbons: { children: 4, bends: 13, spread: 0.22, gather: 0.7, stray: 0.07, uneven: 0.15 },
+    ribbons: { children: 4, bends: 17, early: 1.2, spread: 0.22, gather: 0.7, stray: 0.07, uneven: 0.15 },
     comb: (hair, line, o, knots, ground) => {
       const { x, y, z, out, up, lot } = hair
       const front = smoothstep(z, 1, 8)
@@ -908,7 +892,9 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
       const each = hills(x * 0.8, y * 0.8, z * 0.8, 7)
       if (!behind(x, y, z)) {
         if (top < 0.08) return sides(hair, line, o, knots, ground, 1.8)
-        return lay(line, o, knots, ground, hair, [each * 0.8, 0, 0.8], lerp(1.8, 5, top) * (0.7 + 0.45 * lot(1)), (t) => 0.1 + (0.7 + 0.9 * lot(2) + 0.4 * each) * top * sin(PI * min(1, 0.12 + t * 0.8)))
+        // Forward in front, and to where the long hair begins it lies back with that.
+        const on = smoothstep(z, 0, 4.5)
+        return lay(line, o, knots, ground, hair, [each * 0.8, -0.35 * (1 - on), lerp(-0.7, 0.8, on)], lerp(1.8, 5, top) * (0.7 + 0.45 * lot(1)), (t) => 0.1 + (0.7 + 0.9 * lot(2) + 0.4 * each) * top * sin(PI * min(1, 0.12 + t * 0.8)))
       }
       const end = -12 + 6 * lot(3) ** 2 + 2.4 * hills(x * 0.6, y * 0.6, z * 0.6, 73)
       fall(line, o, knots, ground, hair, { length: 30, first: [out[0], out[1] + 0.3, out[2]], way: [x * 0.05, 0, -1], comb: 0.7, hold: 5, weight: 0.95, stiff: 0.6, high: 0.3 + 1.2 * smoothstep(up, 0, 1.1) * (0.5 + 0.6 * lot(2)), end: (_x, py) => py < end })
@@ -937,7 +923,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     knots: 22,
     shade: 2,
     thick: 140,
-    ribbons: { ...FALLING, bends: 18, stray: 0.09 },
+    ribbons: { ...FALLING, bends: 36, early: 1.1, stray: 0.09 },
     comb: (hair, line, o, knots, ground) => long(hair, line, o, knots, ground, -20, 1.7),
     then: (at, knots) => {
       gather(at, knots, locks(at, knots, 2.2, halves), (t) => 0.55 * t)
@@ -947,21 +933,22 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
   },
   bun: {
     dense: 44,
-    knots: 22,
+    knots: 28,
     shade: 2,
-    ribbons: { children: 4, bends: 21, spread: 0.16, gather: 0.5, stray: 0.03 },
+    // It turns most at the end.
+    ribbons: { children: 3, bends: 28, early: 0.8, spread: 0.16, gather: 0.5, stray: 0.03 },
     comb: (hair, line, o, knots, ground) => {
       const { lot } = hair
-      const half = 9
-      pull(line, o, half, ground, hair, KNOT, 0.16 + 0.45 * lot(2))
-      // Round and round, over itself: each on a circle of its own about the middle of the bun.
-      const [tilt, start, far] = [(lot(5) - 0.5) * 1.5, atan2(hair.x, hair.z) + PI, 2 + 0.65 * lot(6)]
+      pull(line, o, WOUND, ground, hair, KNOT, 0.16 + 0.45 * lot(2))
+      // Round and round, a lock at a time: each on a circle of its own, and all of the circles are a ball.
+      const lock = floor(hair.x / 1.3) * 7 + floor(hair.y / 1.3) * 131 + floor(hair.z / 1.3) * 977
+      const [up, tilt, aslant] = [lerp(-0.8, 0.95, clamp(own(lock, 51) + 0.12 * (lot(5) - 0.5), 0, 1)), (own(lock, 52) - 0.5) * 0.7, (own(lock, 53) - 0.5) * 0.7]
+      const [start, far, wide] = [atan2(hair.x, hair.z) + PI, 2.15 + 0.45 * own(lock, 54) + 0.12 * lot(6), sqrt(1 - up * up)]
       const middle: Vec = [KNOT[0], KNOT[1] + 1.35, KNOT[2] - 0.5]
-      for (let k = half; k < knots; k++) {
-        const angle = start + ((k - half) / (knots - half)) * PI * 2 * (1.15 + 0.5 * lot(7))
-        const up = sin(angle * 0.5 + tilt * 3) * 0.75 + tilt * 0.35
-        const wide = sqrt(max(0.05, 1 - (up * 0.8) ** 2))
-        line.set([middle[0] + sin(angle) * far * wide, middle[1] + up * far * 0.72, middle[2] + cos(angle) * far * wide], o + k * 3)
+      for (let k = WOUND; k < knots; k++) {
+        const angle = start + ((k - WOUND) / (knots - WOUND)) * PI * 2 * (1.15 + 0.5 * lot(7))
+        const [u, w] = [sin(angle) * wide, cos(angle) * wide]
+        line.set([middle[0] + u * far, middle[1] + (up + u * tilt + w * aslant) * far * 0.84, middle[2] + w * far], o + k * 3)
       }
     },
     then: (at, knots) => gather(at, knots, locks(at, knots, 0.6), (t) => 0.7 * smoothstep(t, 0, 0.3) * (1 - 0.5 * smoothstep(t, 0.4, 0.6))),
@@ -970,15 +957,15 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
   },
   half: {
     dense: 38,
-    knots: 22,
+    knots: 28,
     shade: 2,
     thick: 160,
-    ribbons: { ...FALLING, bends: 20, stray: 0.08 },
+    ribbons: { ...FALLING, bends: 32, early: 1, stray: 0.08 },
     comb: (hair, line, o, knots, ground) => {
       if (hair.y < 7.2 + 0.12 * hair.z) return long(hair, line, o, knots, ground, -14, 0.8)
       STYLES.bun.comb(hair, line, o, knots, ground)
       // Two thirds of a bun, for there is less in it.
-      for (let i = o + 9 * 3; i < o + knots * 3; i += 3) for (let c = 0; c < 3; c++) line[i + c] = KNOT[c]! + (line[i + c]! - KNOT[c]!) * 0.72
+      for (let i = o + WOUND * 3; i < o + knots * 3; i += 3) for (let c = 0; c < 3; c++) line[i + c] = KNOT[c]! + (line[i + c]! - KNOT[c]!) * 0.72
     },
     then: (at, knots) => {
       const up = (i: number) => (at[i * knots * 3 + 1]! > 7.2 + 0.12 * at[i * knots * 3 + 2]! ? 1 : 0)
@@ -1022,10 +1009,10 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     tie: { at: [HIGH[0], HIGH[1] + 0.35, HIGH[2] - 0.7], way: [0.05, 0.75, -0.9], radius: 0.95 },
   },
   curly: {
-    dense: 45,
-    knots: 16,
+    dense: 42,
+    knots: 22,
     shade: 2,
-    ribbons: { children: 5, bends: 15, spread: 0.12, gather: 1.2, stray: 0.05 },
+    ribbons: { children: 4, bends: 22, early: 1, width: 0.014, spread: 0.12, gather: 1.2, stray: 0.05 },
     where: fade(0.45),
     comb: (hair, line, o, knots, ground) => {
       const { x, y, z, out, top, lot } = hair
@@ -1042,6 +1029,7 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
     dense: 50,
     knots: 14,
     shade: 2,
+    loose: 0.5,
     ribbons: { children: 4, bends: 11, width: 0.0135, spread: 0.3, gather: 1.6, stray: 0.16 },
     thick: 420,
     comb: ({ x, y, z, out, lot }, line, o, knots) => {
@@ -1065,105 +1053,70 @@ const STYLES: Record<Exclude<Cut, 'own'>, Style> = {
   },
   hightop: {
     dense: 60,
-    knots: 14,
+    knots: 22,
     shade: 2,
     thick: 420,
-    ribbons: { children: 4, bends: 11, width: 0.0135, spread: 0.24, gather: 1.5, stray: 0.14 },
+    loose: 0.3,
+    ribbons: { children: 3, bends: 18, early: 1, width: 0.0135, spread: 0.26, gather: 1.5, stray: 0.14 },
     where: fade(0.3),
     comb: (hair, line, o, knots) => {
       const { x, y, z, lot } = hair
       if (y + 0.1 * z + 0.3 * hills(x, y, z, 66) < 8.6) return stubble(hair, line, o, knots, lerp(0.08, 0.5, faded(y, z)))
       // Its walls stand upright, and it is shorn level above.
-      const [ex, ey, ez] = [clamp(x * 1.12, -7.7, 7.7), lerp(y, 18.5 - 0.05 * x * x * 0.35, 0.5 + 0.5 * lot(1) ** 0.35), clamp(z * 1.08, -8.2, 9.2)]
+      const [ex, ez] = [clamp(x * 1.12, -7.7, 7.7), clamp(z * 1.08, -8.2, 6.8)]
+      const ey = lerp(y, 18.8 - 0.018 * x * x - 0.2 * max(0, ez), 0.5 + 0.5 * lot(1) ** 0.35)
       for (let k = 0; k < knots; k++) {
         const t = k / (knots - 1)
         line.set([lerp(x, ex, min(1, t * 2.5)), lerp(y, ey, t), lerp(z, ez, min(1, t * 2.5))], o + k * 3)
       }
     },
-    then: (at, knots, top) => {
-      gather(at, knots, locks(at, knots, 0.7), (t, i) => 0.4 * t * top[i]!)
-      curl(at, knots, (t, i) => 0.24 * min(1, t * 4) * (0.7 + 0.6 * own(i, 41)) * top[i]!, 1.2, 1, 0.5)
+    then: (at, knots) => {
+      const tall = Float32Array.from({ length: at.length / knots / 3 }, (_, i) => smoothstep(at[(i * knots + knots - 1) * 3 + 1]! - at[i * knots * 3 + 1]!, 0.6, 2.5))
+      gather(at, knots, locks(at, knots, 0.7), (t, i) => 0.4 * t * tall[i]!)
+      curl(at, knots, (t, i) => 0.26 * min(1, t * 4) * (0.7 + 0.6 * own(i, 41)) * tall[i]!, 1.5, 1, 0.5)
     },
   },
   dreads: {
     dense: 14,
-    apart: 1.8,
+    apart: 1.7,
     knots: 34,
-    shade: 1.7,
+    shade: 0.9,
     thick: 2.6,
     // Each a rope a centimetre across, felted of so many hairs.
-    ribbons: { rope: true, children: 340, bends: 6, width: 0.016, spread: 0.5, shine: 0.022, sheen: 0.004 },
+    ribbons: { rope: true, children: 480, bends: 6, width: 0.016, feeds: [0.4, 0, 1.2], spread: 0.5, gather: 0.55, stray: 1, uneven: 0.18, shine: 0.022, sheen: 0.004 },
     comb: (hair, line, o, knots, ground) => {
       const { x, y, z, out, up, lot } = hair
       const front = smoothstep(z, -3, 6)
       const end = -13.5 + 8 * (lot(3) - 0.5)
       const side = x < 0 ? -1 : 1
       // All of them back off the face, and over the ears.
-      fall(line, o, knots, ground, hair, { length: 46, first: [out[0] * 0.8 + side * 0.4 * front, out[1] * 0.7 + 0.15, out[2] * 0.5], way: [side * 0.85 * front + 0.9 * hills(x * 0.4, y * 0.4, z * 0.4, 56) - x * 0.06 * (1 - front), 0.1, -1], comb: 1, hold: 8 + 5 * front, weight: 0.85, stiff: 0.66, high: 0.6 + 1.6 * smoothstep(up, 0, 1.1) * lot(2), end: (_x, py) => py < end })
+      fall(line, o, knots, ground, hair, { length: 46, first: [out[0] * 0.8 + side * 0.4 * front, out[1] * 0.7 + 0.15, out[2] * 0.5], way: [side * 0.6 * front + 0.9 * hills(x * 0.4, y * 0.4, z * 0.4, 56) - x * 0.06 * (1 - front), 0.1, -1], comb: 1, hold: 8 + 5 * front, weight: 0.85, stiff: 0.66, high: 0.6 + 1.6 * smoothstep(up, 0, 1.1) * lot(2), end: (_x, py) => py < end })
       for (let k = 2; k < knots; k++) for (let c = 0; c < 3; c++) line[o + k * 3 + c]! += 0.55 * hills(k * 0.21, lot(31 + c) * 90, lot(34) * 90, 57) * smoothstep(k, 3, 9)
     },
     then: (at, knots, _top, ground) => pile(at, knots, 0.98, ground),
-  },
-  braids: {
-    dense: 80,
-    knots: 30,
-    shade: 1.1,
-    ribbons: { children: 2, bends: 29, spread: 0.05, gather: 1, stray: 0.015 },
-    // Combed out of the way between the rows, and the skin shows there.
-    where: (x, y, z) => {
-      const [u, v, w] = [x - MX, y - MY, z - MZ]
-      const row = asin(clamp(u / hypot(u, v, w), -1, 1)) / ROW
-      return abs(row) > 4.5 ? 0.25 : 1 - smoothstep(abs(row - Math.round(row)), 0.36, 0.44)
-    },
-    comb: (hair, line, o, knots, { skull }) => {
-      const { x, y, z, lot } = hair
-      const [u, v, w] = [x - MX, y - MY, z - MZ]
-      const far = hypot(u, v, w)
-      const row = Math.round(asin(clamp(u / far, -1, 1)) / ROW)
-      if (abs(row) > 4) return stubble(hair, line, o, knots, 0.12)
-      const aside = row * ROW
-      // How far back over the head it is: from the forehead over the top down to the nape, and there it hangs.
-      const from = atan2(v, w) < -PI / 2 ? atan2(v, w) + PI * 2 : atan2(v, w)
-      const nape = PI + 0.62 - 0.1 * abs(row)
-      const [third, r, a] = [floor(lot(5) * 3), 0.2 * sqrt(lot(6)), lot(7) * PI * 2]
-      const length = from + 1.1 > nape ? (nape - from) * 9.2 + 9 * (0.75 + 0.3 * lot(1)) : 6.5
-      for (let k = 0; k < knots; k++) {
-        const t = k / (knots - 1)
-        const s = from * 9.2 + length * t
-        const on = min(s / 9.2, nape)
-        const hangs = max(0, s - nape * 9.2)
-        const angle = (s / CROSSING) * PI + (third * PI * 2) / 3
-        // Three locks, each going over the next: a figure of eight across.
-        const full = lerp(0.3, 1, smoothstep(s, 6.8, 10.5))
-        const across = (0.42 * sin(angle) + r * cos(a)) * full
-        const high = 0.1 + (0.18 + 0.12 * sin(angle * 2) + 0.7 * r * sin(a)) * full
-        const [sa, ca] = [sin(aside), cos(aside)]
-        const reach = skull.reach(atan2(sa, ca * cos(on)), asin(clamp(ca * sin(on), -1, 1))) + high
-        const into = smoothstep(t, 0, 0.16)
-        const px = MX + sa * reach + across * (hangs ? 1 : 1 - 0.2 * abs(sa))
-        const py = MY + ca * sin(on) * reach - hangs
-        const pz = MZ + ca * cos(on) * reach - 0.5 * hangs * Math.exp(-hangs / 4)
-        line.set([lerp(x, px, into), lerp(y, py, into), lerp(z, pz, into)], o + k * 3)
-      }
-    },
   },
   mohawk: {
     dense: 95,
     knots: 7,
     shade: 1,
-    where: (x, y, z) => (abs(x) < 2.6 ? 1 : 0.3 + 0.3 * faded(y, z)),
+    ribbons: { shine: 0.075, sheen: 0.005 },
+    where: (x, y, z) => (abs(x) < 2.4 ? 1 : 0.3 + 0.3 * faded(y, z)),
     comb: (hair, line, o, knots) => {
       const { x, y, z, out, lot } = hair
-      if (abs(x) > 2.6 + 0.3 * (lot(9) - 0.5) || y < -1) return stubble(hair, line, o, knots, 0.14)
+      if (abs(x) > 2.4 + 0.5 * (lot(9) - 0.5) || y < -1) return stubble(hair, line, o, knots, 0.14)
+      const front = smoothstep(z, 3, 8.5)
       const up = out[1] + 0.12
-      const size = min(lerp(3, 5.2, smoothstep(y + 0.5 * z, 2, 13)) * (0.8 + 0.25 * lot(1)), (19.2 - y) / max(0.3, up))
-      const fan = 0.45 * hills(x * 0.7, y * 0.5, z * 0.7, 63)
+      // Low over the forehead and highest over the crown, and every tuft of it ends for itself.
+      const tuft = floor((atan2(y - MY, z - MZ) * 9.5) / 1.1) * 2 + (x < 0 ? 0 : 1)
+      const size = min(lerp(3, 5.4, smoothstep(y + 0.5 * z, 2, 13)) * (1 - 0.45 * front), (19.2 - 0.28 * max(0, z) - y) / max(0.3, up)) * (0.62 + 0.3 * own(tuft, 66) + 0.08 * lot(1))
+      const fan = 0.36 * hills(x * 0.9, y * 0.8, z * 0.9, 63)
       for (let k = 0; k < knots; k++) {
         const t = k / (knots - 1)
-        line.set([x * (1 - 0.28 * t) + fan * size * t * t, y + up * size * t, z + (out[2] + 0.1) * size * t], o + k * 3)
+        // Its two sides lean on each other.
+        line.set([x * (1 - 0.85 * t ** 0.8) + fan * size * t * t, y + up * size * t, z + (out[2] * (1 - 0.5 * front) + 0.1) * size * t], o + k * 3)
       }
     },
-    then: (at, knots) => gather(at, knots, locks(at, knots, 1.15, (x) => (abs(x) < 2.7 ? 0 : 1)), (t, i) => (abs(at[i * knots * 3]!) < 2.6 ? (0.45 + 0.45 * own(i, 9)) * t : 0)),
+    then: (at, knots) => gather(at, knots, locks(at, knots, 0.95, (x) => (abs(x) < 2.7 ? 0 : 1)), (t, i) => (abs(at[i * knots * 3]!) < 2.65 ? (0.55 + 0.4 * own(i, 9)) * t : 0)),
   },
 }
 
@@ -1198,29 +1151,122 @@ function measured(head: Head, share: number): Styled {
   return { groom: { knots, at, deep }, ribbons: {}, scalp: grown.slice(), shade: 0.8 }
 }
 
+/** Rows of braids lie so far from each other, as parts of a turn about the middle of the head, so many to either side; and once round is so many centimetres of one. */
+const ROW = 0.19
+const ROWS = 7
+const PLAIT = 2.1
+
+/** Rows of braids, each of three ropes: from the first hair on its way over the head down to the nape, taking up what grows beside it, and there they hang. */
+function plaited(head: Head): Styled {
+  const { rest, index, normals, grown, skull, shoulders } = head
+  const knots = 120
+  const roots = strew(rest, index, normals, (_x, _y, _z, on, by) => (grown[on[0]]! * by[0] + grown[on[1]]! * by[1] + grown[on[2]]! * by[2] > 150 ? 8 : 0), 8).at
+  const rows = Array.from({ length: 2 * ROWS + 1 }, (_, i) => i - ROWS)
+  const at = new Float32Array(rows.length * 3 * knots * 3)
+  rows.forEach((row, n) => {
+    // Side by side over the head, and closer and closer behind the ears.
+    const aside = (on: number) => row * ROW * (1 - 0.45 * smoothstep(on, 2.2, 3.7))
+    let on = PI / 2
+    for (let i = 0; i < roots.length; i += 3) {
+      const [u, v, w] = [roots[i]! - MX, roots[i + 1]! - MY, roots[i + 2]! - MZ]
+      const here = atan2(v, w)
+      if (v > 0 && here < on && abs(asin(u / hypot(u, v, w)) - aside(here)) < ROW * 0.2) on = here
+    }
+    // The middle of it, a quarter of a centimetre at a time.
+    const line: number[] = []
+    const step = 0.25
+    for (const nape = PI + 0.72; on < nape; ) {
+      const [s, c] = [sin(aside(on)), cos(aside(on))]
+      const far = skull.reach(atan2(s, c * cos(on)), asin(c * sin(on)))
+      line.push(MX + s * far, MY + c * sin(on) * far, MZ + c * cos(on) * far)
+      on += step / c / far
+    }
+    for (let k = 0, down = 0; k < (5 + 2 * own(n, 55)) / step; k++) {
+      const [x, y, z] = line.slice(-3) as Vec
+      down = min(1, down + 0.12)
+      const next: Vec = [x + (x - line.at(-6)!) * (1 - down), y + lerp(y - line.at(-5)!, -step, down), z + (z - line.at(-4)!) * (1 - down)]
+      // On the neck, and on what is worn about it.
+      const [u, v, w] = [next[0] - MX, next[1] - MY, next[2] - MZ]
+      const far = hypot(u, v, w)
+      const lack = next[1] > -9 ? skull.reach(atan2(u, w), asin(v / far)) + 0.15 - far : 0
+      if (lack > 0) [next[0], next[2]] = [next[0] + (u / far) * lack, next[2] + (w / far) * lack]
+      if (shoulders && next[1] < shoulders.at(next[0], next[2]) + 0.5) break
+      line.push(...next)
+    }
+    const path = Float32Array.from(line)
+    const points = path.length / 3
+    for (let rope = 0; rope < 3; rope++) {
+      for (let k = 0; k < knots; k++) {
+        const s = (k / (knots - 1)) * (points - 1)
+        const p = min(points - 2, floor(s))
+        across(path, points, p, N, B)
+        const angle = ((s * step) / PLAIT + rope / 3) * PI * 2 + row
+        // Each goes over the next to the middle, and under it back: a figure of eight. It begins with a few hairs, and ends with fewer.
+        const full = lerp(0.3, 1, smoothstep(s * step, 0, 2.4)) * lerp(0.45, 1, smoothstep((points - 1 - s) * step, 0, 2))
+        const [side, high] = [0.37 * sin(angle) * full, 0.05 + (0.1 + 0.14 * sin(2 * angle)) * full]
+        for (let c = 0; c < 3; c++) at[((n * 3 + rope) * knots + k) * 3 + c] = lerp(path[p * 3 + c]!, path[p * 3 + 3 + c]!, s - p) + B[c]! * side + N[c]! * high
+      }
+    }
+  })
+  head.lit = { thick: 6, much: new Float32Array(rows.length * 3).fill(1) }
+  return {
+    groom: { knots, at, ...lit(at, knots, head.lit, head) },
+    ribbons: { rope: true, solid: true, children: 420, bends: 12, width: 0.016, feeds: [0.45, 0.78, 0.9], spread: 0.225, gather: 0.45, stray: 0.25, uneven: 0.05, shine: 0.03, sheen: 0.004 },
+    scalp: grown.slice(),
+    shade: 0.6,
+  }
+}
+
 /** How much a haircut has left before the ears, where a beard begins. */
-export const sideburn = (name: Cut) => (name === 'own' ? 1 : name === 'bald' ? 0 : (STYLES[name].where?.(7.8, 2, 2) ?? 1))
+export const sideburn = (name: Cut) => (name === 'own' ? 1 : name === 'bald' ? 0 : name === 'braids' ? 0.25 : (STYLES[name].where?.(7.8, 2, 2) ?? 1))
+
+const strays = (i: number) => own(i, 61) < 0.035
 
 /** The first hairs of all are short ones, each ending sooner on the way it was combed; and here and there one keeps to no lock. `much`: how many of all that could grow by the side of one do. */
-function loosen(at: Float32Array, knots: number, count: number, out: Float32Array, much: (i: number) => number) {
+function loosen(at: Float32Array, knots: number, count: number, out: Float32Array, loose: number, much: (i: number) => number) {
   for (let i = 0; i < count; i++) {
     const root = i * knots * 3
     const part = lerp(0.1 + 0.4 * own(i, 8), 1, min(1, much(i)))
     // From the tip down, for each point is made of two before it.
     if (part < 0.98) for (let k = knots - 1; k > 0; k--) for (let c = 0, a = min(knots - 2, floor(k * part)); c < 3; c++) at[root + k * 3 + c] = lerp(at[root + a * 3 + c]!, at[root + (a + 1) * 3 + c]!, k * part - a)
-    if (own(i, 61) > 0.035) continue
+    if (!strays(i)) continue
     const tip = root + (knots - 1) * 3
     const long = hypot(at[tip]! - at[root]!, at[tip + 1]! - at[root + 1]!, at[tip + 2]! - at[root + 2]!)
-    const far = min(1.3, 0.16 * long) * own(i, 62) ** 1.5
+    const far = loose * min(1.3, 0.16 * long) * own(i, 62) ** 1.5
     for (let k = 1; k < knots; k++) for (let c = 0; c < 3; c++) at[root + k * 3 + c] = min(c === 1 ? 19.4 : 99, at[root + k * 3 + c]! + (out[i * 3 + c]! + 1.6 * (own(i, 63 + c) - 0.5)) * far * (k / (knots - 1)) ** 1.5)
   }
 }
 
+/** Hair that falls gathers in broader locks than hair that stands, and ropes keep to themselves: centimetres. */
+const LOCK: Partial<Record<Cut, number>> = { long: 0.9, wavy: 0.9, half: 0.9, dreads: 1.6 }
+/** For a hand in it (menComb.ts): which strand is in the middle of the lock that each is in. */
+export const locked = (name: Cut, at: Float32Array, knots: number): Int32Array => locks(at, knots, LOCK[name] ?? 0.7, halves)
+
+/** What there is to know of a cut to say how hidden each point of it is, wherever a hand has put it since. */
+export interface Lit {
+  thick: number
+  /** How many of all the hairs that could grow by the side of each strand do. */
+  much: Float32Array
+}
+export function lit(at: Float32Array<ArrayBuffer>, knots: number, { thick, much }: Lit, ground: Ground): Required<Pick<Groom, 'deep' | 'shut'>> {
+  const { deep, shut } = bury(at, knots, thick, ground)
+  for (let p = 0; p < deep.length; p++) {
+    const i = floor(p / knots)
+    // The first hairs of all stand in the light, down to where they grow;
+    deep[p]! *= lerp(smoothstep(much[i]!, 0.35, 0.95), 1, smoothstep((p % knots) / knots, 0.1, 0.6))
+    // and one that keeps to no lock is a hair, and no part of the body of it.
+    if (strays(i)) shut[p] = 0
+  }
+  return { deep, shut }
+}
+
 /** The head with its hair that way. `share` of the strands there would be, for whoever has less to draw them with. */
 export function groom(name: Cut, head: Head, share = 1): Styled {
+  head.lit = null
   if (name === 'own') return measured(head, share)
+  if (name === 'braids') return plaited(head)
   const { rest, index, normals, grown } = head
-  const { dense, knots, where = () => 1, comb, then, thick = 180, ribbons = {}, shade, tie, apart } = STYLES[name]
+  const { dense, knots, where = () => 1, comb, then, thick = 180, loose = 1, ribbons = {}, shade, tie, apart } = STYLES[name]
   // Ropes are as many on every card.
   if (apart) share = 1
   const strewn = strew(rest, index, normals, (x, y, z, corners, by) => {
@@ -1239,11 +1285,10 @@ export function groom(name: Cut, head: Head, share = 1): Styled {
     comb({ lot: (k) => own(i, k), x, y, z, out: [out[i * 3]!, out[i * 3 + 1]!, out[i * 3 + 2]!], up, top, inside: smoothstep(y + 0.35 * z, 13.4, 15) }, at, i * knots * 3, knots, head)
   }
   then?.(at, knots, tops, head)
-  if (!apart) loosen(at, knots, count, out, (i) => much[i]! / max(0.01, where(from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!)))
+  if (!apart) loosen(at, knots, count, out, loose, (i) => much[i]! / max(0.01, where(from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!)))
   const scalp = grown.map((v, i) => v * where(rest[i * 3]!, rest[i * 3 + 1]!, rest[i * 3 + 2]!))
-  const { deep, shut } = bury(at, knots, thick * share, head)
-  // The first hairs of all stand in the light, down to where they grow.
-  for (let p = 0; p < deep.length; p++) deep[p]! *= lerp(smoothstep(much[floor(p / knots)]!, 0.35, 0.95), 1, smoothstep((p % knots) / knots, 0.1, 0.6))
+  head.lit = { thick: thick * share, much }
+  const { deep, shut } = lit(at, knots, head.lit, head)
   return { groom: { knots, at, deep, shut }, ribbons: { sheen: 0.0025, solid: true, ...ribbons }, scalp, shade, tie }
 }
 
