@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { CHOICES, type Face } from '@/lib/men'
 import { menFacesFile, menFoldsFile } from '@/lib/menFiles'
 import { finite } from '@/lib/scroll'
-import { EYES_AT, FOLDS, FORWARD, LOOKED_AT, VISITOR, lidPoints, lookAt, paint, still, unpack, type Figure, type Grown, type Tables, type Vec } from './menFigure'
+import { EYES_AT, FOLDS, FORWARD, LOOKED_AT, VISITOR, lidPoints, lookAt, paint, still, unpack, type Figure, type Grown, type Tables } from './menFigure'
+import type { Vec } from './menMath'
 import { MOVE, alive, fleshShade } from './menMove'
 
 /**

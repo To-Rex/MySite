@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { MenChoice } from '@/lib/men'
-import { SHADED, wool } from './menFigure'
+import { wool } from './menFigure'
+import { SHADED } from './menLight'
 import { alive } from './menMove'
 import { drawn, sheet, toward, type Skull } from './menShape'
 

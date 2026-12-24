@@ -531,13 +531,17 @@
   translate: -50% -50%;
 }
 @media (orientation: portrait) {
+  :root {
+    /* How high the sheet with the pictures to choose from is: `sheetOf` in MenScene.tsx leaves room for it. */
+    --sheet: clamp(260px, 43svh, 336px);
+  }
   .men-still img {
-    /* A centimetre of it on the window; and in the picture, 40 across, there is room for a hat under the uppermost 64 of its 760 pixels. */
-    --cm: min(100vw / 28.7, max(8.5px, (100svh - 342px) / 30.6), 100svh / 39.94);
-    top: 64px;
-    width: calc(40 * var(--cm));
+    /* A centimetre of it on the window; and in the picture, 42.2 across, the hair begins under the uppermost 16 of its 760 pixels. */
+    --cm: min(100vw / 28.7, (100svh - 30px - var(--sheet)) / 26.6, 100svh / 39.94);
+    top: 16px;
+    width: calc(42.2 * var(--cm));
     height: auto;
-    translate: -50% -8.42%;
+    translate: -50% -2.105%;
     mask: linear-gradient(to top, transparent, #000 12%) intersect, linear-gradient(to right, transparent, #000 8% 92%, transparent);
   }
 }
@@ -545,58 +549,290 @@ body:has(.men-stage[data-ready='true']) .men-still {
   opacity: 0;
   transition: opacity 0.3s 0.5s;
 }
-/* The jumper goes out of the light before it reaches the name written over it. */
-.men-scrim {
-  background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent) 86%, transparent);
+
+/* Pulled down by its sheet, the page would load anew, without what was chosen. */
+html:has(.men-stage) {
+  overscroll-behavior-y: none;
 }
-/* A row that runs off the side of a phone, and says so by fading there. */
-.men-row {
+
+/* What is written about it. Beside the portrait where the window is wide; in a tall one the face takes all of the width,
+   and the words run up its edges; in a low one there is room for a name at the top. */
+.men-words {
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+/* From nearer than that the face is behind them. */
+.men-words[data-frame='close'] {
+  opacity: 0;
+}
+.men-words[data-frame='close'] a {
+  visibility: hidden;
+}
+.men-words h1 {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.men-meanwhile {
+  font-size: 0.875rem;
+  color: var(--fg-2);
+}
+.men-credit a {
+  pointer-events: auto;
+  color: var(--fg-2);
+  text-underline-offset: 4px;
+}
+.men-credit a:hover {
+  text-decoration: underline;
+}
+.men-corners {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
   display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
+  justify-content: space-between;
+  padding: max(1rem, env(safe-area-inset-top)) var(--gutter) 0;
+  pointer-events: none;
 }
-@media (orientation: portrait), (max-height: 619.98px) {
-  .men-row {
-    mask-image: linear-gradient(to right, transparent, #000 0.75rem calc(100% - 0.75rem), transparent);
+.men-corners > div {
+  display: flex;
+  gap: 0.5rem;
+}
+.men-corners > div > * {
+  pointer-events: auto;
+}
+@media (orientation: portrait) {
+  .men-corners {
+    padding-inline: 1rem;
+  }
+  .men-corners > div {
+    flex-direction: column;
+  }
+  /* Read from the bottom up, between the buttons and the sheet, and smaller where that is not far. */
+  .men-words {
+    --room: calc(100svh - 7.25rem - var(--sheet));
+  }
+  .men-words h1,
+  .men-credit {
+    position: fixed;
+    z-index: 10;
+    top: 7.25rem;
+    bottom: var(--sheet);
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .men-words h1 {
+    left: 0.6rem;
+    font-size: min(1rem, var(--room) / 10);
+    line-height: 1.5rem;
+  }
+  .men-credit {
+    right: 0.35rem;
+    font-size: min(0.6rem, var(--room) / 18);
+  }
+  .men-credit a {
+    padding-block: 0.4rem;
+  }
+  .men-role {
+    display: none;
+  }
+  .men-meanwhile {
+    position: fixed;
+    z-index: 10;
+    inset: auto var(--gutter) 4rem;
+    margin-inline: auto;
+    padding: 0.5rem 0.9rem;
+    border-radius: 1.4rem;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
   }
 }
-/* A thing that can be chosen: the portrait with it, before paper light enough for black hair, and its name along the bottom. */
-.men-tile {
-  position: relative;
-  flex: none;
-  overflow: hidden;
-  width: 4.5rem;
-  aspect-ratio: 4 / 5;
-  border-radius: 0.9rem;
-  background: radial-gradient(circle at 50% 35%, #a6a9b1, #5c5f67);
-  cursor: pointer;
+@media (orientation: portrait), (max-height: 619.98px) {
+  /* Hair, a brim or a shoulder can be behind them. */
+  .men-words h1,
+  .men-credit {
+    text-shadow: 0 0 0.15rem var(--bg), 0 0 0.5rem var(--bg);
+  }
 }
-[data-theme='light'] .men-tile {
-  background: radial-gradient(circle at 50% 35%, #f3f1ee, #c6c2bc);
+/* Said once, over the hair and not the face, or under the chin: it leaves by itself. */
+@media (orientation: portrait), (max-height: 619.98px) {
+  .men-hint {
+    position: fixed;
+    z-index: 10;
+    display: grid;
+    place-content: center;
+    min-height: 2.75rem;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid var(--glass-border);
+    border-radius: 1.4rem;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    font-size: 0.72rem;
+    line-height: 1.25;
+    text-align: center;
+    animation: men-gone 0.5s 7s both;
+  }
+}
+@media (orientation: portrait) {
+  .men-hint {
+    top: 1rem;
+    inset-inline: 4.5rem;
+  }
+}
+@keyframes men-gone {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 @media (orientation: landscape) and (max-height: 619.98px) {
-  .men-tile {
-    width: 4rem;
+  :root {
+    /* How wide the two columns are, with the portrait between them. */
+    --kinds: clamp(7.5rem, 26vw, 12rem);
+    --pictures: clamp(9.5rem, 27.5vw, 12.75rem);
+  }
+  .men-words h1 {
+    position: fixed;
+    z-index: 10;
+    top: max(1rem, env(safe-area-inset-top));
+    left: calc(var(--gutter) + 7rem);
+    font-size: min(1rem, 3.2vw);
+    line-height: 2.75rem;
+  }
+  .men-role {
+    display: none;
+  }
+  .men-meanwhile {
+    position: fixed;
+    z-index: 10;
+    top: 40%;
+    left: var(--gutter);
+    max-width: 24ch;
+  }
+  .men-hint {
+    bottom: 0.75rem;
+    left: calc(var(--gutter) + var(--kinds) + 0.5rem);
+    right: calc(var(--gutter) + var(--pictures) + 0.5rem);
+    width: fit-content;
+    margin-inline: auto;
+  }
+  .men-credit {
+    position: fixed;
+    z-index: 10;
+    bottom: 0.2rem;
+    left: calc(var(--gutter) + 0.5rem);
+    font-size: 0.6rem;
   }
 }
 @media (orientation: landscape) and (min-height: 620px) {
-  /* Beside the portrait: larger in a larger window, in line with the header where the ear of the turning head leaves room. */
-  .men-wardrobe {
-    --wide: clamp(12rem, min(50vw - var(--gutter) - 23svh, max(18rem, 32svh)), 24rem);
-    width: var(--wide);
-    right: max(var(--gutter), min(50vw - 39rem, 50vw - 27svh - var(--wide)));
+  .men-words {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    max-width: var(--container);
+    margin-inline: auto;
+    padding-inline: var(--gutter);
   }
-  .men-row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    overflow: visible;
+  .men-words h1 {
+    font-size: clamp(1.7rem, 4vw, 3.6rem);
+    letter-spacing: -0.045em;
+    line-height: 0.92;
   }
-  .men-tile {
-    width: auto;
+  .men-words h1 span {
+    display: block;
+  }
+  .men-role {
+    max-width: 22ch;
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+    color: var(--fg-2);
+  }
+  /* As tall whichever of the three it is, so that the name above stays where it is. */
+  .men-hint,
+  .men-meanwhile {
+    min-height: 3rem;
+    margin-top: 0.75rem;
+  }
+  .men-hint {
+    max-width: 24ch;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--fg-2);
+  }
+  .men-credit {
+    max-width: 24ch;
+    font-size: 0.68rem;
+  }
+  .men-credit a {
+    display: inline-block;
+    padding-block: 0.25rem;
   }
 }
+
+/* What can be changed, and the pictures of what to: a sheet under the portrait where the window is tall, a column beside
+   it where it is wide, and one each side of it where it is low. */
+.men-wardrobe {
+  position: fixed;
+  z-index: 20;
+}
+.men-kinds {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  pointer-events: auto;
+}
+.men-kinds button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  border-radius: 1rem;
+  font-size: 0.65rem;
+  line-height: 1.15;
+  transition: background-color 0.2s, color 0.2s;
+}
+.men-choices {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  /* Of one row of them, however large the letters of what is about it. */
+  min-height: 5.25rem;
+}
+/* It scrolls, and fades away at the bottom to say so. As much larger all round as the ring about what is chosen, and no higher than the pictures are: beside a wide portrait what is under them is the portrait. */
+.men-row {
+  position: absolute;
+  inset: -4px -4px auto;
+  max-height: calc(100% + 8px);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.3rem, 1fr));
+  /* As high as the pictures are: left to itself it makes all the rows fit. */
+  grid-auto-rows: max-content;
+  gap: 6px;
+  padding: 4px 4px 18px;
+  scroll-padding-block: 4px 18px;
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+/* A thing that can be chosen: the portrait with it, and its name along the bottom. */
+.men-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.8rem;
+  background: #82858d;
+  cursor: pointer;
+}
 /* All over the tile, though nothing is seen of it: a finger that feels for it finds it where the picture is. */
-.men-tile input {
+.men-tile input,
+.men-colours input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -608,31 +844,30 @@ body:has(.men-stage[data-ready='true']) .men-still {
 /* A hair's breadth larger, or the edge of the next picture shows where a tile's width is no whole number of pixels. */
 .men-tile img {
   width: 100%;
-  height: 100%;
+  aspect-ratio: 4 / 5;
   object-fit: cover;
   scale: 1.02;
 }
 /* Both lie over the button: a press on them that slips would drag the one or mark the other. */
-.men-tile :is(img, span) {
+.men-tile :is(img, span),
+.men-colours i {
   pointer-events: none;
 }
 .men-tile span {
   position: absolute;
   inset: auto 0 0;
-  padding: 1rem 0.1rem 0.3rem;
+  padding: 1rem 1px 0.25rem;
   background: linear-gradient(to top, rgb(0 0 0 / 0.78) 35%, transparent);
   color: #fff;
-  font-size: 0.66rem;
+  font-size: 0.6rem;
   font-weight: 500;
   line-height: 1.12;
   text-align: center;
-  hyphens: auto;
-  overflow-wrap: anywhere;
 }
 .men-tile:hover {
   outline: 1px solid var(--fg-3);
 }
-/* In two parts, for in a low window it lies over the jumper, which is as black as the ring. */
+/* In two parts, for beside the portrait it lies over the jumper, which is as black as the ring. */
 .men-tile:has(:checked) {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
@@ -654,6 +889,164 @@ body:has(.men-stage[data-ready='true']) .men-still {
 @media (prefers-reduced-motion: reduce) {
   .men-choices[aria-busy='true'] label:has(:checked) {
     opacity: 0.55;
+  }
+}
+.men-colours {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--across), 1fr);
+  min-width: 0;
+  pointer-events: auto;
+}
+.men-colours label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 1.75rem;
+  cursor: pointer;
+}
+/* The line about it is what a black one and a white one are both seen by. */
+.men-colours i {
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1px solid #767676;
+  border-radius: 50%;
+  forced-color-adjust: none;
+}
+.men-colours label:hover i {
+  outline: 1px solid var(--fg-3);
+  outline-offset: 2px;
+}
+.men-colours label:has(:checked) i {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.men-colours label:has(:focus-visible) i {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.men-named {
+  position: absolute;
+  padding: 0.2rem 0.6rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 0.65rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.men-note {
+  font-size: 0.62rem;
+  line-height: 1.3;
+  color: var(--fg-2);
+}
+@media (orientation: portrait) {
+  .men-wardrobe {
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 36rem;
+    height: var(--sheet);
+    margin-inline: auto;
+    padding: 6px 12px max(8px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border-2);
+    border-radius: 1.4rem 1.4rem 0 0;
+    background: var(--bg);
+  }
+  .men-named {
+    right: 0;
+    /* Over the sheet, beside the neck. */
+    bottom: calc(var(--sheet) - max(8px, env(safe-area-inset-bottom)));
+  }
+}
+@media (max-width: 340px) {
+  .men-kinds button {
+    font-size: 0.6rem;
+  }
+}
+@media (orientation: landscape) {
+  .men-wardrobe {
+    pointer-events: none;
+  }
+  .men-kinds,
+  .men-colours,
+  .men-note {
+    padding: 0.35rem;
+    border: 1px solid var(--glass-border);
+    border-radius: 1.25rem;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+  }
+  .men-note {
+    padding: 0.5rem 0.75rem;
+  }
+  .men-named {
+    right: calc(100% + 0.5rem);
+    bottom: 0.4rem;
+  }
+}
+@media (orientation: landscape) and (max-height: 619.98px) {
+  .men-wardrobe {
+    inset: 4.25rem var(--gutter) 0.5rem;
+    display: grid;
+    grid-template: 'kinds . pictures' minmax(5.25rem, 1fr) 'kinds . colours' auto / var(--kinds) minmax(0, 1fr) var(--pictures);
+    row-gap: 8px;
+  }
+  .men-kinds {
+    grid-area: kinds;
+    grid-template-columns: 1fr 1fr;
+    align-self: start;
+    max-height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  /* All five rows of them, over the credit, in a window that is hardly higher than they are. */
+  .men-kinds button {
+    min-height: min(2.75rem, (100svh - 6.75rem) / 5);
+  }
+  .men-choices {
+    grid-area: pictures;
+  }
+  .men-colours,
+  .men-note {
+    grid-area: colours;
+  }
+  .men-colours {
+    grid-template-columns: repeat(auto-fill, minmax(1.5rem, 1fr));
+    padding-inline: 0.15rem;
+  }
+}
+@media (orientation: landscape) and (min-height: 620px) {
+  /* As far to the right as the tip of a hat's brim comes while the head turns, where there is room for that. */
+  .men-wardrobe {
+    --wide: clamp(12rem, 50vw - var(--gutter) - 23svh, 22rem);
+    top: max(5rem, 50svh - 19rem);
+    right: max(var(--gutter), min(50vw - 39rem, 50vw - 41svh - var(--wide)));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: var(--wide);
+    height: min(100svh - 7rem, 38rem);
+  }
+  .men-kinds {
+    grid-template-columns: repeat(auto-fit, minmax(3.8rem, 1fr));
+  }
+  .men-kinds button {
+    min-height: 3.25rem;
+    font-size: 0.7rem;
+  }
+  .men-row {
+    grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+    gap: 8px;
+  }
+  .men-tile span {
+    font-size: 0.66rem;
+  }
+}
+/* Where the page or its letters are made so large that there is no room for all of it: under all windows of the usual size, and letters over the usual sixteen pixels. */
+@media (orientation: portrait) and (width < calc(1000rem - 16100px)), (orientation: landscape) and (max-height: 17rem), (orientation: landscape) and (min-height: 620px) and (max-height: 29rem) {
+  .men-wardrobe {
+    overflow: hidden auto;
+    scrollbar-width: none;
   }
 }
 .men-stage {

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { HeadFile, Vec } from './menFigure'
+import { AROUND, MIDDLE, Round, UPWARD } from './menMath'
 
 /**
  * What the things worn on the head of `/men` are made with: how far out the
@@ -7,47 +7,7 @@ import type { HeadFile, Vec } from './menFigure'
  * cut for it fits it; and sheets and bars bent into shape.
  */
 
-/** Everything on the head is told as a direction from here and a height over the skin. */
-export const MIDDLE: Vec = [0, 4.5, 1.6]
-const AROUND = 72
-const UPWARD = 36
-
-export class Skull {
-  private far: Float32Array
-
-  constructor(file: HeadFile) {
-    const sum = new Float32Array(AROUND * (UPWARD + 1))
-    const count = new Float32Array(sum.length)
-    for (const name of ['headPosition', 'hairRoot'] as const) {
-      const table = file.part(name)
-      for (let i = 0; i < table.length; i += 3) {
-        const x = file.low[0] + (table[i]! / 65535) * file.span - MIDDLE[0]
-        const y = file.low[1] + (table[i + 1]! / 65535) * file.span - MIDDLE[1]
-        const z = file.low[2] + (table[i + 2]! / 65535) * file.span - MIDDLE[2]
-        // The ears stand out of a skull, and are not of it.
-        if (Math.abs(x) > 7.9 && y < 2.8) continue
-        const size = Math.hypot(x, y, z)
-        const cell = Math.round((Math.asin(y / size) / Math.PI + 0.5) * UPWARD) * AROUND + (Math.round((Math.atan2(x, z) / Math.PI / 2 + 0.5) * AROUND) % AROUND)
-        sum[cell]! += size
-        count[cell]! += 1
-      }
-    }
-    // Beside one another, and where nothing was counted a little of what is farther off.
-    const near = [spread(sum, 2), spread(count, 2)] as const
-    const wide = [spread(sum, 24), spread(count, 24)] as const
-    this.far = near[0].map((v, k) => (v + 1e-3 * wide[0][k]!) / (near[1][k]! + 1e-3 * wide[1][k]! || 1))
-  }
-
-  /** From the middle to the skin, that way. */
-  reach(around: number, up: number): number {
-    const x = THREE.MathUtils.euclideanModulo(around / (Math.PI * 2) + 0.5, 1) * AROUND
-    const y = THREE.MathUtils.clamp(up / Math.PI + 0.5, 0, 1) * UPWARD
-    const i = Math.min(AROUND - 1, Math.floor(x))
-    const j = Math.min(UPWARD - 1, Math.floor(y))
-    const at = (a: number, b: number) => this.far[b * AROUND + (a % AROUND)]!
-    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(at(i, j), at(i + 1, j), x - i), THREE.MathUtils.lerp(at(i, j + 1), at(i + 1, j + 1), x - i), y - j)
-  }
-
+export class Skull extends Round {
   /** The place so high over the skin, that way. */
   over(around: number, up: number, height: number, into: THREE.Vector3): THREE.Vector3 {
     return toward(around, up, into).multiplyScalar(this.reach(around, up) + height).add(CENTRE)
@@ -76,29 +36,6 @@ export class Skull {
 }
 
 const CENTRE = new THREE.Vector3(...MIDDLE)
-
-/** Blurs a grid over all directions so many times: near the poles its cells are narrow, and more of them are as far. */
-function spread(grid: Float32Array, times: number): Float32Array {
-  let from = grid.slice()
-  let to = new Float32Array(grid.length)
-  for (let pass = 0; pass < times; pass++) {
-    for (let j = 0; j <= UPWARD; j++) {
-      for (let i = 0; i < AROUND; i++) {
-        const [below, above] = [Math.max(0, j - 1), Math.min(UPWARD, j + 1)]
-        to[j * AROUND + i] = from[j * AROUND + i]! / 2 + (from[below * AROUND + i]! + from[above * AROUND + i]!) / 4
-      }
-    }
-    ;[from, to] = [to, from]
-    for (let j = 0; j <= UPWARD; j++) {
-      const again = Math.min(30, Math.ceil(1 / Math.max(0.05, Math.cos((j / UPWARD - 0.5) * Math.PI)) ** 2))
-      for (let k = 0; k < again; k++) {
-        const row = from.slice(j * AROUND, (j + 1) * AROUND)
-        for (let i = 0; i < AROUND; i++) from[j * AROUND + i] = row[i]! / 2 + (row[(i + 1) % AROUND]! + row[(i + AROUND - 1) % AROUND]!) / 4
-      }
-    }
-  }
-  return from
-}
 
 /** The direction so far round, from straight ahead to the person's left, and so far up. */
 export const toward = (around: number, up: number, into: THREE.Vector3): THREE.Vector3 =>
@@ -172,4 +109,13 @@ export function drawn(width: number, height: number, draw: (pen: CanvasRendering
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.anisotropy = 8
   return texture
+}
+
+/** The same as a picture, for the card to ask how far out the skull is. */
+export function reachMap(far: Float32Array): THREE.DataTexture {
+  const map = new THREE.DataTexture(Uint16Array.from(far, (v) => THREE.DataUtils.toHalfFloat(v)), AROUND, UPWARD + 1, THREE.RedFormat, THREE.HalfFloatType)
+  map.minFilter = map.magFilter = THREE.LinearFilter
+  map.wrapS = THREE.RepeatWrapping
+  map.needsUpdate = true
+  return map
 }

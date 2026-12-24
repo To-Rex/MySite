@@ -6,9 +6,10 @@ import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
 import { chooseMen, menChoice, onMenChoice, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
-import { EYES_AT, KEY, VISITOR, carried, createFigure, type Figure } from './menFigure'
-import { keepAdorned } from './menAdorn'
+import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
+import { ROOM, keepAdorned } from './menAdorn'
 import { createLife, type Life } from './menLife'
+import { FILL, KEY, RIM, carried } from './menLight'
 import { GROUND, keepDressed } from './menWear'
 import { primed, shadowsToo } from './readyAhead'
 
@@ -35,42 +36,40 @@ const DISTANCE = 58
 /** How much of a thing a centimetre away is seen, up and down. */
 const SEEN = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2))
 
-/** Half way up the person, and the top of the tallest hat as it is seen from near. */
+/** Half way up the person. */
 const WAIST = -74
-const CROWN = 19.6
 
 type Size = { width: number; height: number }
 type View = { distance: number; level: number }
+type Frames = { lift: number; views: Record<MenChoice['view'], View> }
 
 /**
- * A tall window has the page's header over the portrait, and under it the pictures to choose from and, from near, a few
- * lines of words: so many pixels each.
+ * In a tall window the hair begins so many pixels from the top, between the buttons in the corners, and the chin ends
+ * so many over the sheet with the pictures to choose from. How high that is, --sheet in styles/components.css says too.
  */
-const HEADER = 64
-const WARDROBE = 168
-const WORDS = 110
-/** From the top of that hat to the chin. */
-const HEAD = 30.6
+const TOP = 16
+const NECK = 14
+const sheetOf = (height: number) => THREE.MathUtils.clamp(0.43 * height, 260, 336)
 
 /**
  * How far off each view is, and how high what the camera turns about: the middle of the head, and lower from farther.
- * And in a tall window how many pixels all of it is moved up, so that there is room for any hat under the header and for
- * the chin over the words: .men-still in styles/components.css does the same with the picture it comes in place of.
+ * And in a tall window how many pixels all of it is moved up, so that there is room over the sheet for what goes up from
+ * the head and down from it: .men-still in styles/components.css does the same with the picture it comes in place of.
  */
-function framesFor({ width, height }: Size): { lift: number; views: Record<MenChoice['view'], View> } {
+function framesFor({ width, height }: Size, { up, down }: typeof ROOM): Frames {
   if (width > height) {
     return { lift: 0, views: { near: { distance: DISTANCE, level: 0 }, waist: { distance: 150, level: -30 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
   }
-  // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the words, but on no phone less than this.
-  const near = Math.min(width / 28.7, Math.max(8.5, (height - HEADER - WARDROBE - WORDS) / HEAD), height / SEEN / DISTANCE)
-  const lift = height / 2 - HEADER - CROWN * near
-  /** So much of the person, from the hat down, between the header and the pictures. */
-  const down = (cm: number): View => {
-    const scale = Math.max(100, height - HEADER - WARDROBE) / cm
-    return { distance: height / SEEN / scale, level: CROWN * (1 - near / scale) }
+  const free = height - TOP - sheetOf(height)
+  // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the sheet.
+  const near = Math.min(width / 28.7, (free - NECK) / (up + down), height / SEEN / DISTANCE)
+  /** The person down to there, all of it over the sheet. */
+  const to = (cm: number): View => {
+    const scale = Math.max(100, free) / (up + cm)
+    return { distance: height / SEEN / scale, level: up * (1 - near / scale) }
   }
-  const whole = down(186)
-  return { lift, views: { near: { distance: height / SEEN / near, level: 0 }, waist: down(90), whole, far: { ...whole, distance: 1000 } } }
+  const whole = to(166)
+  return { lift: height / 2 - TOP - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, waist: to(66), whole, far: { ...whole, distance: 1000 } } }
 }
 
 /** The same between the views, where a wheel or two fingers have taken it. */
@@ -154,15 +153,21 @@ function Person({ tier, sparse, posed, shown, onReady }: { sparse: boolean; pose
     if (!figure || !shown) return
     const { gl, camera, scene, invalidate } = get()
     const compile = async (root: THREE.Object3D, gone: () => boolean) => {
-      gl.compile(root, camera, scene)
+      const all = () => gl.compile(root, camera, scene)
+      all()
+      shadowsToo(gl, root, all)
       await primed(gl, gone)
     }
     const changed = () => {
       SHADOWS.due = ALL
       invalidate()
     }
-    const stops = [keepDressed(figure, { anisotropy: gl.capabilities.getMaxAnisotropy(), small: tier === 'low', compile }, changed), keepAdorned(figure, compile, changed)]
-    return () => stops.forEach((stop) => stop())
+    const { cover, stop } = keepAdorned(figure, compile, changed)
+    const undress = keepDressed(figure, { anisotropy: gl.capabilities.getMaxAnisotropy(), small: tier === 'low', compile, cover }, changed)
+    return () => {
+      undress()
+      stop()
+    }
   }, [figure, shown, tier, get])
   const whole = useRef(false)
   const pointed = useRef({ x: 0, y: 0, for: 0, at: new THREE.Vector3() })
@@ -291,38 +296,45 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
   const { width, height } = size
   // Not until the picture it comes in place of, taken from straight ahead, is out of sight.
   const time = useRef(-1)
-  const { lift, views } = useMemo(() => framesFor({ width, height }), [width, height])
+  /** What the views leave room for: on its way to what they have on. */
+  const room = useRef({ ...ROOM })
+  const frames = useRef(framesFor({ width, height }, ROOM))
   /** The view it stands in, and how far off it is on its way to, if it is. */
   const view = useRef<MenChoice['view']>('near')
   const going = useRef<number | null>(null)
-  const standAt = useMemo(
-    () => (distance: number) => {
+  const [lay, standAt] = useMemo(() => {
+    const lay = () => {
+      const { lift, views } = (frames.current = framesFor({ width, height }, room.current))
+      ;(camera as THREE.PerspectiveCamera).setViewOffset(width, height, 0, lift, width, height)
+      if (controls.current) Object.assign(controls.current, { minDistance: views.near.distance * 0.42, maxDistance: views.far.distance })
+    }
+    const standAt = (distance: number) => {
       const target = controls.current?.target
       if (!target) return
       camera.position.sub(target)
-      target.set(0, levelAt(distance, views), 1)
+      target.set(0, levelAt(distance, frames.current.views), 1)
       camera.position.setLength(distance).add(target)
-    },
-    [camera, views],
-  )
+    }
+    return [lay, standAt]
+  }, [camera, width, height])
   useEffect(() => {
     // Another shape of window: the same view, from where it is seen as it should be.
-    ;(camera as THREE.PerspectiveCamera).setViewOffset(width, height, 0, lift, width, height)
+    lay()
     going.current = null
-    standAt(views[view.current].distance)
+    standAt(frames.current.views[view.current].distance)
     invalidate()
     return onMenChoice(() => {
       const next = menChoice().view
       if (next === view.current) return
       view.current = next
-      going.current = views[next].distance
+      going.current = frames.current.views[next].distance
       if (posed) {
         standAt(going.current)
         going.current = null
       }
       invalidate()
     })
-  }, [standAt, camera, width, height, lift, views, posed, invalidate])
+  }, [lay, standAt, posed, invalidate])
   // On its way it can be turned, but whoever zooms wants it where they are.
   useEffect(() => {
     const stage = gl.domElement
@@ -340,6 +352,19 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
     const orbit = controls.current
     if (!orbit) return
     const delta = finite(Math.min(raw, 0.25), 0)
+    const has = room.current
+    if (has.up !== ROOM.up || has.down !== ROOM.down) {
+      // A photographer steps back for a hat, unless they have been told where to stand.
+      const inView = going.current === null && Math.abs(camera.position.distanceTo(orbit.target) / frames.current.views[view.current].distance - 1) < 0.02
+      const much = posed ? 1 : 1 - Math.exp(-3.4 * delta)
+      const towards = (from: number, to: number) => (Math.abs(to - from) < 0.02 ? to : from + (to - from) * much)
+      room.current = { up: towards(has.up, ROOM.up), down: towards(has.down, ROOM.down) }
+      lay()
+      const { distance } = frames.current.views[view.current]
+      if (inView) standAt(distance)
+      else if (going.current !== null) going.current = distance
+    }
+    const { views } = frames.current
     const at = camera.position.distanceTo(orbit.target)
     if (going.current !== null) {
       const distance = going.current * Math.exp(Math.log(at / going.current) * Math.exp(-3.4 * delta))
@@ -353,7 +378,6 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
     time.current += delta
     orbit.setAzimuthalAngle(Math.sin(Math.max(0, time.current) * 0.28) * 0.5)
   })
-  const near = views.near.distance
   return (
     <OrbitControls
       ref={controls}
@@ -363,11 +387,11 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
       dampingFactor={0.06}
       rotateSpeed={0.55}
       zoomSpeed={1.4}
-      minDistance={near * 0.42}
-      maxDistance={views.far.distance}
       minPolarAngle={Math.PI * 0.32}
       onStart={onHold}
       onChange={() => {
+        const { views } = frames.current
+        const near = views.near.distance
         const at = camera.position.distanceTo(controls.current!.target)
         onFrame(at < near * 0.85 ? 'close' : at > near * 1.2 ? 'away' : 'portrait')
         if (going.current !== null) return
@@ -383,9 +407,14 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
 }
 
 export default function MenScene({ tier, reducedMotion, shown, onReady, onFrame }: MenSceneProps) {
-  // No card at all, only the processor: half the pixels each way, no shadows, and a third of the hair.
+  // No card at all, only the processor: half the pixels each way, no shadows, and a fifth of the hair.
   const drawnByHand = gpuClass() === 'software'
-  const [dpr, setDpr] = useState(() => (drawnByHand ? 0.5 : Math.min(window.devicePixelRatio, tier === 'low' ? 1.5 : 2)))
+  useState(() => beginFigure(drawnByHand ? 'sparse' : tier))
+  const [most] = useState(() => (drawnByHand ? 0.5 : Math.min(window.devicePixelRatio, tier === 'low' ? 1.5 : 2)))
+  const [dpr, setDpr] = useState(most)
+  /** How often more were asked for since something was last chosen: long hair can cost twice what short hair does. */
+  const asked = useRef(0)
+  useEffect(() => onMenChoice(() => void (asked.current = 0)), [])
   const [held, setHeld] = useState(false)
   // Once somebody has taken hold of it, it turns only by their hand.
   const still = reducedMotion || held
@@ -401,7 +430,13 @@ export default function MenScene({ tier, reducedMotion, shown, onReady, onFrame 
       camera={{ position: VISITOR.toArray(), fov: FOV, near: 5, far: 2400 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', stencil: false, toneMapping: THREE.LinearToneMapping, toneMappingExposure: 0.92 }}
     >
-      {!still && <PerformanceMonitor onDecline={() => setDpr((now) => Math.max(Math.min(now, 1), now - 0.5))} flipflops={2} />}
+      {!posed && (
+        <PerformanceMonitor
+          onDecline={() => setDpr((now) => Math.max(Math.min(now, 1), now - 0.5))}
+          // It may have been something else the machine was busy with. Asked twice, it is not asked again.
+          onIncline={() => dpr < most && asked.current++ < 2 && setDpr((now) => Math.min(most, now + 0.5))}
+        />
+      )}
       {/* A photographer's room: a big soft lamp, a weaker one across from it, a strip behind. */}
       <Environment resolution={tier === 'low' ? 64 : 256} frames={1}>
         <color attach="background" args={['#4a4b4e']} />
@@ -415,9 +450,9 @@ export default function MenScene({ tier, reducedMotion, shown, onReady, onFrame 
       {LAMP.slice(0, lamps).map(([x, y]) => (
         <directionalLight key={x} position={[KEY.x + x, KEY.y + y, KEY.z]} intensity={2.2 / lamps} color="#fffdfa" {...shade} />
       ))}
-      <directionalLight position={[-40, 6, 30]} intensity={0.8} color="#f4f7ff" />
+      <directionalLight position={FILL} intensity={0.8} color="#f4f7ff" />
       {/* From behind: without a shadow of its own it would shine through the head, on to the side of the nose. */}
-      <directionalLight position={[-22, 26, -40]} intensity={0.8} color="#eaf1ff" {...shade} />
+      <directionalLight position={RIM} intensity={0.8} color="#eaf1ff" {...shade} />
       <SideLamp />
       <Floor />
       <Person tier={tier} sparse={drawnByHand} posed={posed} shown={shown} onReady={onReady} />

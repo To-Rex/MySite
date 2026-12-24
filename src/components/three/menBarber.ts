@@ -1,0 +1,44 @@
+import { groomBeard, type Beard, type Bearded } from './menBeard'
+import { Shoulders, facing, groom, overlaid, shade, type Cut, type Head, type Styled } from './menHair'
+import { Round } from './menMath'
+
+/** The head as it is in the file, in centimetres: its skin, and the hair as it was measured. */
+export interface Skin {
+  rest: Float32Array
+  index: Uint16Array
+  own: Float32Array
+}
+
+/**
+ * Whoever does the hair of `/men`, and the beard: everything about them that is
+ * arithmetic. That is a few tenths of a second for a head of long hair, so he
+ * works in a worker (menGroom.worker.ts), and the person he does it to goes on
+ * breathing. Free of three.js for that.
+ */
+export class Barber {
+  private head: Head
+
+  constructor({ rest, index, own }: Skin) {
+    const roots = own.filter((_, i) => i % 9 < 3)
+    const skull = new Round(rest, roots)
+    this.head = { rest, index, own, skull, normals: facing(rest, index), grown: shade(own, rest, skull), shoulders: null }
+  }
+
+  /** What he sees first: how far out the skull is each way, and how far the hair in the photographs covers the skin. */
+  looks = () => ({ far: this.head.skull.far.slice(), over: overlaid(this.head.grown, this.head.rest, this.head.index) })
+
+  /** Lays a cloth about the shoulders: what is worn there, for long hair to lie on. */
+  cover = (cloth: Float32Array) => {
+    this.head.shoulders = new Shoulders(cloth)
+    this.head.body = null
+  }
+
+  hair = (name: Cut, share: number): Styled => groom(name, this.head, share)
+
+  beard = (name: Beard, share: number, masked: boolean, hair: Cut): Bearded => groomBeard(name, this.head, share, masked, hair)
+}
+
+/** What he can be asked for, and what he is given for it. */
+export type Trade = Pick<Barber, 'looks' | 'cover' | 'hair' | 'beard'>
+export type Asked = { id: number } & ({ skin: Skin } | { [K in keyof Trade]: { call: K; given: Parameters<Trade[K]> } }[keyof Trade])
+export type Answered = { id: number; made?: unknown; error?: string }

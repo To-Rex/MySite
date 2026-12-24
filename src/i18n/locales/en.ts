@@ -268,15 +268,37 @@ export const en: Dictionary = {
     hint: 'Drag to turn, zoom to come closer',
     loading: 'Loading the portrait',
     failed: 'This browser could not show the 3D portrait.',
-    sceneLabel: 'A three-dimensional portrait of Dilshodjon Haydarov: short black hair, a black jumper, a calm look',
-    credit: 'Head: ICT-FaceKit (MIT) · Clothes: MakeHuman community',
+    sceneLabel: 'A three-dimensional portrait of Dilshodjon Haydarov',
+    credit: 'Models: ICT-FaceKit, MakeHuman',
+    reset: 'Back to how I am',
+    redo: 'Bring back what I chose',
+    toneNote: 'An average of published measurements: every country has people of every tone.',
     choose: {
       view: { name: 'View', of: { near: 'Close', waist: 'Waist up', whole: 'Full figure', far: 'From 10 m' } },
-      hair: { name: 'Hair', of: { own: 'My own', buzz: 'Buzz cut', side: 'Side part', quiff: 'Quiff', curly: 'Curly', long: 'Long' } },
+      hair: {
+        name: 'Hair',
+        of: { own: 'My own', bald: 'Shaved', buzz: 'Buzz cut', crew: 'Crew cut', caesar: 'Caesar', crop: 'Crop', side: 'Side part', slick: 'Slicked back', quiff: 'Quiff', spiky: 'Spiky', curtains: 'Curtains', bowl: 'Fringe', flow: 'Swept back', mullet: 'Mullet', long: 'Long', wavy: 'Long, wavy', half: 'Half up', bun: 'Top knot', tail: 'Ponytail', curly: 'Curly', afro: 'Afro', hightop: 'High top', dreads: 'Locs', braids: 'Cornrows', mohawk: 'Mohawk' },
+      },
+      beard: {
+        name: 'Beard',
+        of: { none: 'None', stubble: 'Stubble', heavy: 'Ten days', boxed: 'Short boxed', full: 'Full', circle: 'Circle', vandyke: 'Van Dyke', anchor: 'Anchor', strap: 'Chin strap', chops: 'Mutton chops', chevron: 'Chevron', pencil: 'Pencil', handlebar: 'Handlebar', walrus: 'Walrus', horseshoe: 'Horseshoe', ducktail: 'Ducktail', garibaldi: 'Garibaldi', natural: 'Long' },
+      },
       headwear: { name: 'Headwear', of: { none: 'None', doppi: 'Doppi', cap: 'Cap', beanie: 'Beanie', hat: 'Hat' } },
-      glasses: { name: 'Glasses', of: { none: 'None', clear: 'Clear', round: 'Round', dark: 'Sunglasses' } },
+      glasses: { name: 'Glasses', of: { none: 'None', clear: 'Clear', round: 'Round', dark: 'Sun\u00ADglasses' } },
       mask: { name: 'Mask', of: { none: 'None', medical: 'Surgical', black: 'Black' } },
       clothes: { name: 'Clothes', of: { jumper: 'Jumper', tshirt: 'T-shirt', shirt: 'Shirt', jacket: 'Jacket', suit: 'Suit', sport: 'Tracksuit' } },
+      dye: {
+        name: 'Hair colour',
+        of: { own: 'My own', umber: 'Dark brown', chestnut: 'Chestnut', brown: 'Brown', dark: 'Dark blond', blond: 'Blond', platinum: 'Platinum', auburn: 'Auburn', ginger: 'Ginger', pepper: 'Salt and pepper', silver: 'Silver', red: 'Red', pink: 'Pink', violet: 'Violet', blue: 'Blue', green: 'Green' },
+      },
+      tint: {
+        name: 'Beard colour',
+        of: { same: 'As the hair', own: 'My own', umber: 'Dark brown', chestnut: 'Chestnut', brown: 'Brown', dark: 'Dark blond', blond: 'Blond', platinum: 'Platinum', auburn: 'Auburn', ginger: 'Ginger', pepper: 'Salt and pepper', silver: 'Silver', red: 'Red', pink: 'Pink', violet: 'Violet', blue: 'Blue', green: 'Green' },
+      },
+      tone: {
+        name: 'Skin tone',
+        of: { own: 'Uzbekis\u00ADtan (me)', nl: 'Nether\u00ADlands', gb: 'Britain, Spain', tr: 'Türkiye, China', sa: 'Saudi Ar., Mexico', pk: 'Pakistan, Thailand', in: 'India', za: 'South Africa', sd: 'Sudan', et: 'Ethiopia', ng: 'Nigeria', mz: 'Mozam\u00ADbique' },
+      },
       face: {
         name: 'Expression',
         of: { calm: 'Calm', smile: 'Slight smile', broad: 'Broad smile', laugh: 'Laughing', bared: 'Teeth bared', open: 'Mouth open', tongue: 'Tongue out', stern: 'Stern' },

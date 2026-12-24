@@ -269,15 +269,37 @@ export const uz: Dictionary = {
     hint: 'Aylantirish uchun suring, yaqinlashtirish uchun kattalashtiring',
     loading: 'Portret yuklanmoqda',
     failed: 'Bu brauzer 3D portretni ko‘rsata olmadi.',
-    sceneLabel: 'Dilshodjon Haydarovning uch o‘lchamli portreti: qisqa qora soch, qora sviter, xotirjam nigoh',
-    credit: 'Bosh: ICT-FaceKit (MIT) · Kiyimlar: MakeHuman hamjamiyati',
+    sceneLabel: 'Dilshodjon Haydarovning uch o‘lchamli portreti',
+    credit: 'Modellar: ICT-FaceKit, MakeHuman',
+    reset: 'Asl holiga qaytarish',
+    redo: 'Tanlanganlarini qaytarish',
+    toneNote: 'E’lon qilingan o‘lchovlarning o‘rtachasi: har bir mamlakatda teri rangi har xil odamlar yashaydi.',
     choose: {
       view: { name: 'Ko‘rinish', of: { near: 'Yaqindan', waist: 'Belgacha', whole: 'To‘liq bo‘y', far: '10 metrdan' } },
-      hair: { name: 'Soch', of: { own: 'O‘zimniki', buzz: 'Juda kalta', side: 'Yonga taralgan', quiff: 'Tepaga taralgan', curly: 'Jingalak', long: 'Uzun' } },
+      hair: {
+        name: 'Soch',
+        of: { own: 'O‘zimniki', bald: 'Taqir', buzz: 'Juda kalta', crew: 'Sportcha', caesar: 'Sezar', crop: 'Kalta chelkali', side: 'Yonga taralgan', slick: 'Orqaga taralgan', quiff: 'Tepaga taralgan', spiky: 'Tikkaygan', curtains: 'O‘rtadan ochilgan', bowl: 'Qalin chelkali', flow: 'Yarim uzun', mullet: 'Mallet', long: 'Uzun', wavy: 'Uzun to‘lqinli', half: 'Yarim tugilgan', bun: 'Tugilgan', tail: 'Ot dumi', curly: 'Jingalak', afro: 'Afro', hightop: 'Usti tekis', dreads: 'Dred', braids: 'O‘rilgan', mohawk: 'Irokez' },
+      },
+      beard: {
+        name: 'Soqol',
+        of: { none: 'Yo‘q', stubble: 'Uch kunlik', heavy: 'O‘n kunlik', boxed: 'Kalta', full: 'To‘liq', circle: 'Aylana', vandyke: 'Van Deyk', anchor: 'Langar', strap: 'Jag‘ bo‘ylab', chops: 'Bakenbard', chevron: 'Qalin mo‘ylov', pencil: 'Ingichka mo‘ylov', handlebar: 'Buralgan mo‘ylov', walrus: 'Morj mo‘ylovi', horseshoe: 'Taqa mo‘ylov', ducktail: 'O‘rdak dumi', garibaldi: 'Garibaldi', natural: 'Uzun' },
+      },
       headwear: { name: 'Bosh kiyim', of: { none: 'Yo‘q', doppi: 'Do‘ppi', cap: 'Kepka', beanie: 'Shapka', hat: 'Shlyapa' } },
-      glasses: { name: 'Ko‘zoynak', of: { none: 'Yo‘q', clear: 'Tiniq', round: 'Yumaloq', dark: 'Quyoshdan' } },
+      glasses: { name: 'Ko‘zoynak', of: { none: 'Yo‘q', clear: 'Tiniq', round: 'Yumaloq', dark: 'Quyosh\u00ADdan' } },
       mask: { name: 'Niqob', of: { none: 'Yo‘q', medical: 'Tibbiy', black: 'Qora' } },
       clothes: { name: 'Kiyim', of: { jumper: 'Sviter', tshirt: 'Futbolka', shirt: 'Ko‘ylak', jacket: 'Kurtka', suit: 'Kostyum', sport: 'Sport kiyimi' } },
+      dye: {
+        name: 'Soch rangi',
+        of: { own: 'O‘zimniki', umber: 'To‘q jigarrang', chestnut: 'Kashtan', brown: 'Jigarrang', dark: 'To‘q malla', blond: 'Malla', platinum: 'Platina', auburn: 'Qizg‘ish', ginger: 'Sariq-qizil', pepper: 'Oq oralagan', silver: 'Kumushrang', red: 'Qizil', pink: 'Pushti', violet: 'Binafsha', blue: 'Ko‘k', green: 'Yashil' },
+      },
+      tint: {
+        name: 'Soqol rangi',
+        of: { same: 'Sochdek', own: 'O‘zimniki', umber: 'To‘q jigarrang', chestnut: 'Kashtan', brown: 'Jigarrang', dark: 'To‘q malla', blond: 'Malla', platinum: 'Platina', auburn: 'Qizg‘ish', ginger: 'Sariq-qizil', pepper: 'Oq oralagan', silver: 'Kumushrang', red: 'Qizil', pink: 'Pushti', violet: 'Binafsha', blue: 'Ko‘k', green: 'Yashil' },
+      },
+      tone: {
+        name: 'Teri rangi',
+        of: { own: 'O‘zbekis\u00ADton (o‘zim)', nl: 'Nider\u00ADlandiya', gb: 'Britaniya, Ispaniya', tr: 'Turkiya, Xitoy', sa: 'Saudiya, Meksika', pk: 'Pokiston, Tailand', in: 'Hindiston', za: 'Janubiy Afrika', sd: 'Sudan', et: 'Efiopiya', ng: 'Nigeriya', mz: 'Mozambik' },
+      },
       face: {
         name: 'Mimika',
         of: { calm: 'Xotirjam', smile: 'Tabassum', broad: 'Keng tabassum', laugh: 'Kulgi', bared: 'Tishlarini ko‘rsatgan', open: 'Og‘zi ochiq', tongue: 'Tilini chiqargan', stern: 'Jiddiy' },

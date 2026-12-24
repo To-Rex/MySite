@@ -144,6 +144,14 @@ describe('lazy 3D', () => {
   })
 })
 
+describe('the barber of /men', () => {
+  it('works free of every package, three.js above all', () => {
+    const { files, packages } = closure(join(THREE_DIR, 'menGroom.worker.ts'))
+    expect([...packages.keys()]).toEqual([])
+    expect([...files.keys()].map((file) => relative(THREE_DIR, file)).sort()).toEqual(['menBarber.ts', 'menBeard.ts', 'menGroom.worker.ts', 'menHair.ts', 'menMath.ts'])
+  })
+})
+
 describe('sound', () => {
   it('keeps the voice worker free of every package', () => {
     const SOUND = join(SRC, 'features/sound')

@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { menChoice, onMenChoice, setMenWaiting, type MenChoice } from '@/lib/men'
 import { menWearFile } from '@/lib/menFiles'
-import { COLLAR, SHADED, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables, type Vec } from './menFigure'
+import { COLLAR, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
+import { SHADED } from './menLight'
+import type { Vec } from './menMath'
 import { alive } from './menMove'
 
 /**
@@ -33,10 +35,15 @@ const COLLARED: readonly MenChoice['clothes'][] = ['jumper', 'suit']
 /** The floor is where the soles are: some are thicker than others. */
 export const GROUND = { y: -162.1 }
 
+/** No hair reaches lower. */
+const CHEST = -46
+
 interface Wear {
   root: THREE.Group
   collared: boolean
   floor: number
+  /** The shoulders and the chest of it, in centimetres, for hair to lie on. */
+  top: Float32Array
   dispose: () => void
 }
 
@@ -62,12 +69,18 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
     return texture
   }
   const root = new THREE.Group()
+  const top: number[] = []
   await Promise.all(
     file.parts.map(async (piece, i) => {
       const [map, normalMap] = await Promise.all([piece.name === 'wool' ? null : picture(piece.map ?? 'skin.webp', true), piece.normal ? picture(piece.normal, false) : null])
       const material = !map ? alive(wool(piece.cm ?? 100, false), 'wool') : piece.name === 'skin' ? alive(skinMaterial(map, false), 'hands') : alive(cloth(piece, map, normalMap), 'cloth')
       const geometry = new THREE.BufferGeometry()
-      geometry.setAttribute('position', new THREE.BufferAttribute(padded(file.part(`${i}Position`), 3), 4, true))
+      const places = file.part(`${i}Position`)
+      for (let k = 0; k < places.length && piece.name !== 'skin'; k += 3) {
+        const place = file.low.map((low, c) => low + (places[k + c]! / 65535) * file.span)
+        if (place[1]! > CHEST) top.push(...place)
+      }
+      geometry.setAttribute('position', new THREE.BufferAttribute(padded(places, 3), 4, true))
       geometry.setAttribute('normal', new THREE.BufferAttribute(directions(file.part(`${i}Normal`)), 4, true))
       geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${i}Uv`), 2, true))
       const open = file.part(`${i}Open`)
@@ -85,6 +98,7 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
     root,
     collared: COLLARED.includes(name),
     floor: file.low[1],
+    top: Float32Array.from(top),
     dispose: () => {
       for (const texture of pictures) {
         ;(texture.image as ImageBitmap).close()
@@ -103,19 +117,24 @@ interface Room {
   anisotropy: number
   small: boolean
   compile: (root: THREE.Object3D, gone: () => boolean) => Promise<void>
+  /** Told what is worn on the shoulders. */
+  cover: (cloth: Float32Array) => void
 }
 
 /** Has the figure wear what is chosen, now and whenever that changes. Returns how to stop. */
-export function keepDressed(figure: Figure, { anisotropy, small, compile }: Room, changed: () => void): () => void {
+export function keepDressed(figure: Figure, { anisotropy, small, compile, cover }: Room, changed: () => void): () => void {
   let gone = false
   let on: Wear | null = null
   let wanted: MenChoice['clothes'] | null = null
+  let last = 0
   const dress = async () => {
     const name = menChoice().clothes
     if (name === wanted) return
     wanted = name
-    setMenWaiting(true)
-    const late = () => gone || wanted !== name
+    setMenWaiting('clothes', true)
+    // By their number and not their name: the same can be asked for again while its first try fails.
+    const mine = ++last
+    const late = () => gone || last !== mine
     try {
       const next = await createWear(name, anisotropy, small)
       if (!late()) await compile(next.root, late)
@@ -127,20 +146,21 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile }: Room
       figure.root.add(next.root)
       COLLAR.collar.value = next.collared ? 1 : 0
       GROUND.y = next.floor
+      cover(next.top)
       changed()
     } catch (error) {
-      // What was worn before is still on, and the button can be pressed again.
+      // What was worn before is still on, and this is tried again with whatever is chosen next.
       console.warn(error)
-      if (wanted === name) wanted = null
+      if (!late()) wanted = null
     }
-    if (!late() || wanted === null) setMenWaiting(false)
+    if (!late()) setMenWaiting('clothes', false)
   }
   void dress()
   const stop = onMenChoice(() => void dress())
   return () => {
     gone = true
     stop()
-    setMenWaiting(false)
+    setMenWaiting('clothes', false)
     on?.dispose()
   }
 }

@@ -262,7 +262,15 @@ export interface Dictionary {
     failed: string
     sceneLabel: string
     credit: string
-    /** What can be changed about the person, by the names lib/men.ts has for it. */
+    /** Undoes all that was chosen, and undoes that. */
+    reset: string
+    redo: string
+    /** What the skin tones are. */
+    toneNote: string
+    /**
+     * What can be changed about the person, by the names lib/men.ts has for it. A button is 51 px wide on many
+     * phones: a longer word has a soft hyphen in it, for browsers know where to break one in few of these languages.
+     */
     choose: { [K in Choosable]: { name: string; of: Record<MenChoice[K], string> } }
   }
   cursor: {

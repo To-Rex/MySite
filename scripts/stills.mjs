@@ -24,7 +24,7 @@ const MEN = 'src/assets/men'
 /** The two shapes, in CSS pixels, and how many of the picture's own go to one. */
 const FRAMES = { wide: { width: 1440, height: 810, scale: 1 }, tall: { width: 390, height: 844, scale: 1.7 } }
 /** The portrait's: from the head's crown to the jumper's fading, and both shoulders. The .men-still rule in styles/components.css knows the tall one's. */
-const MEN_FRAMES = { wide: { width: 1300, height: 1000, scale: 1.2 }, tall: { width: 546, height: 760, scale: 1.85 } }
+const MEN_FRAMES = { wide: { width: 1300, height: 1000, scale: 1.2 }, tall: { width: 640, height: 760, scale: 1.7 } }
 
 async function open(browser, { width, height, scale }, path, ready, only, more = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, bypassCSP: true, ...more })
@@ -42,15 +42,25 @@ async function open(browser, { width, height, scale }, path, ready, only, more =
   return page
 }
 
-/** Lays pictures side by side, each as large as `tile` says or as it is, and writes them down. */
+/** Lays pictures side by side, each as large as `tile` says or as it is, and writes them down; on paper, if there is any. */
 async function write(page, file, quality, shots, tile) {
   const webp = await page.evaluate(async ({ shots, quality, tile }) => {
     const bitmaps = await Promise.all(shots.map(async (png) => createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())))
     const { width, height } = tile ?? bitmaps[0]
     const canvas = new OffscreenCanvas(width * bitmaps.length, height)
-    const context = canvas.getContext('2d')
+    const context = canvas.getContext('2d', { alpha: !tile })
     context.imageSmoothingQuality = 'high'
-    bitmaps.forEach((bitmap, i) => context.drawImage(bitmap, i * width, 0, width, height))
+    bitmaps.forEach((bitmap, i) => {
+      if (tile) {
+        // Light enough for black hair to be seen before it, and dark enough for a white cap. The same in both themes, for what can be seen through costs half as much again.
+        const paper = context.createRadialGradient((i + 0.5) * width, 0.35 * height, 0, (i + 0.5) * width, 0.35 * height, 0.8 * height)
+        paper.addColorStop(0, '#a6a9b1')
+        paper.addColorStop(1, '#5c5f67')
+        context.fillStyle = paper
+        context.fillRect(i * width, 0, width, height)
+      }
+      context.drawImage(bitmap, i * width, 0, width, height)
+    })
     const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp', quality })).arrayBuffer())
     let text = ''
     for (const byte of bytes) text += String.fromCharCode(byte)
@@ -90,19 +100,28 @@ async function men(browser) {
 }
 
 /** The picture on a button, in its own pixels. */
-const TILE = { width: 200, height: 250 }
+const TILE = { width: 160, height: 200 }
+/** From farther off, for from near it goes out of the window. */
+const LONG = { across: 32, up: 26.5, from: 'waist' }
 /**
- * What of the person is in the picture for each thing, and for each view: so many centimetres across, their middle so
- * far aside and up from the window's, the camera turned so many degrees round to their left, where the lamp is and the
- * hair is parted. The lowest quarter is under the name, and nearly half where that takes two lines.
+ * What of the person is in the picture for each kind of thing, and for some of the things: so many centimetres across,
+ * their middle so far aside and up from the window's. For a whole kind the camera is turned so many degrees round to
+ * their left, where the lamp is and the hair is parted. The lowest quarter is under the name, and nearly half where that
+ * takes two lines.
  */
 const SHOWN = {
-  near: { across: 28.5, up: -2.1 },
-  waist: { across: 72, up: 3, from: 'waist' },
-  whole: { across: 192, up: -27, from: 'far' },
-  far: { across: 400, from: 'far' },
+  'view.near': { across: 28.5, up: -2.1 },
+  'view.waist': { across: 72, up: 3, from: 'waist' },
+  'view.whole': { across: 192, up: -27, from: 'far' },
+  'view.far': { across: 400, from: 'far' },
   face: { across: 22, up: -6.2 },
   hair: { across: 25, up: 2.5, turn: 32 },
+  ...Object.fromEntries(['mullet', 'long', 'wavy', 'half', 'tail', 'dreads'].map((cut) => [`hair.${cut}`, LONG])),
+  'hair.half': { ...LONG, up: 28.5 },
+  ...Object.fromEntries(['afro', 'hightop', 'mohawk'].map((cut) => [`hair.${cut}`, { across: 28, up: 34, from: 'waist' }])),
+  beard: { across: 20, up: -7, turn: 16 },
+  ...Object.fromEntries(['ducktail', 'garibaldi', 'natural'].map((beard) => [`beard.${beard}`, { across: 25, up: 21.5, from: 'waist' }])),
+  tone: { across: 23, up: -1 },
   headwear: { across: 31.5, up: 0.25, turn: 24 },
   glasses: { across: 22, up: 0.5, aside: -1.4, turn: 18 },
   mask: { across: 22, up: -2.8, turn: 28 },
@@ -121,9 +140,9 @@ async function choices(browser) {
     await page.addStyleTag({ content: 'html,body{background:none!important}' })
     const press = async (what, value) => {
       await page.evaluate(([at, what, value]) => {
-        document.querySelectorAll('.men-wardrobe button')[at].click()
+        document.querySelectorAll('.men-kinds button')[at].click()
         requestAnimationFrame(() => document.querySelector(`.men-choices input[name=${what}][value=${value}]`).click())
-      }, [Object.keys(choice.CHOICES).indexOf(what), what, value])
+      }, [choice.KINDS.indexOf(what), what, value])
       await page.waitForTimeout(900)
       await page.waitForFunction(() => document.querySelector('.men-choices').getAttribute('aria-busy') === 'false')
     }
@@ -138,7 +157,7 @@ async function choices(browser) {
     }
     const shots = []
     for (const value of choice.CHOICES[what]) {
-      const { across, up = 0, aside = 0, from = 'near' } = SHOWN[value] ?? SHOWN[what]
+      const { across, up = 0, aside = 0, from = 'near' } = SHOWN[`${what}.${value}`] ?? SHOWN[what]
       if (what !== 'view') await press(what, value)
       await press('view', from)
       await page.waitForTimeout(700)
@@ -149,11 +168,11 @@ async function choices(browser) {
       if (clip.x < 0 || clip.y < 0 || clip.x + wide > width || clip.y + high > height) throw new Error(`${what} ${value}: ${JSON.stringify(clip)} is not all in the window`)
       shots.push(await page.screenshot({ clip, omitBackground: true }))
     }
-    await write(page, `${MEN}/choice/${what}.webp`, 0.8, shots, TILE)
+    await write(page, `${MEN}/choice/${what}.webp`, 0.75, shots, TILE)
     await page.close()
   }
   // Two at a time: each of these pages has the whole portrait in it.
-  const due = Object.keys(choice.CHOICES)
+  const due = [...choice.KINDS]
   await Promise.all([0, 1].map(async () => {
     while (due.length) await take(due.shift())
   }))

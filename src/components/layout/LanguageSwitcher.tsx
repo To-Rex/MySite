@@ -5,14 +5,30 @@ import { cn } from '@/lib/cn'
 import { springSnappy } from '@/lib/motion'
 
 interface LanguageSwitcherProps {
-  /** `compact` renders UZ · ÖZ · EN · DE · RU; `expanded` shows full language names. */
-  variant?: 'compact' | 'expanded'
+  /** `compact` renders UZ · ÖZ · EN · DE · RU; `expanded` shows full language names; `menu` is one round button, and the list the browser has for such. */
+  variant?: 'compact' | 'expanded' | 'menu'
   className?: string
   layoutId?: string
 }
 
 export function LanguageSwitcher({ variant = 'compact', className, layoutId = 'lang-indicator' }: LanguageSwitcherProps) {
   const { lang, setLang, t } = useI18n()
+
+  if (variant === 'menu') {
+    return (
+      <label data-cursor="link" className={cn('relative inline-flex items-center justify-center rounded-full font-mono text-[0.7rem] font-medium tracking-[0.12em] has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-accent', className)}>
+        <span aria-hidden>{LANGUAGE_LABELS[lang]}</span>
+        {/* Nothing is seen of it, but were its letters any smaller, a phone would come closer to read them. */}
+        <select aria-label={t.a11y.languageSwitcher} value={lang} onChange={(event) => setLang(event.target.value as Language)} className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0">
+          {LANGUAGES.map((code) => (
+            <option key={code} value={code} lang={LOCALE_TAGS[code]}>
+              {t.language.names[code]}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
 
   return (
     <div

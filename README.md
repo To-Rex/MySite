@@ -1917,7 +1917,7 @@ for the reason the 404 page is a second one: neither it nor the site should
 carry the other. Netlify answers `/men` with `dist/men.html`, and
 `tests/e2e/serve.mjs` does the same. In development it is at `/men.html`.
 `MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
-lamps, `menFigure.ts` the person, `menLife.ts` and `menMove.ts` what makes them live; `MenWardrobe.tsx` is the buttons
+lamps, `menFigure.ts` the person, `menLife.ts` and `menMove.ts` what makes them live, `menAdorn.ts` what they have on; `MenWardrobe.tsx` is the buttons
 and `lib/men.ts` what they choose.
 
 **Nobody waits for it.** `men.html` opens with a picture of the portrait, taken from the
@@ -1931,7 +1931,8 @@ each when the last has finished: that alone was a third of the wait. `lib/menFil
 reads the two files as they arrive and counts, and the page says how much has come
 where the hint, or in a tall window the buttons, will be. `WEIGHT` in it is what they weigh, because a server does not always say; a
 unit test weighs them. The shaders are made side by side before the figure is put in the room (`readyAhead.ts`, as on
-the walk): on a card that had never seen them the page used to stand still for a second. The scene fades in over the picture, which is then taken away, and only then does
+the walk): on a card that had never seen them the page used to stand still for a second. The hair is made meanwhile, in a worker, and is begun before there
+is a card to draw with at all (`beginFigure`), for that takes a few tenths of a second to come. The scene fades in over the picture, which is then taken away, and only then does
 the camera begin to move. Without WebGL the picture stays, with a line that says why it does not turn.
 
 **The two files.** `src/assets/men/head.bin.gz` (0.5 MB) is numbers: a JSON
@@ -1968,18 +1969,21 @@ as the eyes (`VISITOR`): from lower down a face looks up. Neither eye is turned 
 With reduced motion none of this moves: a face is put on at once, and the eyes are as high as whoever looks is by then (`pose`);
 drawn by the processor, the same. If the files do not come, it is the portrait it was.
 
-**What there is to choose is shown.** Seven things can be changed, all seven in sight in every window, each with a line drawing and its word; and every
-choice is a picture of the portrait with it, "none" the bare head. On the owner's word: as chips with words, three of the seven ran off the side of a phone,
-and nobody saw that there were hats. The pictures are the scene's own, one strip to a thing (`src/assets/men/choice/`, 180 kB in all, asked for once the portrait is there), taken by
+**What there is to choose is shown.** Nine things can be changed, all nine in sight in every window, each with a line drawing and its word; and every
+choice is a picture of the portrait with it, "none" the bare head. On the owner's word: as chips with words, three of seven ran off the side of a phone,
+and nobody saw that there were hats. The pictures are the scene's own, one strip to a thing (`src/assets/men/choice/`, 160 kB in all, asked for once the portrait is there), taken by
 `npm run stills -- choices` out of the built site: `SHOWN` in `scripts/stills.mjs` says how much of the person each has in it. Whatever is
-worn is seen from the side the lamp is on; there is nothing behind any of them, and the page puts paper under them that black hair shows on. Take them again when what can be worn, or the
+worn is seen from the side the lamp is on, before a grey that both black hair and a white cap show on. Take them again when what can be worn, or the
 portrait, has changed; a unit test counts them. The word along the bottom of each is also there before its picture, or without it.
+A colour of hair is a dot: what a head of it looks like in the light, for two of them are written so dark that both would be black, and no two dots are alike to the eye (a unit test measures how far apart they are).
 From near nothing is seen of the clothes but a collar, so when they are opened the camera steps back to the waist, and comes again after them.
+One button undoes all of it, and pressed again brings it back: it is many choices, and one button among others.
 
-**Where it stands in the window.** In a wide window the words are on one side and the pictures on the other. In a tall one they are under the
-portrait, and `framesFor` has it stand between them and the header, by so many pixels each: moved up by the camera's view offset so that there is room for the tallest hat
-under the header, and smaller where the chin would then come under the name (the browser's own bars leave an iPhone 664 pixels of its 844). When the height of what is under it changes, so do `WARDROBE` and `WORDS`, and the
-same numbers in `.men-still`.
+**Where it stands in the window.** The buttons and pictures are a sheet under the portrait in a tall window, a column beside it in a wide one, and in a low one, a
+phone on its side, one on each side of it. In a tall one the face takes all of the width, so the words run up its edges, and nothing lies over it
+from the brows down. How much of it there is room for is one rule (`framesFor` in `MenScene.tsx`): the hair begins so many pixels from the top, the chin ends so many over the sheet, and what goes
+up from the middle of the head and down from it is told in centimetres (`ROOM` in `menAdorn.ts`). A hat, hair that stands up or a long beard need more of them than the head alone, in steps, or the picture would move at every other
+haircut; then the camera goes back a little, unless somebody has sent it elsewhere. The same rule lays the still (`.men-still` in `components.css`, with `--sheet`) and is known to `place()` in the e2e test, so whoever changes one changes three.
 
 **The whole of the person, and what they wear.** The buttons go from the face to the waist, to all of them and to ten metres off;
 a wheel or two fingers go anywhere between, and the button follows. What the camera turns
@@ -1995,15 +1999,23 @@ dressed, and is the same triangles as in the whole of it: when the rest comes no
 Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
 the clothes there is nothing, in the files either.
 
-**Hair, hats, glasses and a mask** (`menAdorn.ts`) are no files at all. Each is worked out from the head's own file the moment
-somebody asks for it, a few frames of work, so it fits this head, and costs nobody anything who does not ask. `Skull` in
+**Hair, beards, hats, glasses and a mask** (`menAdorn.ts`) are no files at all. Each is worked out from the head's own file the moment
+somebody asks for it, so it fits this head, and costs nobody anything who does not ask. `Skull` in
 `menShape.ts` is how far out the head goes in every direction, counted from the corners of the skin and the roots of the hair
 and without the ears; everything is told as a direction and a height over that.
 
-- A haircut (`menHair.ts`) leaves every hair where it was found to grow, and says how long it is, which way it is combed and how high it
-  stands. Then they gather into locks, the more the nearer their tips: hairs that each lie for themselves are fur. Long hair lies elsewhere than it grows, and is lit as it
-  lies (`LAID`), its joints shared out by how much it turns, or it has a corner where it bends over. Where hair grows and nowhere else (`grown`) the
-  scalp has the shade of hair cut short, and under more hair than that it is in the dark (`CROPPED`): lit, it shows between the hairs and the head looks thin of them.
+- Haircuts (`menHair.ts`, twenty-three of them) are not the person's own hair made longer. New roots are strewn over the skin where hair grows on this head, as many to a square centimetre as
+  that cut needs, and each strand is laid from there: along the head as it is combed (`lay`), or a step at a time as it falls, out of the head, over the ears and on to whatever is worn on the shoulders (`fall`).
+  Then they gather into locks, the more the nearer their tips, for hairs that each lie for themselves are fur; or are wound into waves, corkscrews, braids and ropes. The first hairs along the edge are short and few, or it is a wig.
+  How deep in the hair every point is, is counted in cubes of the room (`bury`): that is its shade, and what nobody can see is not drawn. Under it all is a dark body, so that no light is seen through a thick head of hair.
+- Beards (`menBeard.ts`, seventeen) grow where they grow on a face: how dense and which way was laid down once for the cheek, the jaw, the lip and the neck, and a style is a comb, a length and scissors.
+  A beard is on skin that moves, so every strand is carried by the triangle it stands in (`menFollow.ts`): it opens with the mouth. Under a mask what is on the lip is left out, and the rest hangs out of it.
+- All of that is arithmetic, a few tenths of a second of it for long hair, so it is done by a `Barber` (`menBarber.ts`) in a worker, and the person goes on breathing meanwhile. Where there is no worker to be had he does the same on the page (`menHire.ts`).
+  None of these files may import three, or the worker carries a second copy of it: `tests/unit/architecture.test.ts` looks.
+- A strand is a line of points in a table on the card, and every hair beside it a ribbon that faces whoever looks (`menStrands.ts`). They are drawn from the farthest to the nearest, sorted when the head or the camera has turned by two degrees,
+  and from far off fewer and broader ones are drawn, for a hair much thinner than a pixel is work and not hair.
+- Colours are numbers on the card: nothing is made anew for them. Hair gives back the lamp as it is, and a second gleam nearer to the root, that has been through the hair and has its colour. The shade of shorn hair on the scalp goes with it, and so do the brows,
+  half as much, browner, and never light; but nobody dyes their brows red or green. A beard has the hair's colour, a little redder as beards are, until it is given another.
 - A hat (`menHats.ts`) begins where a slanting cut through the head crosses the skin, `Hat.edge`. Hair over that line is pressed
   flat, whichever cut it is, and no part of a crown comes nearer to the head than the hair does. The doʻppi is the one of Chust: four almonds, and sixteen arches round the band.
 - Glasses (`menGlasses.ts`) stand on this nose and hold on to these ears. A lens is only its gleam, laid over what is behind it.
@@ -2011,7 +2023,12 @@ and without the ears; everything is told as a direction and a height over that.
   face changes, so that a jaw that goes down opens its pleats.
 
 `alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
-In a low window, a phone on its side, the buttons are one row under the chin instead of a column (`beside` in `globals.css`); the picture that is pressed in a row that runs off the side comes to its middle.
+Long hair costs a card twice what short hair does, so after a new choice the picture may give up pixels for frames, and gets them back when it can (`PerformanceMonitor` in `MenScene.tsx`).
+
+**Skin by country.** A country is one number: how much light the skin of the inner arm gives back at 685 nm, the mean of what was measured on people there, most of it from
+[Jablonski and Chaplin 2000](https://doi.org/10.1006/jhev.2000.0403), averaged with foreheads from [ISSA](https://doi.org/10.1038/s41597-025-04857-5) where that has the country; Mexico was measured as a melanin index ([Ruiz-Linares and others 2014](https://doi.org/10.1371/journal.pgen.1004572)), brought to that scale by way of [Candille and others 2012](https://doi.org/10.1371/journal.pone.0048294).
+`toneOf` in `lib/men.ts` makes three multipliers of it for the person's own skin, whose pores, moles and flush stay what they are: blue goes with melanin faster than green, and green than red, as it does between real foreheads.
+Lips and palms change less. What such a mean is worth is said on the page itself: people of every colour live in every country. No measurement of Uzbekistan was found, so the person's own skin stands for it and nothing is claimed; where two countries measure alike they share a button, and one that measured as the person does would have changed nothing and has none.
 
 **What made it look unlike the photographs.** The shape was bent on to outlines, and an outline says nothing
 of what is inside it: cheeks 2 to 4 mm too full, the bridge of the nose too deep, a wing of it too wide. It is now measured: the same
@@ -2046,11 +2063,9 @@ open, and the dark between the lips was painted on the edge of the upper one.
 upper lip back to it and presses the lower one up into it. The skin of that underside is from the same
 photograph. A unit test looks into the mouth from below.
 
-**Hair.** 21 000 measured hairs and up to three more beside each, every one a ribbon that faces
-the camera. None is drawn thinner than a pixel can show, or it breaks into dots; a hair that is
+**The person's own hair.** 20 000 measured hairs, more strewn between them, most of all on the crown (its light skin showed wherever the hair parted, and it looked thin), and up to three more beside each. None is drawn thinner than a pixel can show, or it breaks into dots; a hair that is
 thinner is fainter instead, by as much. That is what makes it, the brows and the lashes soft: as solid ribbons
-they were wire, and a head of them was black. They are laid over each other unsorted, which does not show, for they are one
-colour. The black is measured too: hair in the photographs is a dark grey-brown with a grey shine. Their shine is Kajiya and Kay's.
+they were wire, and a head of them was black. The black is measured too: hair in the photographs is a dark grey-brown with a grey shine. Their shine is Kajiya and Kay's.
 Where they start is read off the photographs; which way they go is from the
 whorl outward and down.
 
@@ -2061,7 +2076,7 @@ nose. The shadows are drawn once, the hair's too, and kept until the face or wha
 frame drawn without it uses the asking up, and then there are none. A lamp goes round with the camera and comes up as it
 leaves the front, so that the side is lit when it is the side that is looked at.
 Where there is no graphics card at all and the processor draws, it does so with half the
-pixels each way, a third of the hair and no shadows.
+pixels each way, a fifth of the hair and no shadows.
 
 **The camera** sways until somebody takes hold of it, and from then on goes only where they take it. With reduced
 motion a frame is drawn only when something has changed. The portrait is a likeness: its faces are the person's

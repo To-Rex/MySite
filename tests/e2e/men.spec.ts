@@ -16,12 +16,16 @@ test('typing /men gets the portrait, under the production policy', async ({ page
   expect(problems).toEqual([])
 })
 
-/** A part of the person on the window, told in centimetres from the middle of the head: `framesFor` in MenScene.tsx. */
-const place = (page: Page, [left, top, right, bottom]: readonly [number, number, number, number]) => {
+/**
+ * A part of the person on the window, told in centimetres from the middle of the head: `framesFor` in MenScene.tsx. In a
+ * tall one there is room for so much `up` from there, and `down`: more once there is a hat or a beard to see.
+ */
+const place = (page: Page, [left, top, right, bottom]: readonly [number, number, number, number], { up = 15.6, down = 11 } = {}) => {
   const { width, height } = page.viewportSize()!
   const tall = height >= width
-  const cm = Math.min(height / 39.94, tall ? Math.min(width / 28.7, Math.max(8.5, (height - 342) / 30.6)) : Infinity)
-  const middle = tall ? 64 + 19.6 * cm : height / 2
+  const sheet = Math.min(336, Math.max(260, 0.43 * height))
+  const cm = Math.min(height / 39.94, tall ? Math.min(width / 28.7, (height - 30 - sheet) / (up + down)) : Infinity)
+  const middle = tall ? 16 + up * cm : height / 2
   return { x: width / 2 + left * cm, y: middle - top * cm, width: (right - left) * cm, height: (top - bottom) * cm }
 }
 
@@ -37,7 +41,8 @@ test('a picture of it stands in while it loads, and the page says how much has c
   await page.goto('/men?lang=en')
   const still = page.locator('.men-still img')
   await expect.poll(() => still.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
-  const clip = place(page, [-10, 16, 10, -11])
+  // Under the hint, which comes with the scene.
+  const clip = place(page, [-10, 11, 10, -11])
   const before = await page.screenshot({ clip })
   const bar = page.getByRole('progressbar', { name: 'Loading the portrait' })
   // The skin has come and the head has not.
@@ -96,8 +101,8 @@ test('all of the person can be seen, and dressed otherwise', async ({ page }) =>
   await page.goto('/men?lang=en')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
   const { width, height } = page.viewportSize()!
-  // Where from near there is the chin, and from farther a chest.
-  const clip = { x: width * 0.42, y: height * 0.32, width: width * 0.16, height: height * 0.12 }
+  // Where from near there is the face, and from farther a chest.
+  const clip = { x: width * 0.44, y: height * (height > width ? 0.15 : 0.32), width: width * 0.12, height: height * 0.06 }
   await page.waitForTimeout(1500)
   const near = await page.screenshot({ clip })
   await page.getByRole('button', { name: 'View' }).click()
@@ -112,14 +117,15 @@ test('all of the person can be seen, and dressed otherwise', async ({ page }) =>
   await expect.poll(async () => apart(page, dark, await page.screenshot({ clip }))).toBeGreaterThan(60)
 })
 
-test('the hair can be cut, a hat, glasses and a mask put on, and all of it taken off again', async ({ page }) => {
+test('the hair can be cut, a beard grown, a hat, glasses and a mask put on, and all of it taken off again', async ({ page }) => {
   test.slow()
   const problems = watch(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/men?lang=en')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
-  const seen = (where: Parameters<typeof place>[1]) => page.screenshot({ clip: place(page, where) })
-  const face = () => seen([-9, 17, 9, -8])
+  // All but the first of these are looked at with room for a hat.
+  const seen = (where: Parameters<typeof place>[1]) => page.screenshot({ clip: place(page, where, { up: 19.6 }) })
+  const face = () => page.screenshot({ clip: place(page, [-9, 11, 9, -8]) })
   const choose = async (what: string, which: string) => {
     await page.getByRole('button', { name: what, exact: true }).click()
     await page.getByRole('group', { name: what, exact: true }).getByRole('radio', { name: which, exact: true }).check({ force: true })
@@ -127,16 +133,18 @@ test('the hair can be cut, a hat, glasses and a mask put on, and all of it taken
   await page.waitForTimeout(1500)
   const before = await face()
   for (const [what, which, where] of [
-    ['Hair', 'Curly', [-8, 18, 8, 14]],
+    ['Hair', 'Afro', [-12.5, 10, -9.5, 5]],
     ['Headwear', 'Hat', [-5, 11, 5, 7]],
     ['Glasses', 'Sunglasses', [-7, 6, 7, 2]],
+    ['Beard', 'Chevron', [-2, -2.2, 2, -3.2]],
+    ['Skin tone', 'Mozambique', [-6, 0, -4, -3]],
     ['Mask', 'Surgical', [-4, 0, 4, -7]],
   ] as const) {
     const was = await seen(where)
     await choose(what, which)
     await expect.poll(async () => apart(page, was, await seen(where)), { message: which }).toBeGreaterThan(8)
   }
-  for (const [what, which] of [['Mask', 'None'], ['Glasses', 'None'], ['Headwear', 'None'], ['Hair', 'My own']] as const) await choose(what, which)
+  for (const [what, which] of [['Mask', 'None'], ['Skin tone', 'Uzbekistan (me)'], ['Beard', 'None'], ['Glasses', 'None'], ['Headwear', 'None'], ['Hair', 'My own']] as const) await choose(what, which)
   await expect.poll(async () => apart(page, before, await face())).toBeLessThan(1)
   expect(problems).toEqual([])
 })
@@ -146,15 +154,15 @@ test('everything that can be changed is in sight, and each choice is a picture o
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/men?lang=ru')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
-  const tabs = page.locator('.men-wardrobe button')
-  await expect(tabs).toHaveCount(7)
+  const tabs = page.locator('.men-kinds button')
+  await expect(tabs).toHaveCount(9)
   for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 })
   for (const tab of await tabs.all()) {
     await tab.click()
     const pictures = page.locator('.men-choices label img')
     await expect(pictures).toHaveCount(await page.locator('.men-choices').getByRole('radio').count())
     // As many side by side as there are choices, each showing its own.
-    await expect.poll(() => pictures.evaluateAll((all: HTMLImageElement[]) => all.every((it) => it.complete && it.naturalWidth === 200 * all.length))).toBe(true)
+    await expect.poll(() => pictures.evaluateAll((all: HTMLImageElement[]) => all.every((it) => it.complete && it.naturalWidth === 160 * all.length))).toBe(true)
     const shown = await pictures.evaluateAll((all) => all.map((it) => getComputedStyle(it).objectPosition))
     expect(new Set(shown).size).toBe(shown.length)
     await expect(page.locator('.men-choices label:has(:checked)')).toBeInViewport({ ratio: 1 })
@@ -207,41 +215,140 @@ test('a wheel brings it near and sends it off, as far as it is turned', async ({
     await page.waitForTimeout(500)
     return page.locator('h1').locator('..').getAttribute('data-frame')
   }
-  expect(await frame(-100, 12)).toBe('close')
+  expect(await frame(-100, 5)).toBe('close')
   // Nobody presses what they do not see.
   await expect(page.locator('a[href="/men-licence.txt"]')).toBeHidden()
-  expect(await frame(100, 30)).toBe('away')
+  expect(await frame(100, 15)).toBe('away')
   // And the button follows.
   await page.getByRole('button', { name: 'View' }).click()
   await expect(page.getByRole('radio', { name: 'Close' })).not.toBeChecked()
 })
 
-test('in an upright window there is room for any hat under the header, and for the chin over the name', async ({ page }) => {
+test('in an upright window nothing is over the face, and all the pictures can be got at', async ({ page }) => {
   test.slow()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/men?lang=uz')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
   // Small and large phones in their browsers, and a tablet.
-  for (const [width, height] of [[375, 553], [360, 640], [390, 664], [412, 839], [768, 1024]] as const) {
+  for (const [width, height] of [[375, 553], [320, 568], [360, 640], [390, 664], [412, 839], [768, 1024]] as const) {
     await page.setViewportSize({ width, height })
-    const { y, height: tall } = place(page, [-8, 19.6, 8, -11])
-    const [home, name] = await Promise.all([page.locator('header a').boundingBox(), page.locator('h1').boundingBox()])
-    expect(home!.y + home!.height, `${width} by ${height}`).toBeLessThanOrEqual(y)
-    expect(y + tall, `${width} by ${height}`).toBeLessThanOrEqual(name!.y)
+    const size = `${width} by ${height}`
+    // From the brows down, for there are buttons on both sides of the crown.
+    const face = place(page, [-8.7, 9, 8.7, -11])
+    expect(face.y + face.height, size).toBeLessThanOrEqual((await page.locator('.men-wardrobe').boundingBox())!.y)
+    for (const button of await page.locator('header :is(a, button, label)').all()) {
+      const box = await button.boundingBox()
+      if (box) expect(box.x + box.width <= face.x || box.x >= face.x + face.width || box.y + box.height <= face.y, size).toBe(true)
+    }
+    const row = page.locator('.men-row')
+    expect(await row.evaluate((it) => it.scrollHeight - it.clientHeight), size).toBeGreaterThan(20)
+    await page.locator('.men-tile').last().click({ trial: true })
+    for (const dot of await page.locator('.men-colours label').all()) {
+      const box = (await dot.boundingBox())!
+      expect(Math.min(box.width, box.height), size).toBeGreaterThanOrEqual(24)
+    }
   }
 })
 
-test('in a low window every button can be pressed', async ({ page }) => {
+test('every word on a button is whole, in every language and on every phone', async ({ page }) => {
   test.slow()
-  await page.setViewportSize({ width: 740, height: 360 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/men')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  for (const language of ['oz', 'uz', 'en', 'de', 'ru']) {
+    await page.getByRole('combobox').selectOption(language)
+    await expect(page.getByRole('combobox')).toHaveValue(language)
+    for (const tab of await page.locator('.men-kinds button').all()) {
+      await tab.click()
+      // A larger phone has more of the pictures side by side, and each of them can be the narrower for it.
+      for (const width of [360, 375, 430]) {
+        await page.setViewportSize({ width, height: 640 })
+        const cut = await page.locator('.men-kinds span, .men-tile span').evaluateAll((all) =>
+          all
+            .filter((it) => {
+              const [box, text] = [it.closest('button, label')!.getBoundingClientRect(), document.createRange()]
+              text.selectNodeContents(it)
+              const { left, right } = text.getBoundingClientRect()
+              return left < box.left || right > box.right
+            })
+            .map((it) => it.textContent),
+        )
+        expect(cut, `${language}, ${width} wide`).toEqual([])
+      }
+    }
+  }
+})
+
+test('in a low window every button can be pressed, and none is over the face', async ({ page }) => {
+  test.slow()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   // The longest words of the five.
   await page.goto('/men?lang=de')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
-  for (const tab of await page.locator('.men-wardrobe button').all()) {
-    await tab.click()
-    for (const chip of await page.locator('.men-choices label').all()) await chip.click({ trial: true })
+  // Phones on their side; and one on which the browser takes a quarter of that.
+  for (const [width, height] of [[740, 360], [640, 280]] as const) {
+    await page.setViewportSize({ width, height })
+    const face = place(page, [-9.5, 14, 9.5, -11])
+    await expect(page.locator('.men-credit a')).toBeInViewport({ ratio: 1 })
+    await page.locator('.men-credit a').click({ trial: true })
+    for (const tab of await page.locator('.men-kinds button').all()) {
+      await expect(tab).toBeInViewport({ ratio: 1 })
+      await tab.click()
+      for (const chip of await page.locator('.men-choices label, .men-colours label').all()) await chip.click({ trial: true })
+      for (const part of await page.locator('.men-wardrobe > *').all()) {
+        const box = (await part.boundingBox())!
+        expect(box.x + box.width <= face.x || box.x >= face.x + face.width, `${width} by ${height}`).toBe(true)
+      }
+    }
   }
+})
+
+test('what is chosen stays in sight, though a line of colours comes in under it', async ({ page }) => {
+  test.slow()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  await page.getByRole('button', { name: 'Beard', exact: true }).click()
+  const chosen = page.locator('.men-tile:has(:checked)')
+  for (const which of ['Handlebar', 'None', 'Garibaldi', 'None', 'Van Dyke']) {
+    await page.getByRole('radio', { name: which, exact: true }).check({ force: true })
+    await expect(chosen, which).toBeInViewport({ ratio: 1 })
+    // Not over the edge of what they scroll in, either.
+    const [tile, row] = [(await chosen.boundingBox())!, (await page.locator('.men-row').boundingBox())!]
+    expect(tile.y, which).toBeGreaterThanOrEqual(row.y)
+    expect(tile.y + tile.height, which).toBeLessThanOrEqual(row.y + row.height)
+  }
+})
+
+test('hair and beard have their colours, by keyboard too, and one button undoes it all and brings it back', async ({ page }) => {
+  test.slow()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  const reset = page.getByRole('button', { name: 'Back to how I am' })
+  await expect(reset).toHaveCount(0)
+  await page.waitForTimeout(1500)
+  // Under the hint, and over the forehead.
+  const clip = place(page, [-6, 12.3, 4, 11.4])
+  const black = await page.screenshot({ clip })
+  const dyes = page.getByRole('group', { name: 'Hair colour' })
+  await dyes.getByRole('radio', { name: 'My own' }).focus()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  await expect(dyes.getByRole('radio', { name: 'Blond', exact: true })).toBeChecked()
+  await expect.poll(async () => apart(page, black, await page.screenshot({ clip }))).toBeGreaterThan(25)
+  // Where there is no beard there is nothing to dye.
+  await page.getByRole('button', { name: 'Beard' }).click()
+  const tints = page.getByRole('group', { name: 'Beard colour' })
+  await expect(tints).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Chevron' }).check({ force: true })
+  await expect(tints.getByRole('radio', { name: 'As the hair' })).toBeChecked()
+  await reset.click()
+  await expect(page.getByRole('radio', { name: 'None' })).toBeChecked()
+  await expect.poll(async () => apart(page, black, await page.screenshot({ clip }))).toBeLessThan(1)
+  await page.getByRole('button', { name: 'Bring back what I chose' }).click()
+  await expect(page.getByRole('radio', { name: 'Chevron' })).toBeChecked()
+  await expect.poll(async () => apart(page, black, await page.screenshot({ clip }))).toBeGreaterThan(25)
 })
 
 test('its face can be chosen, by keyboard too', async ({ page }) => {

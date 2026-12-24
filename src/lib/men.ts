@@ -8,18 +8,65 @@ import { useSyncExternalStore } from 'react'
 export const CHOICES = {
   view: ['near', 'waist', 'whole', 'far'],
   face: ['calm', 'smile', 'broad', 'laugh', 'bared', 'open', 'tongue', 'stern'],
-  hair: ['own', 'buzz', 'side', 'quiff', 'curly', 'long'],
+  hair: ['own', 'bald', 'buzz', 'crew', 'caesar', 'crop', 'side', 'slick', 'quiff', 'spiky', 'curtains', 'bowl', 'flow', 'mullet', 'long', 'wavy', 'half', 'bun', 'tail', 'curly', 'afro', 'hightop', 'dreads', 'braids', 'mohawk'],
+  beard: ['none', 'stubble', 'heavy', 'boxed', 'full', 'circle', 'vandyke', 'anchor', 'strap', 'chops', 'chevron', 'pencil', 'handlebar', 'walrus', 'horseshoe', 'ducktail', 'garibaldi', 'natural'],
   headwear: ['none', 'doppi', 'cap', 'beanie', 'hat'],
   glasses: ['none', 'clear', 'round', 'dark'],
   mask: ['none', 'medical', 'black'],
   clothes: ['jumper', 'tshirt', 'shirt', 'jacket', 'suit', 'sport'],
+  dye: ['own', 'umber', 'chestnut', 'brown', 'dark', 'blond', 'platinum', 'auburn', 'ginger', 'pepper', 'silver', 'red', 'pink', 'violet', 'blue', 'green'],
+  /** Of the beard, which is as the hair is until it is dyed another. */
+  tint: ['same', 'own', 'umber', 'chestnut', 'brown', 'dark', 'blond', 'platinum', 'auburn', 'ginger', 'pepper', 'silver', 'red', 'pink', 'violet', 'blue', 'green'],
+  /** Countries, from the lightest: where two measure alike they share a button, and those that measure as the person does have none. */
+  tone: ['own', 'nl', 'gb', 'tr', 'sa', 'pk', 'in', 'za', 'sd', 'et', 'ng', 'mz'],
 } as const
 
 export type Choosable = keyof typeof CHOICES
 export type MenChoice = { [K in Choosable]: (typeof CHOICES)[K][number] }
 export type Face = MenChoice['face']
 
-let choice = Object.fromEntries(Object.entries(CHOICES).map(([what, all]) => [what, all[0]])) as MenChoice
+/** What there is a button for, in the order they stand in: each opens on pictures. */
+export const KINDS = ['view', 'face', 'hair', 'beard', 'tone', 'headwear', 'glasses', 'mask', 'clothes'] as const
+export type Kind = (typeof KINDS)[number]
+/** And what is a line of colours under the pictures of another thing. */
+export const DOTS: Partial<Record<Kind, 'dye' | 'tint'>> = { hair: 'dye', beard: 'tint' }
+
+/**
+ * What hair of each colour gives back, the gleam that has been through it, and how much of it has gone white. And the
+ * dot on its button: what a head of it looks like in the light, for as they are written the first two are both black.
+ */
+export const DYES: Record<MenChoice['dye'], { color: string; glint: string; dot: string; white?: number }> = {
+  own: { color: '#0d0b0b', glint: '#000000', dot: '#120f0f' },
+  umber: { color: '#2e2118', glint: '#3b2417', dot: '#301d14' },
+  chestnut: { color: '#3b2517', glint: '#5c3720', dot: '#633d25' },
+  brown: { color: '#43301f', glint: '#6f4c2c', dot: '#7b5634' },
+  dark: { color: '#5c4730', glint: '#8a6a42', dot: '#9e7a4e' },
+  blond: { color: '#7d633f', glint: '#b18f5c', dot: '#cfa66b' },
+  platinum: { color: '#ada191', glint: '#c9bfae', dot: '#ecd9be' },
+  auburn: { color: '#3d180e', glint: '#7e3217', dot: '#803319' },
+  ginger: { color: '#6d3d1d', glint: '#b4682c', dot: '#bf5c24' },
+  pepper: { color: '#141213', glint: '#000000', dot: '#6e6d6d', white: 0.42 },
+  silver: { color: '#8f8f8f', glint: '#a4a5a8', dot: '#b0b2b9' },
+  red: { color: '#4a0a0e', glint: '#b0161c', dot: '#b0161d' },
+  pink: { color: '#80405a', glint: '#d96f98', dot: '#ef79a8' },
+  violet: { color: '#2c1840', glint: '#7440ac', dot: '#713ea7' },
+  blue: { color: '#111f45', glint: '#2a58bc', dot: '#2a54b6' },
+  green: { color: '#12301f', glint: '#2a8a4c', dot: '#2a844b' },
+}
+
+/** How much light the skin of the inner arm gives back at 685 nm, per cent: means of published measurements (README → The /men page). */
+const REFLECTS: Record<Exclude<MenChoice['tone'], 'own'>, number> = { nl: 67.37, gb: 62.4, tr: 58.8, sa: 53.6, pk: 49.2, in: 46.7, za: 42.5, sd: 35.5, et: 32.6, ng: 27.8, mz: 19.45 }
+
+/** What the skin's own colour is multiplied by to be as light as that: blue goes with melanin faster than green, and green than red. */
+export function toneOf(tone: MenChoice['tone']): [number, number, number] {
+  if (tone === 'own') return [1, 1, 1]
+  // The portrait's own skin would measure 55.7.
+  const y = 1.2 * Math.log(REFLECTS[tone] / 55.7)
+  return [Math.exp(y), Math.exp(y > 0 ? 1.25 * y : 1.42 * y + 0.2 * y * y), Math.exp(y > 0 ? 1.58 * y : 1.94 * y + 0.55 * y * y)]
+}
+
+const FIRST = Object.fromEntries(Object.entries(CHOICES).map(([what, all]) => [what, all[0]])) as MenChoice
+let choice = FIRST
 const listeners = new Set<() => void>()
 
 export const menChoice = () => choice
@@ -36,11 +83,28 @@ export function onMenChoice(listener: () => void) {
 
 export const useMenChoice = () => useSyncExternalStore(onMenChoice, menChoice)
 
-/** Whether what was chosen last is still on its way. */
-let waiting = false
-export function setMenWaiting(next: boolean) {
-  if (next === waiting) return
-  waiting = next
-  listeners.forEach((tell) => tell())
+/** Whether the person is as the page opened with them, wherever they are looked at from: a colour for no beard is seen by nobody. */
+export const asTheyAre = (now: MenChoice) => (Object.keys(FIRST) as Choosable[]).every((what) => what === 'view' || now[what] === FIRST[what] || (what === 'tint' && now.beard === 'none'))
+/** What was undone last. */
+let undone: MenChoice | null = null
+export const wasUndone = () => undone !== null
+/** Undoes all that was chosen; and pressed again, that: it is many choices, and one button among others. */
+export function resetMen() {
+  const next = asTheyAre(choice) ? undone : FIRST
+  undone = next === FIRST ? choice : null
+  if (next) chooseMen({ ...next, view: choice.view })
 }
-export const useMenWaiting = () => useSyncExternalStore(onMenChoice, () => waiting)
+
+/** Who is still at work on what was chosen last. Not told to them, who listen for choices: one that failed would wake itself, for ever. */
+const waiting = new Set<string>()
+const watching = new Set<() => void>()
+export function setMenWaiting(who: string, busy: boolean) {
+  if (busy === waiting.has(who)) return
+  waiting[busy ? 'add' : 'delete'](who)
+  watching.forEach((tell) => tell())
+}
+function onMenWaiting(listener: () => void) {
+  watching.add(listener)
+  return () => void watching.delete(listener)
+}
+export const useMenWaiting = () => useSyncExternalStore(onMenWaiting, () => waiting.size > 0)

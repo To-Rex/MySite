@@ -1,7 +1,13 @@
 import * as THREE from 'three'
 import type { DeviceTier } from '@/hooks/useDeviceTier'
 import { menFiles } from '@/lib/menFiles'
+import type { Styled } from './menHair'
+import { hire, type Hired } from './menHire'
+import { SHADED, lamps } from './menLight'
+import type { Vec } from './menMath'
 import { MOVE, MOVE_GLSL, alive, fleshShade } from './menMove'
+import { Skull, reachMap } from './menShape'
+import { HAIR_DYE, HAT, Strands, type Dye } from './menStrands'
 
 /**
  * The person of the `/men` page: a head, a jumper, two eyes and every hair,
@@ -9,8 +15,6 @@ import { MOVE, MOVE_GLSL, alive, fleshShade } from './menMove'
  * The first is numbers only, the second the skin's own colour with the light of
  * the room taken out of it, so that the lamps here can light it again.
  */
-
-export type Vec = [number, number, number]
 
 export interface Eye {
   center: Vec
@@ -137,21 +141,13 @@ export async function paint(file: Promise<Blob>, across?: number): Promise<THREE
   return texture
 }
 
-/** How much of the hair is drawn, and how smoothly each one bends. */
-const HAIR: Record<DeviceTier | 'sparse', { every: number; children: number; bends: number; width: number }> = {
-  high: { every: 1, children: 4, bends: 5, width: 0.0125 },
-  medium: { every: 1, children: 2, bends: 4, width: 0.0175 },
-  low: { every: 2, children: 2, bends: 3, width: 0.026 },
-  sparse: { every: 3, children: 1, bends: 2, width: 0.05 },
+/** How much of the hair is drawn, beside a good card: strands, ribbons to a strand and bends to a ribbon; and how much wider each is for it. */
+const HAIR: Record<DeviceTier | 'sparse', { share: number; children: number; bends: number; width: number }> = {
+  high: { share: 1, children: 1, bends: 1, width: 0.0125 },
+  medium: { share: 0.75, children: 0.6, bends: 0.75, width: 0.0175 },
+  low: { share: 0.5, children: 0.6, bends: 0.6, width: 0.026 },
+  sparse: { share: 0.22, children: 0.3, bends: 0.4, width: 0.065 },
 }
-
-/** Where the key lamp stands. */
-export const KEY = new THREE.Vector3(22, 22, 52)
-const UP = new THREE.Vector3(0, 1, 0)
-/** The same lamp, carried round the head with whoever looks: seen from the side, the side is lit. */
-export const carried = (azimuth: number, into: THREE.Vector3): THREE.Vector3 => into.copy(KEY).applyAxisAngle(UP, azimuth)
-const FILL = new THREE.Vector3(-40, 6, 30)
-const RIM = new THREE.Vector3(-22, 26, -40)
 
 /** The folds of three faces side by side in one grey picture, and how much of each there is: none, until menLife.ts says. */
 export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: { value: new THREE.Vector3() } }
@@ -159,16 +155,19 @@ export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: {
 /** Whether a collar stands round the neck, and shades it. */
 export const COLLAR = { collar: { value: 1 } }
 
-/** What the scalp looks like: 0 as it was photographed, under the hair as it is; 1 with the shade of hair cut short; 2 in the dark under more of it. */
-export const CROPPED = { cropped: { value: 0 } }
+/** What the scalp looks like: 0 bare; 1 with the shade of hair cut short; 2 in the dark under more of it. And whether the hair in the photographs is taken off it. */
+export const CROPPED = { cropped: { value: 0.8 }, bared: { value: 0 } }
+
+/** What the skin's own colour is multiplied by; what the hair leaves on it where it is cut short, and where more of it lies; and how much lighter the brows are than in the photographs. */
+export const TONE = { tone: { value: new THREE.Vector3(1, 1, 1) }, stubble: { value: new THREE.Color() }, thicket: { value: new THREE.Color() }, bearded: { value: new THREE.Color() }, browed: { value: new THREE.Color(0, 0, 0) } }
 
 /** `face` is for the head, whose skin folds and has a collar round it; without, it is for the hands. */
 export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({ map, roughness: 0.52, ior: 1.4, envMapIntensity: 0.75 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, FOLDS, COLLAR, CROPPED)
+    Object.assign(shader.uniforms, FOLDS, COLLAR, CROPPED, TONE)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float collar;\nattribute ${face ? 'vec3 look;\nattribute float grown' : 'float open'};\nvarying vec3 vLook;\nvarying float vGrown;`)
+      .replace('#include <common>', `#include <common>\nuniform float collar;\nattribute ${face ? 'vec3 look;\nattribute vec4 grown' : 'float open'};\nvarying vec3 vLook;\nvarying float vGrown, vShorn, vBeard;${face ? '\nvarying float vBrow;' : '\nvarying float vPalm;'}`)
       .replace(
         '#include <begin_vertex>',
         face
@@ -176,8 +175,16 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         vec3 rest = (modelMatrix * vec4(position, 1.0)).xyz;
         float hem = -8.5 - rest.z * (0.3615 + 0.0343 * rest.z) - rest.y;
         vLook = vec3(clamp(look.x * (1.0 - 0.6 * collar * smoothstep(-0.9, 0.3, hem)) + shift.w, 0.0, 1.0), look.yz);
-        vGrown = grown;`
-          : '#include <begin_vertex>\nvLook = vec3(open, 0.0, 0.15);\nvGrown = 0.0;',
+        vGrown = grown.x;
+        vShorn = grown.y;
+        vBeard = grown.z;
+        vBrow = grown.w;`
+          : /* glsl */ `#include <begin_vertex>
+        vLook = vec3(open, 0.0, 0.15);
+        vGrown = vShorn = vBeard = 0.0;
+        // The inside of a hand is lighter than the back of it, in everybody the more the darker they are.
+        vec3 rest = (modelMatrix * vec4(position, 1.0)).xyz;
+        vPalm = smoothstep(0.1, 0.6, -sign(rest.x) * normal.x) * (1.0 - smoothstep(-75.0, -72.0, rest.y));`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -185,19 +192,37 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         /* glsl */ `#include <common>
         // x: how open to the room a place is, y: how thin (the ears), z: how oily.
         varying vec3 vLook;
-        varying float vGrown;
-        uniform float cropped;
+        // How much of what is seen there is hair, and how much of that has been left by whoever cut it.
+        varying float vGrown, vShorn, vBeard;${face ? '\nvarying float vBrow;' : '\nvarying float vPalm;'}
+        uniform float cropped, bared;
+        uniform vec3 tone, stubble, thicket, bearded, browed;
         uniform sampler2D folds;
         uniform vec3 folded;`,
       )
       .replace(
         '#include <map_fragment>',
         !face
-          ? '#include <map_fragment>'
+          ? '#include <map_fragment>\ndiffuseColor.rgb *= pow(tone, vec3(1.0 - 0.6 * vPalm));'
           : /* glsl */ `#include <map_fragment>
         if (folded.x + folded.y + folded.z > 0.002 && vMapUv.x < 0.8)
           diffuseColor.rgb *= exp(dot(vec3(fold(0.0), fold(1.0), fold(2.0)), folded) * vec3(1.35, 1.6, 1.65));
-        diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, mix(vec3(0.05, 0.039, 0.033), vec3(0.01, 0.0085, 0.008), max(0.0, cropped - 1.0))), vGrown * min(1.0, cropped));`,
+        // The brows are in the photographs too: what is dark there is hair, and as much of it is there as it is dark.
+        diffuseColor.rgb += browed * vBrow * clamp((0.2 - dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) / 0.16, 0.0, 1.0);
+        // Where hair grows there is hair in the photographs, and its shade on the top of the forehead, which is the upper edge of the face's part of the picture.
+        // The skin under it is as that of the forehead below, and has what pores there are.
+        if (bared > 0.0) {
+          float shaded = vMapUv.x < 0.8 ? 1.0 - smoothstep(0.04, 0.09, vMapUv.y) : 0.0;
+          vec3 fine = mix(clamp(diffuseColor.rgb / texture2D(map, vMapUv, 3.2).rgb, 0.92, 1.06), vec3(1.0), smoothstep(0.4, 0.9, vGrown));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.378, 0.222, 0.15) * fine, bared * max(smoothstep(0.0, 0.7, vGrown), shaded));
+        }
+        if (tone.r != 1.0) {
+          // Lips have less of the brown in them than skin has.
+          vec3 wide = texture2D(map, vMapUv, 3.2).rgb;
+          float lip = (1.0 - smoothstep(0.46, 0.53, wide.g / wide.r)) * (1.0 - smoothstep(0.95, 1.15, length((vMapUv - vec2(0.403, 0.566)) / vec2(0.108, 0.092))));
+          diffuseColor.rgb *= mix(tone, pow(tone, vec3(0.94, 0.86, 0.8)), lip);
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, mix(stubble * sqrt(tone), thicket, max(0.0, cropped - 1.0))), vShorn * min(1.0, cropped));
+        diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb, bearded * sqrt(tone)), vBeard);`,
       )
       .replace(
         '#include <map_pars_fragment>',
@@ -219,7 +244,7 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
           vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
           float here = relief(vMapUv);
           vec2 slope = vec2(relief(vMapUv + dx) - here, relief(vMapUv + dy) - here);
-          normal = perturbNormalArb(-vViewPosition, normal, clamp(slope, -0.1, 0.1) * 0.12, faceDirection);
+          normal = perturbNormalArb(-vViewPosition, normal, clamp(slope, -0.1, 0.1) * 0.12 * (1.0 - bared * vGrown), faceDirection);
         }`,
       )
       .replace(
@@ -234,7 +259,7 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
           return normalize(abs(fDet) * surf_norm - vGrad);
         }`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.6, 0.36, vLook.z) + relief(vMapUv) * -0.5;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.6, 0.36, vLook.z) + relief(vMapUv) * -0.5, 0.48, bared * vGrown);')
       // Light goes into skin and comes out beside where it went in, the red of it furthest: past the edge of the
       // shade the red is still lit, and the relief is seen in what shines, hardly in what glows.
       .replace(
@@ -259,7 +284,7 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         reflectedLight.indirectDiffuse *= pow(vec3(open), vec3(0.72, 0.77, 0.79));
         reflectedLight.indirectSpecular *= open * open;
         reflectedLight.directSpecular *= smoothstep(0.1, 0.6, open);
-        float under = 1.0 - 0.9 * vGrown * max(0.0, cropped - 1.0);
+        float under = (1.0 - 0.9 * vShorn * max(0.0, cropped - 1.0)) * (1.0 - vBeard);
         reflectedLight.directSpecular *= under;
         reflectedLight.indirectSpecular *= under;`,
       )
@@ -317,13 +342,6 @@ export function wool(cm: number, faded: boolean): THREE.MeshPhysicalMaterial {
   }
   return material
 }
-
-/** What light reaches a place that sees only so much of the room. */
-export const SHADED = (open: string) => /* glsl */ `
-  reflectedLight.indirectDiffuse *= ${open};
-  reflectedLight.indirectSpecular *= ${open} * ${open};
-  reflectedLight.directDiffuse *= 0.45 + 0.55 * smoothstep(0.0, 0.45, ${open});
-  reflectedLight.directSpecular *= smoothstep(0.05, 0.5, ${open});`
 
 /** Between the two eyes. */
 export const EYES_AT = new THREE.Vector3(0, 4, 8)
@@ -439,28 +457,16 @@ function eyeMaterial(eye: Eye, turned: THREE.Quaternion): { material: THREE.Mesh
   return { material: alive(material, 'eye'), lids }
 }
 
-interface Strands {
-  every?: number
-  children?: number
+interface Short {
   bends: number
   width: number
-  spread?: number
   color: string
   shine: number
-  /** Whether the light on it depends on the scalp under it. */
-  scalp: boolean
-  /** Whether it is long enough to lie elsewhere than where it grows, and be lit as it lies. */
-  laid?: boolean
 }
 
-/** Every hair is a ribbon that faces whoever looks, thinning to its tip along a curve of three points; a short one is finer. */
-function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuffer>, o: Strands): THREE.Mesh {
+/** A brow or the lashes: every hair a ribbon that faces whoever looks, thinning to its tip along a curve of three points; a short one is finer. */
+function strands(file: Pick<HeadFile, 'low' | 'span'>, points: Uint16Array<ArrayBuffer>, o: Short): THREE.Mesh {
   const each = 9
-  const every = o.every ?? 1
-  const count = Math.floor(all.length / each / every)
-  const points = every === 1 ? all : new Uint16Array(count * each)
-  if (every > 1) for (let i = 0; i < count; i++) points.set(all.subarray(i * every * each, i * every * each + each), i * each)
-  const children = o.children ?? 1
   const geometry = new THREE.InstancedBufferGeometry()
   const strip = new Float32Array((o.bends + 1) * 2 * 3)
   const index: number[] = []
@@ -470,55 +476,38 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
   }
   geometry.setAttribute('position', new THREE.BufferAttribute(strip, 3))
   geometry.setIndex(index)
-  const buffer = new THREE.InstancedInterleavedBuffer(points, each, children)
+  const buffer = new THREE.InstancedInterleavedBuffer(points, each)
   for (const [at, key] of ['root', 'bend', 'tip'].entries()) geometry.setAttribute(key, new THREE.InterleavedBufferAttribute(buffer, 3, at * 3, true))
-  geometry.instanceCount = count * children
-  const color = new THREE.Color(o.color)
+  geometry.instanceCount = points.length / each
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: {
       ...MOVE,
+      ...lamps(),
       low: { value: new THREE.Vector3(...file.low) },
       span: { value: file.span },
       width: { value: o.width },
-      spread: { value: o.spread ?? 0 },
       pixel: { value: 0.01 },
-      color: { value: color },
+      color: { value: new THREE.Color(o.color) },
       shine: { value: o.shine },
-      key: { value: KEY.clone().normalize() },
-      fill: { value: FILL.clone().normalize() },
-      rim: { value: RIM.clone().normalize() },
     },
-    // Too many to sort, and of one colour, so that the order they are laid over each other in does not show.
+    // Too few to need sorting, and of one colour, so that the order they are laid over each other in does not show.
     transparent: true,
     depthWrite: false,
-    defines: { CHILDREN: children, ...(o.scalp ? { SCALP: 1 } : {}), ...(o.laid ? { LAID: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec3 root, bend, tip;
       uniform vec3 low;
-      uniform float span, width, spread, pixel;
-      varying vec3 vAlong, vAt, vScalp;
-      varying float vUp, vOwn, vThin;
+      uniform float span, width, pixel;
+      varying vec3 vAlong, vAt;
+      varying float vOwn, vThin;
       ${MOVE_GLSL}
       float own(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
       void main() {
         float t = position.y;
-        float id = float(gl_InstanceID);
         vec3 a = low + root * span, b = low + bend * span, c = low + tip * span;
-        // The hairs beside the one that was measured: each from its own root, meeting it a little at the tip.
-        vec3 aside = vec3(own(id), own(id + 0.37), own(id + 0.71)) * 2.0 - 1.0;
-        if (gl_InstanceID % CHILDREN > 0) { a += aside * spread; b += aside * spread * 1.1; c += aside.zxy * spread * 1.5; }
-        #ifdef LAID
-          // As much of a turn from each joint to the next, or a hair that bends over in one place has a corner there.
-          vec3 bent = a - 2.0 * b + c;
-          float much = dot(bent, bent) + 1e-6, top = dot(a - b, bent) / much, near = length(b - a + top * bent) / sqrt(much) + 1e-3;
-          t = clamp(top + near * tan(mix(atan(-top / near), atan((1.0 - top) / near), t)), 0.0, 1.0);
-          vScalp = normalize(mix(mix(a, b, t), mix(b, c, t), t) - vec3(0.0, 1.5, -0.5));
-        #else
-          vScalp = normalize(a - vec3(0.0, 1.5, -0.5));
-        #endif
+        vec3 scalp = normalize(a - vec3(0.0, 1.5, -0.5));
         #ifndef AT_REST
-          vScalp = turned(vScalp, a);
+          scalp = turned(scalp, a);
           a = moved(a); b = moved(b); c = moved(c);
         #endif
         vec3 at = mix(mix(a, b, t), mix(b, c, t), t);
@@ -527,53 +516,28 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
         vec3 side = normalize(cross(along, away));
         // Never drawn thinner than a pixel can show, or it breaks into dots: what is thinner than that is fainter instead.
         float thin = min(width, 0.02 * distance(a, c)) * (1.0 - 0.8 * t * t), wide = max(thin, pixel * length(away) * 0.9);
-        // Those on the far side of the head would be drawn over the near ones along its edge; but long hair is seen behind the neck.
-        #ifdef LAID
-          float hangs = smoothstep(4.0, -1.0, at.y);
-        #else
-          float hangs = 0.0;
-        #endif
-        vThin = thin / wide * smoothstep(-0.5 - 0.35 * hangs, -0.12 - 0.33 * hangs, dot(vScalp, normalize(away)));
+        // Those on the far side of the head would be drawn over the near ones along its edge.
+        vThin = thin / wide * smoothstep(-0.5, -0.12, dot(scalp, normalize(away)));
         vAlong = along;
         vAt = at;
-        vUp = t;
-        vOwn = own(id * 1.7 + 3.1);
+        vOwn = own(float(gl_InstanceID) * 1.7 + 3.1);
         gl_Position = projectionMatrix * viewMatrix * vec4(at + side * position.x * wide * 0.5, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 color, key, fill, rim;
       uniform float shine;
-      varying vec3 vAlong, vAt, vScalp;
-      varying float vUp, vOwn, vThin;
+      varying vec3 vAlong, vAt;
+      varying float vOwn, vThin;
       // Kajiya and Kay: a hair is a thin cylinder, and shines in a cone about itself.
       vec3 lit(vec3 along, vec3 to, vec3 eye, vec3 lamp) {
-        float tl = dot(along, to);
-        vec3 h = normalize(to + eye);
-        #ifdef LAID
-          // Long hair lies side by side: its gleam would be one sheet, but that no two lie quite alike.
-          float th = dot(along + vScalp * (vOwn - 0.5) * 0.5, h);
-        #else
-          float th = dot(along + vScalp * (vOwn - 0.5) * 0.22, h);
-        #endif
-        float gleam = pow(sqrt(max(0.0, 1.0 - th * th)), 110.0) * 0.55 + pow(sqrt(max(0.0, 1.0 - th * th)), 24.0) * 0.07;
-        #ifdef SCALP
-          float open = smoothstep(-0.25, 0.75, dot(vScalp, to));
-        #else
-          float open = 0.7;
-        #endif
-        return lamp * open * (color * sqrt(max(0.0, 1.0 - tl * tl)) + gleam * shine);
+        float tl = dot(along, to), th = dot(along, normalize(to + eye));
+        float s = sqrt(max(0.0, 1.0 - th * th));
+        return lamp * 0.7 * (color * sqrt(max(0.0, 1.0 - tl * tl)) + (pow(s, 110.0) * 0.55 + pow(s, 24.0) * 0.07) * shine);
       }
       void main() {
         vec3 eye = normalize(cameraPosition - vAt), along = normalize(vAlong);
-        #ifdef SCALP
-          float deep = mix(0.3, 1.0, smoothstep(0.0, 0.8, vUp));
-          vec3 room = mix(vec3(0.28, 0.26, 0.25), vec3(0.85, 0.88, 0.95), vScalp.y * 0.5 + 0.5);
-        #else
-          float deep = 1.0;
-          vec3 room = vec3(0.6);
-        #endif
-        vec3 sum = color * room * 0.9 + lit(along, key, eye, vec3(2.3, 2.2, 2.05)) + lit(along, fill, eye, vec3(0.4, 0.42, 0.46)) + lit(along, rim, eye, vec3(1.5, 1.55, 1.7));
-        gl_FragColor = vec4(sum * deep * (0.72 + 0.56 * vOwn), vThin);
+        vec3 sum = color * 0.54 + lit(along, key, eye, vec3(2.3, 2.2, 2.05)) + lit(along, fill, eye, vec3(0.4, 0.42, 0.46)) + lit(along, rim, eye, vec3(1.5, 1.55, 1.7));
+        gl_FragColor = vec4(sum * (0.72 + 0.56 * vOwn), vThin);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -583,15 +547,14 @@ function strands(file: Pick<HeadFile, 'low' | 'span'>, all: Uint16Array<ArrayBuf
   mesh.castShadow = true
   // After the jumper, which is drawn with the transparent things too.
   mesh.renderOrder = 1
-  const shade = material.clone()
-  shade.defines.AT_REST = 1
+  const shadow = material.clone()
+  shadow.defines.AT_REST = 1
   // In the shadow a hair is as wide as the shadow's own points, no wider.
-  shade.uniforms.pixel!.value = 0.004
-  shade.fragmentShader = 'void main() { gl_FragColor = vec4(1.0); }'
-  mesh.customDepthMaterial = shade
+  shadow.uniforms.pixel!.value = 0.004
+  shadow.fragmentShader = 'void main() { gl_FragColor = vec4(1.0); }'
+  mesh.customDepthMaterial = shadow
   mesh.onBeforeRender = (renderer, _scene, camera) => {
     // How much of the world, a centimetre away, one pixel covers.
-    if (o.scalp) carried(Math.atan2(camera.position.x, camera.position.z), material.uniforms.key!.value as THREE.Vector3).normalize()
     if (camera instanceof THREE.PerspectiveCamera) material.uniforms.pixel!.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.max(1, renderer.domElement.height)
   }
   return mesh
@@ -614,8 +577,10 @@ export interface Figure {
   bust: THREE.Mesh
   /** What grows on the skin, and goes where it goes. */
   tufts: Record<'brows' | 'lashes', Grown>
-  /** The hair as it is, and how to grow it out of other rows, counted from another corner. */
-  hair: Grown & { grow: (rows: Uint16Array<ArrayBuffer>, low: Vec, laid: boolean) => THREE.Mesh }
+  /** The hair as it is, whoever does it another way, how to have that drawn, and what part of it is for this card. */
+  hair: { now: Strands; barber: Hired; grow: (styled: Styled, dye?: Dye, carry?: Float32Array<ArrayBuffer>) => Strands; share: number }
+  /** Made for whoever makes hats, the first time one is asked for. */
+  skull: () => Skull
   /** Where every corner of the skin is at rest, in centimetres. */
   rest: () => Float32Array
   /** The skin as it is now, and what is seen of the mouth: menLife.ts puts its own here. */
@@ -638,9 +603,51 @@ export function still(geometry: THREE.BufferGeometry): void {
   for (const [name, size] of [['shift', 4], ['tilt', 3]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(corners * size), size).setUsage(THREE.DynamicDrawUsage))
 }
 
-export async function createFigure(tier: keyof typeof HAIR, anisotropy: number): Promise<Figure> {
+/** What of it needs no card to draw with: the files read, and the barber at it. */
+function begin(tier: keyof typeof HAIR) {
   const files = menFiles()
-  const [file, skin] = await Promise.all([unpack<HeadFile>(files.head), paint(files.skin)])
+  const painted = paint(files.skin)
+  const read = unpack<HeadFile>(files.head).then((file) => {
+    const cm = (rows: Uint16Array) => Float32Array.from(rows, (v, i) => file.low[i % 3]! + (v / 65535) * file.span)
+    return { file, skin: { rest: cm(file.part('headPosition')), index: file.part('headIndex'), own: cm(tufts(file, 'hair')) } }
+  })
+  const barber = hire(read.then(({ skin }) => skin))
+  const seen = Promise.all([barber.looks(), barber.hair('own', HAIR[tier].share)])
+  // Without its files there is no portrait, which is said by whoever puts it together.
+  seen.catch(() => {})
+  painted.catch(() => {})
+  return { tier, painted, read, barber, seen }
+}
+
+let begun: ReturnType<typeof begin> | null = null
+
+/** To be called as soon as it is known for what kind of device: a card to draw with takes a few tenths of a second to come. */
+export function beginFigure(tier: keyof typeof HAIR) {
+  if (begun?.tier === tier) return begun
+  begun?.barber.dismiss()
+  return (begun = begin(tier))
+}
+
+export async function createFigure(tier: keyof typeof HAIR, anisotropy: number): Promise<Figure> {
+  const all = beginFigure(tier)
+  begun = null
+  try {
+    return await assemble(all, anisotropy)
+  } catch (error) {
+    // Nobody else knows of these.
+    all.barber.dismiss()
+    all.painted.then((skin) => (skin.image as ImageBitmap).close(), () => {})
+    throw error
+  }
+}
+
+async function assemble({ tier, painted, read, barber, seen }: ReturnType<typeof begin>, anisotropy: number): Promise<Figure> {
+  const { share, children, bends, width } = HAIR[tier]
+  const {
+    file,
+    skin: { rest, own },
+  } = await read
+  const skin = await painted
   skin.anisotropy = Math.min(8, anisotropy)
   const root = new THREE.Group()
 
@@ -651,7 +658,6 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${name}Uv`), 2, true))
     if (name === 'head') {
       geometry.setAttribute('look', new THREE.BufferAttribute(padded(file.part('headLook'), 3), 4, true))
-      geometry.setAttribute('grown', new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position!.count), 1, true))
     } else geometry.setAttribute('open', new THREE.BufferAttribute(file.part('bodyOpen'), 2, true))
     geometry.setIndex(new THREE.BufferAttribute(file.part(`${name}Index`), 1))
     const mesh = new THREE.Mesh(geometry, material)
@@ -681,18 +687,23 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     return { ball, lids, wet }
   })
 
-  const grown = (name: 'brows' | 'lashes', look: Strands): Grown => {
+  const grown = (name: 'brows' | 'lashes', look: Short): Grown => {
     const points = tufts(file, name)
     const mesh = strands(file, points.slice(), look)
     root.add(mesh)
     return { points, mesh }
   }
-  const locks = tufts(file, 'hair')
-  const grow = (rows: Uint16Array<ArrayBuffer>, low: Vec, laid: boolean) => strands({ low, span: file.span }, rows, { ...HAIR[tier], ...(laid ? { bends: HAIR[tier].bends + 4 } : {}), spread: 0.16, color: '#0d0b0b', shine: 0.05, scalp: true, laid })
-  const hair = { points: locks, mesh: grow(locks, file.low, false), grow }
-  root.add(hair.mesh)
-  const rest = Float32Array.from(file.part('headPosition'), (v, i) => file.low[i % 3]! + (v / 65535) * file.span)
+  const [{ far, over }, mine] = await seen
+  HAT.skull.value = reachMap(far)
+  head.geometry.setAttribute('grown', new THREE.BufferAttribute(new Uint8Array(over.length * 4).map((_, i) => [over, mine.scalp][i % 4]?.[i >> 2] ?? 0), 4, true))
+  const grow = ({ groom, ribbons }: Styled, dye = HAIR_DYE, carry?: Float32Array<ArrayBuffer>) => {
+    const { children: many = 4, bends: smooth = 5, width: thin = HAIR.high.width, ...look } = ribbons
+    return new Strands(groom, { spread: 0.16, shine: 0.05, dye, ...look, width: (thin * width) / HAIR.high.width, children: Math.max(1, Math.round(many * children)), bends: Math.max(2, Math.round(smooth * bends)) }, carry)
+  }
+  const hair = { barber, now: grow(mine), grow, share }
+  root.add(hair.now.mesh)
   const listeners = new Set<() => void>()
+  let skull: Skull | null = null
 
   return {
     root,
@@ -701,6 +712,7 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     eyes,
     bust,
     hair,
+    skull: () => (skull ??= new Skull(rest, own.filter((_, i) => i % 9 < 3))),
     rest: () => rest,
     surfaces: () => [rest],
     onStir: (listener) => {
@@ -709,10 +721,12 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
     },
     stirred: () => listeners.forEach((tell) => tell()),
     tufts: {
-      brows: grown('brows', { bends: 3, width: 0.0075, color: '#17110e', shine: 0.03, scalp: false }),
-      lashes: grown('lashes', { bends: 5, width: 0.011, color: '#0f0b0a', shine: 0.015, scalp: false }),
+      brows: grown('brows', { bends: 3, width: 0.0075, color: '#17110e', shine: 0.03 }),
+      lashes: grown('lashes', { bends: 5, width: 0.011, color: '#0f0b0a', shine: 0.015 }),
     },
     dispose: () => {
+      barber.dismiss()
+      hair.now.dispose()
       ;(skin.image as ImageBitmap).close()
       skin.dispose()
       root.traverse((object) => {

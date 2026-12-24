@@ -8,7 +8,7 @@ import { readHead, readTables, tufts, type Tables } from '@/components/three/men
 import type { WearFile } from '@/components/three/menWear'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
-import { CHOICES } from '@/lib/men'
+import { CHOICES, DOTS, DYES, KINDS, toneOf } from '@/lib/men'
 import { WEIGHT } from '@/lib/menFiles'
 import { Men } from '@/sections/Men'
 import { ThemeProvider } from '@/theme/ThemeProvider'
@@ -145,7 +145,7 @@ describe('the file the portrait is read from', () => {
     expect(WEIGHT).toEqual({ head: weigh('head.bin.gz'), skin: weigh('skin.webp') })
   })
 
-  it.each(['skin.webp', 'still-wide.webp', 'still-tall.webp', ...Object.keys(CHOICES).map((what) => `choice/${what}.webp`)])('says nothing in %s of the photographs it came from', (name) => {
+  it.each(['skin.webp', 'still-wide.webp', 'still-tall.webp', ...KINDS.map((what) => `choice/${what}.webp`)])('says nothing in %s of the photographs it came from', (name) => {
     // The originals knew where they were taken. A WebP keeps such things in chunks of these names.
     const picture = asset(name).toString('latin1')
     for (const chunk of ['EXIF', 'XMP ', 'GPS', 'Apple', 'iPhone']) {
@@ -157,17 +157,53 @@ describe('the file the portrait is read from', () => {
 })
 
 describe('the pictures on the buttons', () => {
-  it.each(Object.entries(CHOICES))('has one of each %s there is to choose', (what, all) => {
-    // A WebP that is see-through begins with how wide and how high it is, less one.
+  it.each(KINDS)('has one of each %s there is to choose', (what) => {
+    // A WebP that says what its colours are begins with that, whether it can be seen through, and how wide and how high it is, less one.
     const picture = asset(`choice/${what}.webp`)
     expect(picture.toString('latin1', 12, 16)).toBe('VP8X')
-    expect(picture.readUIntLE(24, 3) + 1).toBe(all.length * 200)
-    expect(picture.readUIntLE(27, 3) + 1).toBe(250)
+    expect(picture[20]! & 0b10000).toBe(0)
+    expect(picture.readUIntLE(24, 3) + 1).toBe(CHOICES[what].length * 160)
+    expect(picture.readUIntLE(27, 3) + 1).toBe(200)
   })
 
-  it('weighs less than a third of the portrait, all of them together', () => {
-    const weight = Object.keys(CHOICES).reduce((sum, what) => sum + asset(`choice/${what}.webp`).length, 0)
-    expect(weight).toBeLessThan((WEIGHT.head + WEIGHT.skin) / 3)
+  it('weighs less than two fifths of the portrait, all of them together', () => {
+    const weight = KINDS.reduce((sum, what) => sum + asset(`choice/${what}.webp`).length, 0)
+    expect(weight).toBeLessThan((WEIGHT.head + WEIGHT.skin) * 0.4)
+  })
+})
+
+describe('the colours', () => {
+  /** Light as it is, and not as it is written. */
+  const light = (hex: string) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as [number, number, number]
+  /** How far apart two colours are to the eye: under two they are the same. */
+  const apart = (one: string, other: string) => {
+    const lab = (hex: string) => {
+      const [r, g, b] = light(hex)
+      const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089].map(Math.cbrt) as [number, number, number]
+      return [116 * y, 500 * (x - y), 200 * (y - z)]
+    }
+    const [a, b] = [lab(one), lab(other)]
+    return Math.hypot(...a.map((v, i) => v - b[i]!))
+  }
+
+  it('are a line under what they are the colours of, with no two dots alike', () => {
+    for (const [what, colours] of Object.entries(DOTS)) {
+      expect(KINDS).toContain(what)
+      for (const value of CHOICES[colours]) expect(value === 'same' || value in DYES).toBe(true)
+    }
+    const dots = Object.values(DYES).map(({ dot }) => dot)
+    dots.forEach((dot, i) => dots.slice(i + 1).forEach((other) => expect(apart(dot, other), `${dot} and ${other}`).toBeGreaterThan(9)))
+  })
+
+  it('of skin go from the lightest country to the darkest, about that of the person', () => {
+    expect(toneOf('own')).toEqual([1, 1, 1])
+    const skins = CHOICES.tone.slice(1).map(toneOf)
+    for (const c of [0, 1, 2] as const) {
+      const by = skins.map((skin) => skin[c])
+      expect(by).toEqual(by.toSorted((a, b) => b - a))
+      expect(by[0]).toBeGreaterThan(1.2)
+      expect(by.at(-1)).toBeLessThan(0.4)
+    }
   })
 })
 
