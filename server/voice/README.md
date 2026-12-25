@@ -28,6 +28,9 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
   `ANSWERS_A_DAY` to everybody; after that, and when the key is missing or the service fails, it says so in words
   that were made beforehand and cost nothing. A page of another site cannot pass for this one, but a program can:
   the daily number is what holds.
+- **It does not babble.** Of a text under some twenty letters the voice makes too much: "Assalomu alaykum!" by itself came out three times
+  over. Short sentences are said together with the next one, a short one that is alone is made again until it is as long as it should be
+  (`voiced`), and `persona.txt` asks for no answers of one word.
 
 ## Settings
 

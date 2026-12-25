@@ -103,15 +103,21 @@ class Allowance:
 
 
 END = re.compile(r"(?<=[^\W\d][.!?…])[\"»”)]*\s+|\n+")
+SHORT = 22  # letters. Of a text that short the voice makes too much: it says it twice, or babbles on. A longer one it always says as it is.
 
 
 def sentences(texts):
     """Whole sentences out of a text that is still being written, so that the first is said while the next is thought of."""
-    rest = ""
+    rest = said = ""
     for text in texts:
         *whole, rest = END.split(rest + text)
-        yield from filter(None, map(plain, whole))
-    if last := plain(rest):
+        for sentence in map(plain, whole):
+            said = f"{said} {sentence}".strip()
+            # A short one is said together with what comes after it.
+            if len(said) >= SHORT:
+                yield said
+                said = ""
+    if last := f"{said} {plain(rest)}".strip():
         yield last
 
 
@@ -155,11 +161,31 @@ def line(**what) -> bytes:
     return json.dumps(what, ensure_ascii=False).encode() + b"\n"
 
 
+def spoken(text: str, voice, seed=0):
+    """The sound of it, and None in place of the rest if there is more than it can take to say."""
+    left = 24_000 * (len(text) / 12 + 1)
+    with closing(voice.stream(text, voice="m1", role="assistant", manner="warm", seed=seed)) as sound:
+        for chunk in sound:
+            left -= len(chunk)
+            if left < 0:
+                yield None
+                return
+            yield chunk
+
+
 def voiced(text: str, voice=None):
     """A sentence, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
+    voice = voice or tts
     yield line(say=text)
-    with closing((voice or tts).stream(text, voice="m1", role="assistant", manner="warm")) as sound:
-        for chunk in sound:
+    sound = spoken(text, voice)
+    if len(text) < SHORT:
+        # Listened to before it is let out: the next throw of the dice is mostly a better one.
+        for seed in range(5):
+            sound = list(spoken(text, voice, seed))
+            if sound[-1] is not None:
+                break
+    for chunk in sound:
+        if chunk is not None:
             yield line(pcm=base64.b64encode((np.clip(chunk, -1, 1) * 32767).astype("<i2").tobytes()).decode())
 
 
