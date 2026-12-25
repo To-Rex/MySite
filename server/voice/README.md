@@ -41,5 +41,5 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 
 `docker build -t voice . && docker run -p 8080:8080 -e ORIGINS=http://localhost:5173 voice`. While the image is made
 `test_app.py` runs in it with the real models: it says a sentence, and has to understand itself. Without them:
-`pip install -r requirements.txt && python -m unittest test_app`. It wants 2 GB of memory, and two processor threads for
-each of the two visitors it can answer at the same time.
+`pip install -r requirements.txt && python -m unittest test_app`. It wants 2 GB of memory, and a processor
+thread for each of the three visitors it can answer at the same time.

@@ -20,13 +20,13 @@ ORIGINS = os.environ.get("ORIGINS", "https://torexdev.uz").split(",")
 MODEL = os.environ.get("MODEL", "claude-opus-5-6")
 A_DAY = int(os.environ.get("ANSWERS_A_DAY", "300"))  # for everybody together: what a day can cost at most
 AN_HOUR = int(os.environ.get("ANSWERS_AN_HOUR", "40"))  # for one address
-AT_ONCE = 2  # voices speaking at the same time: each takes two threads of a machine other sites live on
+AT_ONCE = 3  # voices speaking at the same time: each takes a thread of a machine other sites live on
 HEARD_AT = 16_000  # samples a second that are listened to; what is said has 24 000
 LONGEST = 20 * HEARD_AT  # samples in one question
 TURNS, LETTERS = 8, 600  # what is remembered of a conversation, which the page sends along each time: nothing is kept here
 
 SAYS = {
-    "hello": "Assalomu alaykum! Men Dilshodjonning raqamli nusxasiman. Ovozim ham, javoblarim ham sun'iy intellektniki. Bemalol gapiravering, eshitaman.",
+    "hello": "Assalomu alaykum! Men Dilshodjonning sun'iy intellektdagi nusxasiman. Bemalol gapiravering, eshitaman.",
     "enough": "Bugun juda ko'p gaplashdim, biroz dam olay. Ertaga yana gaplashamiz!",
     "lost": "Kechirasiz, fikrim bo'linib qoldi. Yana bir marta ayta olasizmi?",
     "mute": "Sizni eshitdim, lekin hali javob berishni o'rganmadim. Tez orada gaplashamiz!",
@@ -155,18 +155,18 @@ def line(**what) -> bytes:
     return json.dumps(what, ensure_ascii=False).encode() + b"\n"
 
 
-def voiced(text: str):
+def voiced(text: str, voice=None):
     """A sentence, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
     yield line(say=text)
-    with closing(tts.stream(text, voice="m1", role="assistant", manner="warm")) as sound:
+    with closing((voice or tts).stream(text, voice="m1", role="assistant", manner="warm")) as sound:
         for chunk in sound:
             yield line(pcm=base64.b64encode((np.clip(chunk, -1, 1) * 32767).astype("<i2").tobytes()).decode())
 
 
-def by_heart(what: str) -> list[bytes]:
+def by_heart(what: str, voice=None) -> list[bytes]:
     """The few things it always says the same way are made once."""
     if what not in known:
-        known[what] = [part for sentence in sentences([SAYS[what]]) for part in voiced(sentence)]
+        known[what] = [part for sentence in sentences([SAYS[what]]) for part in voiced(sentence, voice)]
     return known[what]
 
 
@@ -250,11 +250,11 @@ async def health(_: Request):
 def wake():
     global ears, tts
     ears = Ears(HERE / "ears")
-    voice = Gapiring(path=os.environ.get("VOICE", "/voice"), threads=2)
-    list(voice.stream("Salom.", voice="m1"))
-    tts = voice
+    # One thread: on this machine a second makes it no faster, and a third makes it slower than speech.
+    voice = Gapiring(path=os.environ.get("VOICE", "/voice"), threads=1)
     for what in SAYS:
-        by_heart(what)
+        by_heart(what, voice)
+    tts = voice
 
 
 @asynccontextmanager
