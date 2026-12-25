@@ -276,7 +276,7 @@ export const en: Dictionary = {
     hands: {
       name: 'By hand',
       do: { aside: 'Aside', ruffle: 'Ruffle', comb: 'Comb', tilt: 'Tilt', toss: 'Take off', slide: 'Slide', raise: 'Raise', wave: 'Wave', lower: 'Lower' },
-      did: { aside: 'Hair swept aside', ruffle: 'Hair ruffled', comb: 'Hair combed', tilt: 'Hat tilted', toss: 'Taken off', slide: 'Glasses moved', raise: 'Hand raised', wave: 'Waved', lower: 'Hand lowered' },
+      did: { aside: 'Hair swept aside', ruffle: 'Hair ruffled', comb: 'Hair combed', tilt: 'Headwear tilted', toss: 'Taken off', slide: 'Glasses moved', raise: 'Hand raised', wave: 'Waved', lower: 'Hand lowered' },
     },
     choose: {
       view: { name: 'View', of: { near: 'Close', waist: 'Waist up', whole: 'Full figure', far: 'From 10 m' } },
@@ -288,9 +288,9 @@ export const en: Dictionary = {
         name: 'Beard',
         of: { none: 'None', stubble: 'Stubble', heavy: 'Ten days', boxed: 'Short boxed', full: 'Full', circle: 'Circle', vandyke: 'Van Dyke', anchor: 'Anchor', strap: 'Chin strap', chops: 'Mutton chops', chevron: 'Chevron', pencil: 'Pencil', handlebar: 'Handlebar', walrus: 'Walrus', horseshoe: 'Horseshoe', ducktail: 'Ducktail', garibaldi: 'Garibaldi', natural: 'Long' },
       },
-      headwear: { name: 'Headwear', of: { none: 'None', doppi: 'Doppi', cap: 'Cap', beanie: 'Beanie', hat: 'Hat' } },
-      glasses: { name: 'Glasses', of: { none: 'None', clear: 'Clear', round: 'Round', dark: 'Sun\u00ADglasses' } },
-      mask: { name: 'Mask', of: { none: 'None', medical: 'Surgical', black: 'Black' } },
+      headwear: { name: 'Headwear', of: { none: 'None', doppi: 'Doppi', gold: 'Gold doppi', iroqi: 'Cross-stitch doppi', karakul: 'Karakul hat', telpak: 'Telpek', chugurma: 'Chugirma', ushanka: 'Ushanka', beanie: 'Beanie', bobble: 'Bobble hat', santa: 'Santa hat', cap: 'Cap', capback: 'Backwards cap', flat: 'Flat cap', beret: 'Beret', bucket: 'Bucket hat', hat: 'Hat', panama: 'Straw hat', bowler: 'Bowler', cowboy: 'Cowboy hat', headband: 'Headband', headphones: 'Head\u00ADphones', helmet: 'Hard hat', toque: 'Chef’s hat' } },
+      glasses: { name: 'Glasses', of: { none: 'None', clear: 'Classic', pantos: 'Tortoise\u00ADshell', crystal: 'Clear', browline: 'Browline', round: 'Round', hexagon: 'Hexagon', rimless: 'Rimless', reading: 'Reading', dark: 'Sun\u00ADglasses', aviator: 'Aviator', retro: 'Retro', amber: 'Amber', sport: 'Sport' } },
+      mask: { name: 'Mask', of: { none: 'None', medical: 'Surgical', white: 'White', black: 'Black', ffp2: 'FFP2', adras: 'Adras silk', respirator: 'Respi\u00ADrator', shield: 'Face shield', carnival: 'Carnival', half: 'Half mask', plague: 'Plague doctor', clown: 'Clown nose' } },
       clothes: { name: 'Clothes', of: { jumper: 'Jumper', tshirt: 'T-shirt', shirt: 'Shirt', jacket: 'Jacket', suit: 'Suit', sport: 'Tracksuit' } },
       dye: {
         name: 'Hair colour',

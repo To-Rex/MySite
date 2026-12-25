@@ -1,6 +1,6 @@
 import type { MenChoice } from '@/lib/men'
 import { Near, bury, clearOf, curl, sideburn, strew, type Cut, type Head, type Styled } from './menHair'
-import { clamp, degrees, hypot, lerp, own, radians, smoothstep, type Vec } from './menMath'
+import { beyond, clamp, degrees, hypot, lerp, own, radians, smoothstep, type Covered, type Vec } from './menMath'
 
 /**
  * The beards and moustaches of `/men`. Nothing of them is a file: where a man's
@@ -411,17 +411,16 @@ class Jaw {
 }
 let measured: { of: Float32Array; jaw: Jaw; index: Uint16Array } | null = null
 
-/** What is under a mask lies flat against the skin, and from its lower edge on less so. */
+/** What is under a mask lies flat against the skin, and beyond its edges less and less so. */
 const FLAT = 0.08
-const hem = (x: number) => -10.1 + 5.2 * min(1, abs(x) / 7.1) ** 2.4
 
 export interface Bearded extends Styled {
   /** Where each strand stands: three corners of the skin, and how much of it is at each. */
   on: { corners: Uint16Array; shares: Float32Array }
 }
 
-/** The beard that way, `share` of the strands there would be; `masked`, there is a mask over it; and `hair` is what it meets before the ears. */
-export function groomBeard(name: Beard, head: Head, share = 1, masked = false, hair: Cut = 'own'): Bearded {
+/** The beard that way, `share` of the strands there would be; `masked`, what of it a mask covers; and `hair` is what it meets before the ears. */
+export function groomBeard(name: Beard, head: Head, share = 1, masked: Covered | null = null, hair: Cut = 'own'): Bearded {
   const least = sideburn(hair)
   const { rest, normals, shoulders } = head
   if (measured?.of !== rest) {
@@ -490,9 +489,10 @@ export function groomBeard(name: Beard, head: Head, share = 1, masked = false, h
       const nearest = skin + 0.8 * min(gone * 0.45, 0.05 + layer * high)
       // No farther out than the style is thick, over the farthest the skin has been on the way: or it would go in again under the jaw.
       let most = gone > 0.5 ? farthest + max(0.12, high * (0.35 + 0.65 * layer)) : Infinity
-      if (masked && q[2] > 0) most = min(most, skin + FLAT + (skin ? 0 : farthest) + 0.45 * max(0, hem(q[0]) - q[1]))
+      const free = masked && q[2] > 0 ? min(1, beyond(masked, q[0], q[1]) / 1.6) : 1
+      if (free < 1) most = min(most, (skin || farthest) + FLAT + 0.9 * free)
       const to = max(far, nearest)
-      const is = to > most ? lerp(to, most, masked ? 1 : 0.7) : to
+      const is = to > most ? lerp(to, most, free < 1 ? 1 : 0.7) : to
       q[0] *= is / far
       q[2] = AXIS + ((q[2] - AXIS) * is) / far
       if (shoulders && q[1] < -8) clearOf(shoulders, q, 0.35)
@@ -517,7 +517,12 @@ export function groomBeard(name: Beard, head: Head, share = 1, masked = false, h
       }
     }
   }
-  if (wave && !masked) curl(at, knots, (t, i) => wave[0] * min(1, t * long(places[i]!)) * (0.6 + 0.8 * own(i, 84)), wave[1], 0.7, 1)
+  /** So much of it is free of a mask there. */
+  const open = (i: number, t: number) => {
+    const o = (i * knots + Math.round(t * (knots - 1))) * 3
+    return masked && at[o + 2]! > 0 ? min(1, beyond(masked, at[o]!, at[o + 1]!) / 1.6) : 1
+  }
+  if (wave) curl(at, knots, (t, i) => wave[0] * min(1, t * long(places[i]!)) * (0.6 + 0.8 * own(i, 84)) * open(i, t), wave[1], 0.7, 1)
 
   // The scissors: each is cut where it first leaves the shape.
   const uncut = new Float32Array(row)

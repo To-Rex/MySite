@@ -288,9 +288,9 @@ export const de: Dictionary = {
         name: 'Bart',
         of: { none: 'Keiner', stubble: 'Dreitage\u00ADbart', heavy: 'Zehntage\u00ADbart', boxed: 'Kurz', full: 'Vollbart', circle: 'Henri\u00ADquatre', vandyke: 'Van Dyke', anchor: 'Anker', strap: 'Kinn\u00ADriemen', chops: 'Backen\u00ADbart', chevron: 'Chevron', pencil: 'Bleistift', handlebar: 'Zwirbel\u00ADbart', walrus: 'Walross', horseshoe: 'Hufeisen', ducktail: 'Ducktail', garibaldi: 'Garibaldi', natural: 'Lang' },
       },
-      headwear: { name: 'Hüte', of: { none: 'Keine', doppi: 'Doʻppi', cap: 'Kappe', beanie: 'Mütze', hat: 'Hut' } },
-      glasses: { name: 'Brille', of: { none: 'Keine', clear: 'Klar', round: 'Rund', dark: 'Sonnen\u00ADbrille' } },
-      mask: { name: 'Maske', of: { none: 'Keine', medical: 'Medizi\u00ADnisch', black: 'Schwarz' } },
+      headwear: { name: 'Hüte', of: { none: 'Keine', doppi: 'Doʻppi', gold: 'Gold-Doʻppi', iroqi: 'Bunter Doʻppi', karakul: 'Karakul\u00ADmütze', telpak: 'Telpek', chugurma: 'Tschu\u00ADgirma', ushanka: 'Uschanka', beanie: 'Mütze', bobble: 'Bommel\u00ADmütze', santa: 'Nikolaus\u00ADmütze', cap: 'Kappe', capback: 'Kappe verkehrt', flat: 'Schieber\u00ADmütze', beret: 'Basken\u00ADmütze', bucket: 'Fischerhut', hat: 'Hut', panama: 'Strohhut', bowler: 'Melone', cowboy: 'Cowboy\u00ADhut', headband: 'Stirnband', headphones: 'Kopfhörer', helmet: 'Schutz\u00ADhelm', toque: 'Kochmütze' } },
+      glasses: { name: 'Brille', of: { none: 'Keine', clear: 'Klassisch', pantos: 'Schild\u00ADpatt', crystal: 'Klar', browline: 'Browline', round: 'Rund', hexagon: 'Sechs\u00ADeckig', rimless: 'Randlos', reading: 'Lese\u00ADbrille', dark: 'Sonnen\u00ADbrille', aviator: 'Pilot', retro: 'Retro', amber: 'Bernstein', sport: 'Sport' } },
+      mask: { name: 'Maske', of: { none: 'Keine', medical: 'Medizi\u00ADnisch', white: 'Weiß', black: 'Schwarz', ffp2: 'FFP2', adras: 'Adras-Seide', respirator: 'Atem\u00ADschutz', shield: 'Gesichts\u00ADschild', carnival: 'Karneval', half: 'Halbmaske', plague: 'Pestarzt', clown: 'Clowns\u00ADnase' } },
       clothes: { name: 'Kleidung', of: { jumper: 'Pullover', tshirt: 'T-Shirt', shirt: 'Hemd', jacket: 'Jacke', suit: 'Anzug', sport: 'Trainings\u00ADanzug' } },
       dye: {
         name: 'Haarfarbe',

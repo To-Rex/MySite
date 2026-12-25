@@ -579,7 +579,7 @@ export interface Figure {
   /** What grows on the skin, and goes where it goes. */
   tufts: Record<'brows' | 'lashes', Grown>
   /** The hair as it is, whoever does it another way, how to have that drawn, and what part of it is for this card. */
-  hair: { now: Strands; barber: Hired; grow: (styled: Styled, dye?: Dye, carry?: Float32Array<ArrayBuffer>) => Strands; share: number }
+  hair: { now: Strands; barber: Hired; grow: (styled: Pick<Styled, 'groom' | 'ribbons'>, dye?: Dye, carry?: Float32Array<ArrayBuffer>) => Strands; share: number }
   /** Made for whoever makes hats, the first time one is asked for. */
   skull: () => Skull
   /** Where every corner of the skin is at rest, in centimetres. */
@@ -697,7 +697,7 @@ async function assemble({ tier, painted, read, barber, seen }: ReturnType<typeof
   const [{ far, over }, mine] = await seen
   HAT.skull.value = reachMap(far)
   head.geometry.setAttribute('grown', new THREE.BufferAttribute(new Uint8Array(over.length * 4).map((_, i) => [over, mine.scalp][i % 4]?.[i >> 2] ?? 0), 4, true))
-  const grow = ({ groom, ribbons }: Styled, dye = HAIR_DYE, carry?: Float32Array<ArrayBuffer>) => {
+  const grow: Figure['hair']['grow'] = ({ groom, ribbons }, dye = HAIR_DYE, carry) => {
     const { children: many = 4, bends: smooth = 5, width: thin = HAIR.high.width, ...look } = ribbons
     return new Strands(groom, { spread: 0.16, shine: 0.05, dye, ...look, width: (thin * width) / HAIR.high.width, children: Math.max(1, Math.round(many * children)), bends: Math.max(2, Math.round(smooth * bends)) }, carry)
   }

@@ -106,8 +106,9 @@ class Flesh {
     into[o + 2] = ux * vy - uy * vx
   }
 
-  learn(name: string, table: Uint16Array<ArrayBuffer>) {
-    const all = new Int16Array(table.buffer)
+  /** A shape: what it does to each corner, of which one that is `held` goes only so much of the way. */
+  learn(name: string, table: Uint16Array<ArrayBuffer>, held: (at: Vec) => number = () => 1) {
+    const all = new Int16Array(table.buffer).map((v, i, own) => (v && i % 4 < 3 ? v * held(this.rested((i - (i % 4)) / 4)) : own[i]!))
     const where: number[] = []
     for (let i = 0; i < all.length; i += 4) if (all[i] || all[i + 1] || all[i + 2] || all[i + 3]) where.push(i / 4)
     const by = new Int16Array(where.length * 4)
@@ -450,6 +451,9 @@ function mouthMaterial(): THREE.MeshPhysicalMaterial {
   return material
 }
 
+/** The neck in a collar stays in it, whatever the jaw does over it: how free the skin is, from just above where the highest of them ends. */
+const collared = ([, y, z]: Vec) => THREE.MathUtils.smoothstep(0.86 * (y + 12.2 + 0.59 * (z - 4.5)), 0.2, 3.2)
+
 const ease = (x: number) => x * x * (3 - 2 * x)
 /** How far to the side a direction goes, and how far up. */
 const way = ({ x, y, z }: THREE.Vector3) => [finite(Math.atan2(x, z)), finite(Math.atan2(y, Math.hypot(x, z)))] as const
@@ -480,7 +484,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   for (const t of file.part('wall')) (drawn.array as Uint16Array).fill(0, t * 3, t * 3 + 3)
   drawn.needsUpdate = true
   const skin = new Flesh(figure.head.geometry, figure.rest(), headIndex, file.step, file.tone)
-  for (const name of SHAPES) skin.learn(name, file.part(name))
+  for (const name of SHAPES) skin.learn(name, file.part(name), collared)
 
   // ---- the mouth
   const inside = new THREE.BufferGeometry()

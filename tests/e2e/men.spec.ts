@@ -18,7 +18,7 @@ test('typing /men gets the portrait, under the production policy', async ({ page
 
 /**
  * A part of the person on the window, told in centimetres from the middle of the head: `framesFor` in MenScene.tsx. In a
- * tall one there is room for so much `up` from there, and `down`: more once there is a hat or a beard to see.
+ * tall one there is room for so much `up` from there, and `down`: more once there is a high hat or a long beard to see (`STEPS` in menAdorn.ts).
  */
 const place = (page: Page, [left, top, right, bottom]: readonly [number, number, number, number], { up = 15.6, down = 11 } = {}) => {
   const { width, height } = page.viewportSize()!
@@ -128,9 +128,8 @@ test('a hat is pushed about, taken off and thrown away by hand, and beside it a 
   const problems = watch(page)
   await stands(page)
   await page.waitForTimeout(1500)
-  const room = { up: 19.6 }
   const head = () => page.screenshot({ clip: place(page, [-7, 14, 7, 9]) })
-  const [cap, jaw] = ([[-8, 13.5, 8, 6.5], [-5, -3, 5, -9]] as const).map((where) => () => page.screenshot({ clip: place(page, where, room) })) as [typeof head, typeof head]
+  const [cap, jaw] = ([[-8, 13.5, 8, 6.5], [-5, -3, 5, -9]] as const).map((where) => () => page.screenshot({ clip: place(page, where) })) as [typeof head, typeof head]
   const bare = await head()
   await page.getByRole('button', { name: 'Headwear' }).click()
   const which = (name: string) => page.getByRole('group', { name: 'Headwear' }).getByRole('radio', { name, exact: true })
@@ -140,20 +139,20 @@ test('a hat is pushed about, taken off and thrown away by hand, and beside it a 
     await expect(page.locator('.men-choices')).toHaveAttribute('aria-busy', 'false')
   }
   await putOn()
-  await expect.poll(holds(page, [0, 10], room)).toBe('hold')
+  await expect.poll(holds(page, [0, 10])).toBe('hold')
   // Aside: the cap goes along, the head does not, and it is worn still.
   const [sits, was] = [await cap(), await jaw()]
-  await drag(page, [0, 10], [2.5, 10], room)
+  await drag(page, [0, 10], [2.5, 10])
   await expect.poll(async () => apart(page, sits, await cap())).toBeGreaterThan(2)
   expect(await apart(page, was, await jaw())).toBeLessThan(2)
   await expect(which('Cap')).toBeChecked()
   // Lifted off it.
-  await drag(page, [0, 10], [-5, 18], room)
+  await drag(page, [0, 10], [-9, 16.5])
   await expect(which('None')).toBeChecked()
   await expect.poll(async () => apart(page, bare, await head())).toBeLessThan(2)
   // Put on again, and thrown.
   await putOn()
-  await drag(page, [0, 10], [5, 13], { ...room, fling: true })
+  await drag(page, [0, 10], [5, 13], { fling: true })
   await expect(which('None')).toBeChecked()
   await expect.poll(async () => apart(page, bare, await head())).toBeLessThan(2)
   // There is nothing to hold there.
@@ -205,7 +204,7 @@ test('what hands can do can be done by keyboard, and nobody is left where a hat 
   await page.getByRole('radio', { name: 'Hat', exact: true }).check({ force: true })
   await expect(page.locator('.men-choices')).toHaveAttribute('aria-busy', 'false')
   await press('Tilt')
-  await expect(said).toHaveText('Hat tilted')
+  await expect(said).toHaveText('Headwear tilted')
   await press('Take off')
   await expect(said).toHaveText('Taken off')
   await expect(none).toBeChecked()

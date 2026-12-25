@@ -1,12 +1,11 @@
 import * as THREE from 'three'
-import { DYES, menChoice, onMenChoice, setMenWaiting, toneOf, type MenChoice } from '@/lib/men'
+import { DYES, chooseMen, menChoice, onMenChoice, setMenWaiting, toneOf, type MenChoice } from '@/lib/men'
 import { CROPPED, FORWARD, TONE, VISITOR, type Figure } from './menFigure'
 import { Follower } from './menFollow'
-import { glasses } from './menGlasses'
 import type { Tie } from './menHair'
-import { hat } from './menHats'
-import { Mask } from './menMask'
+import { COVERS } from './menMath'
 import { alive } from './menMove'
+import { places } from './menShape'
 import type { Off } from './menLoose'
 import { BEARD_DYE, HAIR_DYE, HAT, HATTED, type Dye, type Strands } from './menStrands'
 
@@ -16,20 +15,26 @@ import { BEARD_DYE, HAIR_DYE, HAT, HATTED, type Dye, type Strands } from './menS
  * is asked for, so that it fits, and costs nobody anything who does not ask.
  */
 
+/** What makes the things that are put on: sent for when the person is there, for nobody comes in a hat. */
+const WARDROBE = { hats: () => import('./menHats'), glasses: () => import('./menGlasses'), masks: () => import('./menMask') }
+
 const PLACES = ['hair', 'beard', 'headwear', 'glasses', 'mask'] as const
 type Place = (typeof PLACES)[number]
 
 const ON_LIP = new Set<MenChoice['beard']>(['chevron', 'pencil', 'handlebar', 'walrus'])
+/** What each mask covers that is over the mouth, for whatever grows there to lie flat under it. */
+const OVER: Partial<Record<MenChoice['mask'], keyof typeof COVERS>> = { medical: 'pleated', white: 'pleated', black: 'pleated', ffp2: 'folded', adras: 'sewn', respirator: 'rubber', plague: 'hide' }
 
 const drop = (object: THREE.Object3D) =>
   object.traverse((it) => {
     if (!(it instanceof THREE.Mesh)) return
     ;(it.geometry as THREE.BufferGeometry).dispose()
-    const material = it.material as THREE.Material & { map?: THREE.Texture | null; bumpMap?: THREE.Texture | null }
-    material.map?.dispose()
-    material.bumpMap?.dispose()
+    const material = it.material as THREE.Material
+    for (const picture of Object.values(material)) if (picture instanceof THREE.Texture && picture.image instanceof HTMLCanvasElement) picture.dispose()
     material.dispose()
     it.customDepthMaterial?.dispose()
+    // Hair on it has tables of its own.
+    ;(it.userData.strands as Strands | undefined)?.dispose()
   })
 
 /** What holds a tail or a bun together. */
@@ -104,9 +109,9 @@ export interface Worn {
 
 /** How far up and down there is something to see on the head: in a window with no room to spare the camera stands accordingly (`framesFor` in MenScene.tsx). */
 export const ROOM = { up: 15.6, down: 11 }
-/** For what goes so far, so much room. In steps, or the picture would move at every other haircut: a head, and a hat; a chin, a beard, and a long one. */
+/** For what goes so far, so much room. In steps, or the picture would move at every other haircut: a head, a hat, and a high one; a chin, a beard, and a long one. */
 const STEPS = {
-  up: [[16.1, ROOM.up], [Infinity, 19.6]],
+  up: [[16.1, ROOM.up], [19.9, 19.6], [Infinity, 24]],
   down: [[12.7, ROOM.down], [17.2, 15.5], [Infinity, 23]],
 } as const
 
@@ -153,7 +158,9 @@ const LOOSE = new Set<string>(['headwear', 'glasses', 'mask'] satisfies Off[])
 function apart(object: THREE.Object3D): THREE.Object3D {
   const worn = (object.userData.worn = { value: 1 })
   object.traverse((it) => {
-    if (it instanceof THREE.Mesh) (it.material as THREE.Material).userData.move = { worn }
+    if (!(it instanceof THREE.Mesh)) return
+    if (it.material instanceof THREE.ShaderMaterial) it.material.uniforms.worn = worn
+    else (it.material as THREE.Material).userData.move = { worn }
   })
   return object
 }
@@ -175,7 +182,7 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
     grown.needsUpdate = true
   }
 
-  const make: Record<Place, (choice: MenChoice) => Promise<Worn | null> | Worn | null> = {
+  const make: Record<Place, (choice: MenChoice) => Promise<Worn | null>> = {
     hair: async ({ hair }) => {
       const styled = await barber.hair(hair, share)
       const locks = hairs.grow(styled)
@@ -183,14 +190,16 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
       const on = () => {
         hairs.now = locks
         CROPPED.cropped.value = styled.shade
+        HAT.tied.value = styled.tie ? 1 : 0
         shaded(1, styled.scalp)
         return () => locks.dispose()
       }
       return { object: locks.mesh, on, ...seen(styled.groom.at) }
     },
     beard: async ({ hair, beard, mask }) => {
-      if (beard === 'none' || (mask !== 'none' && ON_LIP.has(beard))) return null
-      const grown = await barber.beard(beard, share ** 0.3, mask !== 'none', hair)
+      const over = OVER[mask]
+      if (beard === 'none' || (over && ON_LIP.has(beard))) return null
+      const grown = await barber.beard(beard, share ** 0.3, over ? COVERS[over] : null, hair)
       const follower = new Follower(figure.rest(), grown.on, grown.groom.at, grown.groom.knots)
       const strands = hairs.grow(grown, BEARD_DYE, follower.carry)
       // Under the hair, which can hang over it.
@@ -211,28 +220,32 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
       }
       return { object: strands.mesh, on, ...seen(grown.groom.at) }
     },
-    headwear: ({ headwear }) => {
+    headwear: async ({ headwear }) => {
       if (headwear === 'none') return null
-      const { root: object, edge } = hat(headwear, figure.skull())
+      const { hat } = await WARDROBE.hats()
+      const { root: object, edge, band = 1e3, across } = hat(headwear, figure.skull(), hairs)
       // Over its edge, which is level across and goes up or down towards the front, the hair lies flat.
-      const crown = (object.userData.crown = new THREE.Vector4(0, 1, edge(0) - edge(1), edge(0)))
+      const crown = (object.userData.crown = across ? new THREE.Vector4(0, 0, 1, edge(0)) : new THREE.Vector4(0, 1, edge(0) - edge(1), edge(0)))
       const on = () => {
         HAT.crown.value.copy(crown)
+        HAT.band.value = band
         HATTED.is = true
         return () => void (HATTED.is = false)
       }
-      return { object, on, up: Infinity }
+      const at: number[] = []
+      places(object, ({ x, y, z }) => at.push(x, y, z))
+      return { object, on, up: seen(Float32Array.from(at)).up }
     },
-    glasses: ({ glasses: which }) => (which === 'none' ? null : { object: glasses(which) }),
-    mask: ({ mask }) => {
+    glasses: async ({ glasses }) => (glasses === 'none' ? null : { object: (await WARDROBE.glasses()).glasses(glasses) }),
+    mask: async ({ mask }) => {
       if (mask === 'none') return null
-      const cloth = new Mask(mask, figure.rest(), figure.surfaces())
-      const follow = () => cloth.follow(figure.surfaces())
+      const { mask: masked } = await WARDROBE.masks()
+      const { root: object, follow } = masked(mask, { rest: figure.rest, surfaces: () => figure.surfaces(), index: figure.file.part('headIndex'), under: () => (worn.beard && !is.beard.startsWith('stubble') ? 0.28 : 0) })
       const on = () => {
         follow()
         return figure.onStir(follow)
       }
-      return { object: cloth.root, on }
+      return { object, on }
     },
   }
 
@@ -250,7 +263,7 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
   const settle = () => {
     // Hair is pressed flat under a hat, and what it is tied with is not.
     const tie = hairs.now.mesh.getObjectByName('tie')
-    if (tie) tie.visible = !worn.headwear
+    if (tie) tie.visible = !worn.headwear || HAT.band.value < 99
     for (const way of ['up', 'down'] as const) {
       const far = Math.max(...Object.values(worn).map((it) => it?.[way] ?? 0))
       ROOM[way] = STEPS[way].find(([most]) => far <= most)![1]
@@ -273,7 +286,7 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
     const { hair, beard, headwear, glasses: specs, mask } = choice
     const wanted: Record<Place, string> = {
       hair: `${hair} ${FALLS.has(hair) ? clothes : 0}`,
-      beard: beard === 'none' ? 'none' : `${beard} ${mask !== 'none'} ${hair} ${FALLS.has(beard) ? clothes : 0}`,
+      beard: beard === 'none' ? 'none' : `${beard} ${OVER[mask] ?? ''} ${hair} ${FALLS.has(beard) ? clothes : 0}`,
       headwear,
       glasses: specs,
       mask,
@@ -287,17 +300,26 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
     const next = await Promise.all(
       due.map(async (place) => {
         const found = LOOSE.has(place) ? lies(place as Off, wanted[place])?.it : null
-        const it = found ?? (await make[place](choice))
-        if (it && !found && LOOSE.has(place)) apart(it.object)
-        return [place, it] as const
+        try {
+          const it = found ?? (await make[place](choice))
+          if (it && !found && LOOSE.has(place)) apart(it.object)
+          return [place, it] as const
+        } catch (error) {
+          // What does not come keeps nothing else waiting: it is off again, and can be asked for again.
+          console.warn(error)
+          if (!gone && LOOSE.has(place) && menChoice()[place] === wanted[place]) chooseMen({ [place]: is[place] })
+          return null
+        }
       }),
-    )
+    ).then((all) => all.filter((one) => one !== null))
     const all = new THREE.Group()
     // What was lying about is in the room, and stays there.
     for (const [, it] of next) if (it && it.object.parent !== root) all.add(it.object)
     if (!gone) await compile(all, () => gone)
     if (gone) return drop(all)
     for (const [place, it] of next) put(place, wanted[place], it)
+    // A mask lies on the beard there is now.
+    if (due.includes('beard')) figure.stirred()
     bare()
     settle()
   }
@@ -314,7 +336,8 @@ export function keepAdorned(figure: Figure, compile: (root: THREE.Object3D, gone
     busy = false
     setMenWaiting('head', false)
   }
-  void go()
+  // If that fails, it is asked for again with the first of them.
+  void go().then(() => Object.values(WARDROBE).forEach((send) => void send().catch(() => {})))
   const stop = onMenChoice(() => void go())
   return {
     cover: (cloth) => {

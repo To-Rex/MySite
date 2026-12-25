@@ -4,7 +4,7 @@
  * /men, each for a wide window and for a phone. And the pictures on that page's
  * buttons: the portrait with each haircut, each hat and so on.
  *
- *   npm run build && npm run stills          (or: npm run stills -- walk | men | choices)
+ *   npm run build && npm run stills          (or: npm run stills -- walk | men | choices | choices:mask)
  *
  * Writes src/assets/walk/<era>-<wide|tall>.webp, src/assets/men/still-<wide|tall>.webp
  * and src/assets/men/choice/<what>.webp. Run it again whenever what an era looks like
@@ -124,14 +124,15 @@ const SHOWN = {
   tone: { across: 23, up: -1 },
   headwear: { across: 31.5, up: 0.25, turn: 24 },
   glasses: { across: 22, up: 0.5, aside: -1.4, turn: 18 },
-  mask: { across: 22, up: -2.8, turn: 28 },
+  'headwear.cowboy': { across: 38, up: 36, aside: -1, from: 'waist' },
+  mask: { across: 24, up: -1.8, aside: -1, turn: 28 },
   clothes: { across: 82, up: 39, turn: 20, from: 'whole' },
 }
 /** How far off each view is in a wide window, by `framesFor` in MenScene.tsx. */
 const OFF = { near: 58, waist: 175, whole: 300, far: 1000 }
 
 /** The portrait with everything it can be given, one after another, each thing on a page of its own. */
-async function choices(browser) {
+async function choices(browser, only) {
   const { module: choice } = await runnerImport('./src/lib/men.ts')
   mkdirSync(`${MEN}/choice`, { recursive: true })
   const [width, height] = [1250, 1000]
@@ -172,7 +173,7 @@ async function choices(browser) {
     await page.close()
   }
   // Two at a time: each of these pages has the whole portrait in it.
-  const due = [...choice.KINDS]
+  const due = choice.KINDS.filter((what) => !only || only === what)
   await Promise.all([0, 1].map(async () => {
     while (due.length) await take(due.shift())
   }))
@@ -183,7 +184,7 @@ const asked = process.argv.slice(2)
 const server = spawn(process.execPath, ['tests/e2e/serve.mjs', String(PORT)], { stdio: 'ignore' })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
 try {
-  for (const name of asked.length ? asked : Object.keys(jobs)) await jobs[name](browser)
+  for (const [name, only] of (asked.length ? asked : Object.keys(jobs)).map((job) => job.split(':'))) await jobs[name](browser, only)
 } finally {
   await browser.close()
   server.kill()

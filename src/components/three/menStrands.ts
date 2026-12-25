@@ -36,8 +36,8 @@ export const dye = (): Dye => ({ color: { value: new THREE.Color('#0d0b0b') }, g
 export const HAIR_DYE = dye()
 export const BEARD_DYE = dye()
 
-/** What is on the head, over the hair: all of it above a plane (its normal, and how far that way it is) lies flat on the skull. */
-export const HAT = { skull: { value: null as THREE.Texture | null }, crown: { value: new THREE.Vector4(0, 1, 0, 0) }, covered: { value: 0 } }
+/** What is on the head, over the hair: all of it above a plane (its normal, and how far that way it is) lies flat on the skull, as far up as that goes. */
+export const HAT = { skull: { value: null as THREE.Texture | null }, crown: { value: new THREE.Vector4(0, 1, 0, 0) }, band: { value: 1e3 }, covered: { value: 0 }, tied: { value: 0 } }
 /** Whether there is one: `covered` gets there by and by, for hair is not up again the moment a hat is off it (menTouch.ts). */
 export const HATTED = { is: false }
 
@@ -65,6 +65,8 @@ export interface Ribbons {
   sheen?: number
   /** Whether it is so thick that what is inside is not seen: then that is one dark body, and no hair is drawn that is behind it. */
   solid?: boolean
+  /** It does not grow on the head but on something worn, and goes wherever that does: the middle of what it stands out from. */
+  on?: readonly [x: number, y: number, z: number]
   dye: Dye
 }
 
@@ -154,6 +156,7 @@ export class Strands {
       feeds: { value: new THREE.Vector3(...(o.feeds ?? [0, 0, 0])) },
       shine: { value: o.shine },
       sheen: { value: o.sheen ?? 0 },
+      heart: { value: new THREE.Vector3(...(o.on ?? [0, 1.5, -0.5])) },
       carry: { value: null as THREE.Texture | null },
       // Not written into the program, which is one for every haircut then.
       many: { value: this.many.set(o.children, knots, this.perRow) },
@@ -165,7 +168,7 @@ export class Strands {
       uniforms.carry.value = this.carry.texture
       this.carried()
     }
-    const defines = { ACROSS, ...(o.solid && { SOLID: 1 }), ...(o.rope && { ROPE: 1 }), ...(carry && { CARRIED: 1 }) }
+    const defines = { ACROSS, ...(o.solid && { SOLID: 1 }), ...(o.rope && { ROPE: 1 }), ...(carry && { CARRIED: 1 }), ...(o.on && { WORN: 1 }) }
     this.mesh = new THREE.Mesh(strip(o.bends, [-1, 1], 0), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms, defines, vertexShader: VERTEX, fragmentShader: FRAGMENT }))
     // After the brows and the lashes, which it can hang over.
     this.mesh.renderOrder = 1.5
@@ -272,6 +275,7 @@ export class Strands {
   /** The farthest first. Hair turns with the head, so it is where the head would see whoever looks that counts. */
   private sort(eye: THREE.Vector3, part: number) {
     const from = EYE.copy(eye).applyMatrix4(BACK.copy(MOVE.nod.value).invert())
+    if (this.look.on) from.applyMatrix4(BACK.copy(this.mesh.matrixWorld).invert())
     // Two degrees are not enough to tell.
     if (part === this.part && this.seenFrom.distanceTo(from) < from.length() * 0.035) return
     this.seenFrom.copy(from)
@@ -345,12 +349,12 @@ const VERTEX = /* glsl */ `
   uniform ivec3 many;
   uniform sampler2D skull;
   uniform vec4 crown;
-  uniform float covered;
+  uniform float covered, band, tied;
   uniform vec3 low;
   uniform float unit, width, pixel, early;
   // How far beside it the others grow, how much nearer they are at the tip, how far they wander, how much shorter one may be.
   uniform vec4 beside;
-  uniform vec3 feeds;
+  uniform vec3 feeds, heart;
   varying vec3 vAlong, vAt, vScalp;
   varying float vUp, vOwn, vThin, vDeep, vLot;
   varying vec2 vRope;
@@ -359,6 +363,8 @@ const VERTEX = /* glsl */ `
   float own(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   ivec2 foot;
   const vec3 MIDDLE = vec3(${MIDDLE.map((v) => v.toFixed(1)).join(', ')});
+  // Out of what it grows on, and lower down out of what hangs from it.
+  vec3 outward(vec3 p) { return normalize(p - vec3(heart.x, min(heart.y, p.y + 3.0), heart.z)); }
   // How far out the skull is, that way.
   float reach(vec3 way) {
     return textureLod(skull, vec2(atan(way.x, way.z) / 6.2831853 + 0.5 + 0.5 / 72.0, (asin(way.y) / 3.14159265 * 36.0 + 18.5) / 37.0), 0.0).r;
@@ -404,9 +410,9 @@ const VERTEX = /* glsl */ `
     float shut = mix(from.y, to.y, f);
 
     // The hairs beside the one that was combed: each from its own root.
-    #if defined(CORE) && !defined(ROPE) && !defined(CARRIED)
+    #if defined(CORE) && !defined(ROPE) && !defined(CARRIED) && !defined(WORN)
       // The body of it is under the hairs, wherever they are looked at from: over the crown its strips would stand up between them.
-      vec3 aloft = normalize(at - vec3(0.0, min(1.5, at.y + 3.0), -0.5));
+      vec3 aloft = outward(at);
       at -= aloft * (0.3 + 0.9 * abs(dot(normalize(along), aloft)));
     #endif
     #ifndef ROPE
@@ -417,27 +423,30 @@ const VERTEX = /* glsl */ `
     }
     #endif
     float under = 0.0;
-    #ifndef CARRIED
+    #if !defined(CARRIED) && !defined(WORN)
       // Under a hat it lies flat, and from its edge down it goes no farther out than hair that comes from under one can.
-      float over = dot(vec4(at, -1.0), crown), slack = 1.1 * max(0.0, -0.4 - over);
+      // The cups of headphones end there; every other edge is higher up.
+      float over = dot(vec4(at, -1.0), crown), lower = -2.3 - at.y, beyond = max(max(-over, over - band), lower), slack = 1.1 * max(0.0, beyond - 0.4);
       if (covered > 0.0 && slack < 9.0) {
-        under = covered * smoothstep(-0.65, -0.15, over);
+        under = 1.0 - smoothstep(0.15, 0.65, beyond);
         vec3 out0 = at - MIDDLE;
         float far = length(out0);
         out0 /= far;
+        // What is tied together hangs over a band, and not under it.
+        float held = covered * (band < 99.0 ? 1.0 - tied * smoothstep(1.2, 2.0, far - reach(out0)) : 1.0);
+        under *= held;
         #ifdef ROPE
           float most = 0.4 - 0.4 * beside.x + slack + reach(out0);
         #else
           float most = 0.4 + slack + reach(out0);
         #endif
         if (far > most) {
-          at = MIDDLE + out0 * mix(far, most, covered);
-          along -= out0 * (dot(out0, along) + (slack > 0.0 ? 1.1 * dot(along, crown.xyz) : 0.0)) * covered;
+          at = MIDDLE + out0 * mix(far, most, held);
+          along -= out0 * (dot(out0, along) + (slack > 0.0 ? 1.1 * (beyond == lower ? along.y : sign(-over) * dot(along, crown.xyz)) : 0.0)) * held;
         }
       }
     #endif
-    // Out of the head, and lower down out of what hangs from it.
-    vScalp = normalize(at - vec3(0.0, min(1.5, at.y + 3.0), -0.5));
+    vScalp = outward(at);
     #ifdef ROPE
       // No two inches of it are as thick; it is thin where it grows, and round at the end.
       float one = float(strand), whole = length(along) * float(many.y - 1), go = t * whole, root = 1.0 - smoothstep(0.0, 1.8, go);
@@ -487,6 +496,11 @@ const VERTEX = /* glsl */ `
       along += 2.0 * cross(q.xyz, cross(q.xyz, along) + q.w * along);
       root += texelFetch(carry, seat, 0).xyz;
       at = root + off;
+    #endif
+    #ifdef WORN
+      at = (modelMatrix * vec4(at, 1.0)).xyz;
+      along = mat3(modelMatrix) * along;
+      vScalp = mat3(modelMatrix) * vScalp;
     #endif
     #ifndef AT_REST
       #ifdef CARRIED

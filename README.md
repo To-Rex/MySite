@@ -1971,8 +1971,8 @@ drawn by the processor, the same. If the files do not come, it is the portrait i
 
 **What there is to choose is shown.** Nine things can be changed, all nine in sight in every window, each with a line drawing and its word; and every
 choice is a picture of the portrait with it, "none" the bare head. On the owner's word: as chips with words, three of seven ran off the side of a phone,
-and nobody saw that there were hats. The pictures are the scene's own, one strip to a thing (`src/assets/men/choice/`, 160 kB in all, asked for once the portrait is there), taken by
-`npm run stills -- choices` out of the built site: `SHOWN` in `scripts/stills.mjs` says how much of the person each has in it. Whatever is
+and nobody saw that there were hats. The pictures are the scene's own, one strip to a thing (`src/assets/men/choice/`, 240 kB in all, asked for once the portrait is there), taken by
+`npm run stills -- choices` out of the built site (`choices:mask` for the masks alone): `SHOWN` in `scripts/stills.mjs` says how much of the person each has in it. Whatever is
 worn is seen from the side the lamp is on, before a grey that both black hair and a white cap show on. Take them again when what can be worn, or the
 portrait, has changed; a unit test counts them. The word along the bottom of each is also there before its picture, or without it.
 A colour of hair is a dot: what a head of it looks like in the light, for two of them are written so dark that both would be black, and no two dots are alike to the eye (a unit test measures how far apart they are).
@@ -1999,7 +1999,7 @@ dressed, and is the same triangles as in the whole of it: when the rest comes no
 Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
 the clothes there is nothing, in the files either.
 
-**Hair, beards, hats, glasses and a mask** (`menAdorn.ts`) are no files at all. Each is worked out from the head's own file the moment
+**Hair, beards, hats, glasses and masks** (`menAdorn.ts`) are no files at all. Each is worked out from the head's own file the moment
 somebody asks for it, so it fits this head, and costs nobody anything who does not ask. `Skull` in
 `menShape.ts` is how far out the head goes in every direction, counted from the corners of the skin and the roots of the hair
 and without the ears; everything is told as a direction and a height over that.
@@ -2017,11 +2017,15 @@ and without the ears; everything is told as a direction and a height over that.
   and from far off fewer and broader ones are drawn, for a hair much thinner than a pixel is work and not hair.
 - Colours are numbers on the card: nothing is made anew for them. Hair gives back the lamp as it is, and a second gleam nearer to the root, that has been through the hair and has its colour. The shade of shorn hair on the scalp goes with it, and so do the brows,
   half as much, browner, and never light; but nobody dyes their brows red or green. A beard has the hair's colour, a little redder as beards are, until it is given another.
-- A hat (`menHats.ts`) begins where a slanting cut through the head crosses the skin, `Hat.edge`. Hair over that line is pressed
-  flat, whichever cut it is, and no part of a crown comes nearer to the head than the hair does. The doʻppi is the one of Chust: four almonds, and sixteen arches round the band.
-- Glasses (`menGlasses.ts`) stand on this nose and hold on to these ears. A lens is only its gleam, laid over what is behind it.
-- The mask (`menMask.ts`) has no shape of its own. It is drawn tight over whatever is under it, skin, lips and tongue, and again whenever the
-  face changes, so that a jaw that goes down opens its pleats.
+- A hat (`menHats.ts`, twenty-three of them) begins where a slanting cut through the head crosses the skin, `Hat.edge`. Hair over that line is pressed
+  flat, whichever cut it is, and no part of a crown comes nearer to the head than the hair does. Do'ppis are in `menDoppi.ts`: the one of Chust with four almonds and sixteen arches round the band, one in gold thread, one in cross-stitch. Brims are in `menBrims.ts`, and wool in
+  `menFur.ts`: fleece grows out of what it is on as hair does out of a head, by the same `Strands`. A headband and headphones hide no hair, and press a furrow into it (`HAT.band`).
+- Glasses (`menGlasses.ts`, thirteen) are a line round each eye and what the frame is made of. `cutOut` in `menShape.ts` cuts the front out of a sheet, bent as a front is, and it stands on this nose and holds on to these ears. A lens is only its gleam, laid over what is behind it, and a colour if it has one.
+- Masks of cloth (`menMask.ts`, five) have no shape of their own. They are drawn tight over whatever is under them, skin, lips, tongue and a beard, and again whenever the
+  face changes, so that a jaw that goes down opens their pleats. The bands lie on the cheek and move with it (`Band`). What is stiff (`menMould.ts`, six) was moulded once on the face at rest, and is pushed out by cheeks that are raised.
+  What a mask covers is told in `COVERS` (`menMath.ts`) to the mask and to the barber: a beard lies flat there, and hangs free from its edge on. Nobody has glasses on with a mask that is over the eyes: what was chosen last stays.
+- What makes hats, glasses and masks is sent for once the person is there, for nobody comes in a hat (`WARDROBE` in `menAdorn.ts`). All pieces of one stuff are one mesh (`Made`): a beak with its stitches is seven, and was a hundred and fifty.
+- A canvas filter is not used for any of the pictures on them: `blur()` for every stroke hung the graphics card, and took the page's picture with it. Soft lines are drawn in several widths.
 
 **Hands on it.** What is under the pointer and can be held is held, and everything else turns the camera as before (`menHold.ts`). A finger that comes down on the hair may be the first of two that mean to zoom: if the second
 is there within a third of a second, whatever the first has done is undone. The camera's controls are told of every finger all the same, and only their turning is off, or two would do nothing.

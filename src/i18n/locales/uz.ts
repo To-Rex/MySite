@@ -289,9 +289,9 @@ export const uz: Dictionary = {
         name: 'Soqol',
         of: { none: 'Yo‘q', stubble: 'Uch kunlik', heavy: 'O‘n kunlik', boxed: 'Kalta', full: 'To‘liq', circle: 'Aylana', vandyke: 'Van Deyk', anchor: 'Langar', strap: 'Jag‘ bo‘ylab', chops: 'Bakenbard', chevron: 'Qalin mo‘ylov', pencil: 'Ingichka mo‘ylov', handlebar: 'Buralgan mo‘ylov', walrus: 'Morj mo‘ylovi', horseshoe: 'Taqa mo‘ylov', ducktail: 'O‘rdak dumi', garibaldi: 'Garibaldi', natural: 'Uzun' },
       },
-      headwear: { name: 'Bosh kiyim', of: { none: 'Yo‘q', doppi: 'Do‘ppi', cap: 'Kepka', beanie: 'Shapka', hat: 'Shlyapa' } },
-      glasses: { name: 'Ko‘zoynak', of: { none: 'Yo‘q', clear: 'Tiniq', round: 'Yumaloq', dark: 'Quyosh\u00ADdan' } },
-      mask: { name: 'Niqob', of: { none: 'Yo‘q', medical: 'Tibbiy', black: 'Qora' } },
+      headwear: { name: 'Bosh kiyim', of: { none: 'Yo‘q', doppi: 'Do‘ppi', gold: 'Zar do‘ppi', iroqi: 'Iroqi do‘ppi', karakul: 'Qorako‘l', telpak: 'Telpak', chugurma: 'Cho‘girma', ushanka: 'Quloqchin', beanie: 'Shapka', bobble: 'Popukli shapka', santa: 'Qorbobo qalpog‘i', cap: 'Kepka', capback: 'Teskari kepka', flat: 'Yassi kepka', beret: 'Beret', bucket: 'Panama', hat: 'Shlyapa', panama: 'Somon shlyapa', bowler: 'Kotelok', cowboy: 'Kovboy shlyapasi', headband: 'Bosh tasmasi', headphones: 'Naushnik', helmet: 'Kaska', toque: 'Oshpaz qalpog‘i' } },
+      glasses: { name: 'Ko‘zoynak', of: { none: 'Yo‘q', clear: 'Klassik', pantos: 'Toshbaqa\u00ADrang', crystal: 'Shaffof', browline: 'Yarim ramka', round: 'Yumaloq', hexagon: 'Olti burchak', rimless: 'Ramkasiz', reading: 'O‘qish uchun', dark: 'Quyosh\u00ADdan', aviator: 'Aviator', retro: 'Retro', amber: 'Kahrabo', sport: 'Sport' } },
+      mask: { name: 'Niqob', of: { none: 'Yo‘q', medical: 'Tibbiy', white: 'Oq', black: 'Qora', ffp2: 'FFP2', adras: 'Adras', respirator: 'Respi\u00ADrator', shield: 'Yuz qalqoni', carnival: 'Karnaval', half: 'Yarim niqob', plague: 'O‘lat shifokori', clown: 'Masxara\u00ADboz' } },
       clothes: { name: 'Kiyim', of: { jumper: 'Sviter', tshirt: 'Futbolka', shirt: 'Ko‘ylak', jacket: 'Kurtka', suit: 'Kostyum', sport: 'Sport kiyimi' } },
       dye: {
         name: 'Soch rangi',

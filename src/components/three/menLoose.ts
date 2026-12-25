@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { MenChoice } from '@/lib/men'
-import type { Skull } from './menShape'
+import { places, type Skull } from './menShape'
 
 /**
  * What can be taken off the head of `/men`: how it sits there when somebody
@@ -41,19 +41,12 @@ export abstract class Thing {
     const kept = new Set<number>()
     const corners: number[] = []
     const box = new THREE.Box3()
-    const p = vector()
-    object.updateMatrixWorld(true)
-    const back = object.matrixWorld.clone().invert()
-    object.traverse((it) => {
-      const place = (it as THREE.Mesh).geometry?.attributes.position
-      for (let i = 0; i < (place?.count ?? 0); i++) {
-        p.fromBufferAttribute(place!, i).applyMatrix4(it.matrixWorld).applyMatrix4(back)
-        const cell = ((Math.round(p.x / APART) + 500) * 1024 + Math.round(p.y / APART) + 500) * 1024 + Math.round(p.z / APART) + 500
-        if (kept.has(cell)) continue
-        kept.add(cell)
-        corners.push(p.x, p.y, p.z)
-        box.expandByPoint(p)
-      }
+    places(object, (p) => {
+      const cell = ((Math.round(p.x / APART) + 500) * 1024 + Math.round(p.y / APART) + 500) * 1024 + Math.round(p.z / APART) + 500
+      if (kept.has(cell)) return
+      kept.add(cell)
+      corners.push(p.x, p.y, p.z)
+      box.expandByPoint(p)
     })
     this.corners = Float32Array.from(corners)
     box.getCenter(this.home)
@@ -161,7 +154,32 @@ const BALL = vector(-0.08, 5.46, 1.19)
 const CLEAR = 0.45
 /** How far back, forward and aside one goes: degrees. */
 export type Limits = readonly [back: number, forward: number, aside: number]
-export const LIMITS: Record<Exclude<MenChoice['headwear'], 'none'>, Limits> = { doppi: [24, 14, 16], cap: [22, 16, 16], beanie: [22, 24, 12], hat: [20, 16, 14] }
+const [LOW, SOFT, BRIM]: Limits[] = [[24, 14, 16], [22, 24, 12], [20, 16, 14]]
+export const LIMITS: Record<Exclude<MenChoice['headwear'], 'none'>, Limits> = {
+  doppi: LOW!,
+  gold: LOW!,
+  iroqi: LOW!,
+  karakul: LOW!,
+  telpak: [18, 10, 12],
+  chugurma: [18, 12, 12],
+  ushanka: [18, 14, 10],
+  beanie: SOFT!,
+  bobble: SOFT!,
+  santa: [16, 16, 12],
+  cap: [22, 16, 16],
+  capback: [22, 16, 16],
+  flat: [20, 14, 14],
+  beret: [18, 14, 18],
+  bucket: [20, 18, 14],
+  hat: BRIM!,
+  panama: BRIM!,
+  bowler: BRIM!,
+  cowboy: BRIM!,
+  headband: [12, 16, 10],
+  headphones: [26, 22, 4],
+  helmet: [16, 14, 12],
+  toque: [16, 12, 12],
+}
 
 /** Past the limit it gives less and less, and never more than four degrees. */
 const give = (v: number, least: number, most: number) => {

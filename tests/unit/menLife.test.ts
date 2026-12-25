@@ -99,3 +99,17 @@ it('does not cross its eyes over what is close to them', () => {
   const [one, other] = figure.eyes.map(({ ball }, k) => way(FORWARD.clone().applyQuaternion(ball.quaternion))[0] - way(new THREE.Vector3(...figure.file.eyes[k]!.gaze))[0])
   expect(Math.abs(one! - other!)).toBeLessThan(2)
 })
+
+it.each(['open', 'laugh', 'tongue'] as const)('keeps its neck in the collar, and its chin going down over it: %s', (face) => {
+  life.pose(face, LOOKED_AT)
+  const [now, rest] = [figure.surfaces()[0]!, figure.rest()]
+  const gone = (where: (x: number, y: number, z: number) => boolean) => {
+    let most = 0
+    for (let i = 0; i < rest.length; i += 3) if (where(rest[i]!, rest[i + 1]!, rest[i + 2]!)) most = Math.max(most, Math.hypot(now[i]! - rest[i]!, now[i + 1]! - rest[i + 1]!, now[i + 2]! - rest[i + 2]!))
+    return most
+  }
+  // The highest collar ends on a line from under the chin to the nape.
+  expect(gone((_, y, z) => y < -12.2 - 0.59 * (z - 4.5))).toBeLessThan(0.02)
+  expect(gone((x, y, z) => Math.abs(x) < 2 && y < -7 && z > 9)).toBeGreaterThan(1)
+  life.pose('calm', LOOKED_AT)
+})

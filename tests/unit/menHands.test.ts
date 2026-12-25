@@ -61,7 +61,7 @@ function stage({ posed = false, round = 0, distance = 175, level = -38, cut = 'b
   const on: Partial<Record<string, Taken>> = {}
   /** Somebody has chosen it, and it is there. */
   const wears = (name: 'cap' | 'beanie') => {
-    on.headwear = { as: name, it: { object: hat(name, skull).root } } as unknown as Taken
+    on.headwear = { as: name, it: { object: hat(name, skull, { share: 1, grow: () => { throw new Error('no wool on that') } }).root } } as unknown as Taken
     on.headwear.it.object.userData = { worn: { value: 1 }, crown: new THREE.Vector4(0, 1, 0, 9) }
     chooseMen({ headwear: name })
   }

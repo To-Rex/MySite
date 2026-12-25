@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { AROUND, MIDDLE, Round, UPWARD } from './menMath'
 
 /**
@@ -43,6 +44,21 @@ export class Skull extends Round {
 }
 
 const CENTRE = new THREE.Vector3(...MIDDLE)
+
+/** Every place there is of a thing, in the thing's own space: its corners, and the points of the hairs that grow on it. */
+export function places(object: THREE.Object3D, tell: (place: THREE.Vector3) => void): void {
+  const p = new THREE.Vector3()
+  object.updateMatrixWorld(true)
+  const back = object.matrixWorld.clone().invert()
+  object.traverse((it) => {
+    const { geometry } = it as THREE.Mesh
+    const hairs = (it.userData.strands as { groom: { at: Float32Array } } | undefined)?.groom.at
+    // Of a hair the geometry says no more than that it is a strip.
+    if (!geometry || (geometry instanceof THREE.InstancedBufferGeometry && !hairs)) return
+    const at = hairs ? new THREE.BufferAttribute(hairs, 3) : geometry.attributes.position!
+    for (let i = 0; i < at.count; i++) tell(p.fromBufferAttribute(at, i).applyMatrix4(it.matrixWorld).applyMatrix4(back))
+  })
+}
 
 /** The direction so far round, from straight ahead to the person's left, and so far up. */
 export const toward = (around: number, up: number, into: THREE.Vector3): THREE.Vector3 =>
@@ -105,6 +121,196 @@ export function bar(line: THREE.Vector3[], flat: (i: number) => THREE.Vector3, s
     into.copy(line[i]!).addScaledVector(wide, (c * out * w) / 2).addScaledVector(thick, (s * out * t) / 2)
   }, true)
   return geometry
+}
+
+/** How far a place is out of a closed line; in it, less than nothing. */
+export function outside(line: readonly (readonly [number, number])[]): (x: number, y: number) => number {
+  // Thousands of places are asked about, each against all of the line: no table is made in there.
+  const flat = Float64Array.from(line.flat())
+  const n = flat.length
+  return (x, y) => {
+    let near = Infinity
+    let inside = false
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+      const ax = flat[i]!
+      const ay = flat[i + 1]!
+      const by = flat[j + 1]!
+      const ux = flat[j]! - ax
+      const uy = by - ay
+      let t = ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1)
+      t = t < 0 ? 0 : t > 1 ? 1 : t
+      const dx = x - ax - ux * t
+      const dy = y - ay - uy * t
+      const far = dx * dx + dy * dy
+      if (far < near) near = far
+      if (ay > y !== by > y && x < (ux * (y - ay)) / uy + ax) inside = !inside
+    }
+    return inside ? -Math.sqrt(near) : Math.sqrt(near)
+  }
+}
+
+type Flat = readonly [x: number, y: number]
+
+/**
+ * Something stiff, cut out of a sheet along a line and with holes in it: so thick, its edges round, and bent so that
+ * the middle of it is where `at` says. Where it is broad it has corners every `step` across it, to be bent at; or
+ * else none but along its edges.
+ */
+export function cutOut(outer: readonly Flat[], holes: readonly (readonly Flat[])[], thick: number, at: (x: number, y: number) => number, { round = Math.min(0.11, thick / 3), step = 0 } = {}): THREE.BufferGeometry {
+  const BEVEL = 4
+  const rows = 2 * (BEVEL + 1)
+  const place: number[] = []
+  const index: number[] = []
+  /** Corners on its two flat sides, each with where it is told that it faces. */
+  const facing: [i: number, x: number, y: number, z: number][] = []
+  const area = (ring: readonly Flat[]) => ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * y, 0)
+  /** The two corners there, before and behind, are told exactly how it is bent: or the light on it would show how it is cut into triangles. */
+  const face = (front: number, behind: number, dx: number, dy: number) => {
+    const long = Math.hypot(dx, dy, 1)
+    facing.push([front, -dx / long, -dy / long, 1 / long], [behind, dx / long, dy / long, -1 / long])
+  }
+  const E = 0.02
+  const inner = [outer, ...holes].map((given, which) => {
+    // It is on the left of whoever goes along an edge of it.
+    const ring = area(given) > 0 === (which === 0) ? given : [...given].reverse()
+    const [from, n] = [place.length / 3, ring.length]
+    const line: Flat[] = []
+    const brink: Flat[] = []
+    ring.forEach(([x, y], i) => {
+      const [a, b] = [ring[(i + n - 1) % n]!, ring[(i + 1) % n]!]
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+      const [nx, ny] = [(b[1] - a[1]) / long, (a[0] - b[0]) / long]
+      for (let k = 0; k < rows; k++) {
+        const angle = ((k <= BEVEL ? k : k - 1) / (2 * BEVEL)) * Math.PI
+        const off = round * (Math.sin(angle) - 1)
+        const [px, py] = [x + nx * off, y + ny * off]
+        place.push(px, py, at(px, py) + (k <= BEVEL ? 1 : -1) * (thick / 2 - round) + round * Math.cos(angle))
+        if (k) continue
+        line.push([px, py])
+        // The flat of it begins a little within its round edge, so that nothing is seen between them.
+        brink.push([px + nx * 0.02, py + ny * 0.02])
+        face(from + i * rows, from + i * rows + rows - 1, (at(px + E, py) - at(px - E, py)) / 2 / E, (at(px, py + E) - at(px, py - E)) / 2 / E)
+      }
+      const [o, next] = [from + i * rows, from + ((i + 1) % n) * rows]
+      for (let k = 0; k < rows - 1; k++) index.push(o + k, o + k + 1, next + k, next + k, o + k + 1, next + k + 1)
+    })
+    return { line, brink, from }
+  })
+  if (step) {
+    const lines = inner.map(({ brink }) => brink)
+    const [xs, ys] = [lines[0]!.map(([x]) => x), lines[0]!.map(([, y]) => y)]
+    const [x0, y0] = [Math.min(...xs) - step / 2, Math.min(...ys) - step / 2]
+    const row = Math.ceil((Math.max(...xs) - x0) / step) + 2
+    const high = Math.ceil((Math.max(...ys) - y0) / step) + 1
+    /** Where a line across at that height, or one down at that place, goes in and out. */
+    const cuts = (c: 0 | 1, v: number) =>
+      lines.flatMap((line) => line.flatMap((a, i) => {
+        const b = line[(i + 1) % line.length]!
+        return a[c] > v !== b[c] > v ? [a[1 - c]! + ((v - a[c]) / (b[c] - a[c])) * (b[1 - c]! - a[1 - c]!)] : []
+      })).sort((a, b) => a - b)
+    const within = new Uint8Array(row * (high + 1))
+    const [through, down] = [new Float32Array(within.length).fill(NaN), new Float32Array(within.length).fill(NaN)]
+    for (let j = 0; j <= high; j++) {
+      const at = cuts(1, y0 + j * step)
+      for (let k = 0, passed = 0; k < row; k++) {
+        while (passed < at.length && at[passed]! < x0 + k * step) passed++
+        within[j * row + k] = passed % 2
+      }
+      for (const x of at) through[j * row + Math.floor((x - x0) / step)] = x
+    }
+    for (let k = 0; k < row; k++) for (const y of cuts(0, x0 + k * step)) down[Math.floor((y - y0) / step) * row + k] = y
+    const deep = new Float32Array(within.length).fill(NaN)
+    const far = (i: number) => (Number.isNaN(deep[i]!) ? (deep[i] = at(x0 + (i % row) * step, y0 + Math.floor(i / row) * step)) : deep[i]!)
+    const known = new Map<number, number>()
+    const corner = (key: number, x: number, y: number, z: number, dx: number, dy: number): number => {
+      const i = place.length / 3
+      place.push(x, y, z + thick / 2, x, y, z - thick / 2)
+      face(i, i + 1, dx, dy)
+      known.set(key, i)
+      return i
+    }
+    const whole = (i: number) => known.get(i * 3) ?? corner(i * 3, x0 + (i % row) * step, y0 + Math.floor(i / row) * step, far(i), (far(i + 1) - far(i - 1)) / 2 / step, (far(i + row) - far(i - row)) / 2 / step)
+    const crossing = (a: number, b: number) => {
+      const i = Math.min(a, b)
+      const across = Math.abs(a - b) === 1
+      const key = i * 3 + (across ? 1 : 2)
+      const had = known.get(key)
+      if (had !== undefined) return had
+      const found = (across ? through : down)[i]!
+      const x = across ? (Number.isNaN(found) ? x0 + ((i % row) + 0.5) * step : found) : x0 + (i % row) * step
+      const y = across ? y0 + Math.floor(i / row) * step : Number.isNaN(found) ? y0 + (Math.floor(i / row) + 0.5) * step : found
+      return corner(key, x, y, at(x, y), (at(x + E, y) - at(x - E, y)) / 2 / E, (at(x, y + E) - at(x, y - E)) / 2 / E)
+    }
+    for (let j = 0; j < high; j++) {
+      for (let k = 0; k < row - 1; k++) {
+        const i = j * row + k
+        const ring = [i, i + 1, i + 1 + row, i + row]
+        const piece = ring.flatMap((a, m) => {
+          const b = ring[(m + 1) % 4]!
+          return [...(within[a] ? [whole(a)] : []), ...(within[a] !== within[b] ? [crossing(a, b)] : [])]
+        })
+        for (let m = 1; m < piece.length - 1; m++) index.push(piece[0]!, piece[m]!, piece[m + 1]!, piece[0]! + 1, piece[m + 1]! + 1, piece[m]! + 1)
+      }
+    }
+  } else {
+    const corners = inner.flatMap(({ line, from }) => line.map((_, i) => from + i * rows))
+    const [whole, ...open] = inner.map(({ line }) => line.map(([x, y]) => new THREE.Vector2(x, y)))
+    for (const three of THREE.ShapeUtils.triangulateShape(whole!, open)) {
+      const [a, b, c] = three.map((i) => corners[i]!) as [number, number, number]
+      const turned = (place[b * 3]! - place[a * 3]!) * (place[c * 3 + 1]! - place[a * 3 + 1]!) - (place[c * 3]! - place[a * 3]!) * (place[b * 3 + 1]! - place[a * 3 + 1]!) < 0
+      index.push(...(turned ? [a, c, b] : [a, b, c]))
+      const back = rows - 1
+      index.push(...(turned ? [a + back, b + back, c + back] : [a + back, c + back, b + back]))
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(place, 3))
+  geometry.setIndex(index)
+  smooth(geometry)
+  const normal = geometry.attributes.normal as THREE.BufferAttribute
+  for (const [i, x, y, z] of facing) normal.setXYZ(i, x, y, z)
+  return pictured(geometry)
+}
+
+/** Where the middle of a picture is, and how large: centimetres. */
+export type Picture = readonly [x: number, y: number, wide: number, high: number]
+/** Has a picture laid over it, from in front; or from the side, and then the first is how far forward its middle is. */
+export function pictured(geometry: THREE.BufferGeometry, [cx, cy, wide, high]: Picture = [3.5, 3.5, 7, 7], side = false): THREE.BufferGeometry {
+  const at = geometry.attributes.position as THREE.BufferAttribute
+  const uv = new Float32Array(at.count * 2)
+  for (let i = 0; i < at.count; i++) uv.set([((side ? at.getZ(i) : at.getX(i)) - cx) / wide + 0.5, (at.getY(i) - cy) / high + 0.5], i * 2)
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  return geometry
+}
+
+/** What is put together out of many pieces: all that are of one stuff are drawn as one. */
+export class Made {
+  readonly root = new THREE.Group()
+  private readonly pieces = new Map<THREE.Material, THREE.BufferGeometry[]>()
+
+  add(material: THREE.Material, geometry: THREE.BufferGeometry, { casts = true, order = 0 } = {}): this {
+    const same = this.pieces.get(material)
+    if (same) same.push(geometry)
+    else {
+      this.pieces.set(material, [geometry])
+      const mesh = new THREE.Mesh(geometry, material)
+      mesh.castShadow = casts
+      mesh.receiveShadow = true
+      mesh.renderOrder = order
+      this.root.add(mesh)
+    }
+    return this
+  }
+
+  done(): THREE.Group {
+    for (const it of this.root.children as THREE.Mesh[]) {
+      const all = this.pieces.get(it.material as THREE.Material)
+      if (!all || all.length < 2) continue
+      it.geometry = mergeGeometries(all)
+      for (const one of all) one.dispose()
+    }
+    return this.root
+  }
 }
 
 /** A picture drawn here. */

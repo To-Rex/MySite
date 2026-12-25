@@ -16,6 +16,7 @@ import { holding, type Orbit } from '@/components/three/menHold'
 import { Fall, Hat, LIMITS, Specs, leans } from '@/components/three/menLoose'
 import { MIDDLE, Shoulders, type Vec } from '@/components/three/menMath'
 import { Skull } from '@/components/three/menShape'
+import { HAIR_DYE, Strands } from '@/components/three/menStrands'
 import type { WearFile } from '@/components/three/menWear'
 import { CHOICES } from '@/lib/men'
 
@@ -333,7 +334,7 @@ describe('a hand in the hair', () => {
 })
 
 describe.each(CHOICES.headwear.slice(1) as Exclude<(typeof CHOICES.headwear)[number], 'none'>[])('a hand on what is on the head: %s', (name) => {
-  const make = () => new Hat(hat(name, skull).root, skull, LIMITS[name])
+  const make = () => new Hat(hat(name, skull, { share: 1, grow: ({ groom, ribbons }, dye = HAIR_DYE) => new Strands(groom, { children: 1, bends: 2, width: 0.1, spread: 0.1, shine: 0, dye, ...ribbons }) }).root, skull, LIMITS[name])
   /** What a visitor sees who stands before the person, and holds it by the front. */
   const eye = at(0, 4, 58.9)
   const held = (thing: Hat) => {
@@ -362,6 +363,8 @@ describe.each(CHOICES.headwear.slice(1) as Exclude<(typeof CHOICES.headwear)[num
       expect(pitch).toBeLessThan(forward + 4.1)
       expect(Math.abs(roll)).toBeLessThan(aside + 4.1)
       expect(nearest(thing)).toBeGreaterThan(least)
+      // Farther than that it is on its way back to the head, and the hair is not told of it (`crowned` in menTouch.ts).
+      expect(thing.at.distanceTo(thing.home)).toBeLessThan(5)
       // Let go, it comes back to where it may stay.
       thing.let()
       for (let i = 0; i < 200 && thing.live(1 / 60); i++);
@@ -389,9 +392,11 @@ describe.each(CHOICES.headwear.slice(1) as Exclude<(typeof CHOICES.headwear)[num
       for (let i = 0; i < 200 && thing.live(1 / 60); i++);
       return leans(thing.turn)
     })
-    expect(ways[0]!.pitch).toBeGreaterThan(8)
-    expect(ways[1]!.pitch).toBeLessThan(-8)
-    expect(ways[2]!.roll).toBeGreaterThan(8)
+    // As far as it is seen to be, and as it can.
+    const [back, forward, aside] = LIMITS[name]
+    expect(ways[0]!.pitch).toBeGreaterThan(0.75 * forward)
+    expect(ways[1]!.pitch).toBeLessThan(-0.75 * back)
+    expect(ways[2]!.roll).toBeGreaterThan(0.8 * aside)
     expect(ways[3]!.pitch).toBeCloseTo(0, 3)
   })
 

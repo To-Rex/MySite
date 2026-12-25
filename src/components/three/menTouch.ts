@@ -286,8 +286,9 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
     toss: (place) => {
       const thing = place && worn(place)
       const it = thing && takeOff(place, thing)
-      // Aside, and to where it is seen to lie in a view of all of the person.
-      if (it) throws(it, v(-(65 + 25 * Math.random()), 150, 10), v(6, 2, 0))
+      // Aside, and to where it is seen to lie in a view of all of the person: each beside the others.
+      const [x, z] = place === 'headwear' ? [84, -34] : place === 'mask' ? [90, -16] : [56, 6]
+      if (it) throws(it, v(-(x - 6 + 12 * Math.random()), 150, z), v(6, 2, 0))
       // What is still being made is not wanted either.
       if (place) chooseMen({ [place]: 'none' })
       adorned.settle()
@@ -456,7 +457,10 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
     if (comb) {
       const { x: a, y: b, z: c, w: d } = HAT.crown.value
       // Where fewer strands are drawn it is farther from one to the next.
-      const far = comb.met(list(resting.origin), list(resting.direction), 0.55 / Math.sqrt(figure.hair.share), (x, y, z) => !HATTED.is || x * a + y * b + z * c < d - 0.3)
+      const far = comb.met(list(resting.origin), list(resting.direction), 0.55 / Math.sqrt(figure.hair.share), (x, y, z) => {
+        const over = x * a + y * b + z * c - d
+        return !HATTED.is || over < -0.3 || over > HAT.band.value + 0.3 || y < -2.6
+      })
       offer(far, 1.5, () => holdHair(comb, x, y, far))
     }
     for (const arm of arms) {

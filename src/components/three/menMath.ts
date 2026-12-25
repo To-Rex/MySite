@@ -72,6 +72,29 @@ export class Round {
   }
 }
 
+/** An edge of a mask, seen from in front: how high in the middle, how much higher or lower at its side, and how soon that comes. */
+export type Edge = readonly [middle: number, aside: number, soon: number]
+/** What of the face a mask covers: half as wide as that, from one edge to the other. */
+export interface Covered {
+  half: number
+  top: Edge
+  hem: Edge
+}
+export const COVERS = {
+  pleated: { half: 7.1, top: [2.75, -1.7, 1.5], hem: [-10.1, 5.2, 2.4] },
+  folded: { half: 6.35, top: [3.2, -4.9, 1.3], hem: [-10, 6, 1.7] },
+  sewn: { half: 6.45, top: [3, -3.6, 1.35], hem: [-9.9, 6.1, 1.9] },
+  rubber: { half: 4.35, top: [3.35, -6.6, 1.2], hem: [-9.6, 3.4, 2.6] },
+  hide: { half: 7.3, top: [8.3, -5.3, 8], hem: [-5.5, 8.5, 4.2] },
+} as const satisfies Record<string, Covered>
+/** How high an edge is so much of the way to the side. */
+export const edgeAt = ([middle, aside, soon]: Edge, s: number) => middle + aside * Math.abs(s) ** soon
+/** How far a place is out of what is covered, seen from in front. */
+export const beyond = ({ half, top, hem }: Covered, x: number, y: number) => {
+  const s = clamp(x / half, -1, 1)
+  return hypot(Math.max(0, Math.abs(x) - half), Math.max(0, edgeAt(hem, s) - y, y - edgeAt(top, s)))
+}
+
 /** How high what is worn on the shoulders reaches at each place seen from above, for long hair to lie on. */
 export class Shoulders {
   private top = new Float32Array(56 * 32).fill(-60)

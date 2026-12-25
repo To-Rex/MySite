@@ -4,7 +4,7 @@ import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@re
 import * as THREE from 'three'
 import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
-import { chooseMen, menChoice, onMenChoice, type MenChoice } from '@/lib/men'
+import { chooseMen, menChoice, menFace, onMenChoice, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
 import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
 import { ROOM, keepAdorned } from './menAdorn'
@@ -60,7 +60,8 @@ const sheetOf = (height: number) => THREE.MathUtils.clamp(0.43 * height, 260, 33
  */
 function framesFor({ width, height }: Size, { up, down }: typeof ROOM): Frames {
   if (width > height) {
-    return { lift: 0, views: { near: { distance: DISTANCE, level: 0 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
+    // As much is seen over the head as a hat needs, but for the highest, for which one steps back.
+    return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / 19.6), level: 0 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
   }
   const free = height - TOP - sheetOf(height)
   // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the sheet.
@@ -194,7 +195,7 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     // The frame after a choice, for by then the camera is where the choice sends it, and is looked at there.
     if (life && posed && posedFor.current !== menChoice()) {
       posedFor.current = menChoice()
-      life.pose(posedFor.current.face, camera.position)
+      life.pose(menFace(), camera.position)
       SHADOWS.due = ALL
     }
     if (life && !posed) {
@@ -211,7 +212,7 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
       }
       // What is in a hand, or flies, is looked at before that.
       if (touch.current?.seen) last.at.copy(touch.current.seen)
-      if (life.live(delta, { at: last.at, face: menChoice().face })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
+      if (life.live(delta, { at: last.at, face: menFace() })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
     }
     if (touch.current?.live(delta, posed)) SHADOWS.due = posed ? ALL : Math.max(SHADOWS.due, lamps.length)
     // The shadows of what changes: one lamp's each frame in turn, for all of them at once are the most this scene can ask.

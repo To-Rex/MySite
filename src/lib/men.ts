@@ -10,9 +10,9 @@ export const CHOICES = {
   face: ['calm', 'smile', 'broad', 'laugh', 'bared', 'open', 'tongue', 'stern'],
   hair: ['own', 'bald', 'buzz', 'crew', 'caesar', 'crop', 'side', 'slick', 'quiff', 'spiky', 'curtains', 'bowl', 'flow', 'mullet', 'long', 'wavy', 'half', 'bun', 'tail', 'curly', 'afro', 'hightop', 'dreads', 'braids', 'mohawk'],
   beard: ['none', 'stubble', 'heavy', 'boxed', 'full', 'circle', 'vandyke', 'anchor', 'strap', 'chops', 'chevron', 'pencil', 'handlebar', 'walrus', 'horseshoe', 'ducktail', 'garibaldi', 'natural'],
-  headwear: ['none', 'doppi', 'cap', 'beanie', 'hat'],
-  glasses: ['none', 'clear', 'round', 'dark'],
-  mask: ['none', 'medical', 'black'],
+  headwear: ['none', 'doppi', 'gold', 'iroqi', 'karakul', 'telpak', 'chugurma', 'ushanka', 'beanie', 'bobble', 'santa', 'cap', 'capback', 'flat', 'beret', 'bucket', 'hat', 'panama', 'bowler', 'cowboy', 'headband', 'headphones', 'helmet', 'toque'],
+  glasses: ['none', 'clear', 'pantos', 'crystal', 'browline', 'round', 'hexagon', 'rimless', 'reading', 'dark', 'aviator', 'retro', 'amber', 'sport'],
+  mask: ['none', 'medical', 'white', 'black', 'ffp2', 'adras', 'respirator', 'shield', 'carnival', 'half', 'plague', 'clown'],
   clothes: ['jumper', 'tshirt', 'shirt', 'jacket', 'suit', 'sport'],
   dye: ['own', 'umber', 'chestnut', 'brown', 'dark', 'blond', 'platinum', 'auburn', 'ginger', 'pepper', 'silver', 'red', 'pink', 'violet', 'blue', 'green'],
   /** Of the beard, which is as the hair is until it is dyed another. */
@@ -72,9 +72,16 @@ const listeners = new Set<() => void>()
 const watching = new Set<() => void>()
 
 export const menChoice = () => choice
+/** The face that is made: behind something stiff the tongue stays in. */
+export const menFace = ({ face, mask } = choice): MenChoice['face'] => (face === 'tongue' && (mask === 'respirator' || mask === 'plague') ? 'open' : face)
+
+/** Masks with holes for the eyes, or panes, or a bar before the brow: nobody has glasses on with them. */
+const OVER_EYES = new Set<MenChoice['mask']>(['shield', 'carnival', 'half', 'plague'])
 
 export function chooseMen(change: Partial<MenChoice>) {
   choice = { ...choice, ...change }
+  // Of the two, what was chosen last stays.
+  if (choice.glasses !== 'none' && OVER_EYES.has(choice.mask)) choice = { ...choice, [change.glasses ? 'mask' : 'glasses']: 'none' }
   for (const set of [listeners, watching]) set.forEach((tell) => tell())
 }
 
