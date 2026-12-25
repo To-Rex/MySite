@@ -272,6 +272,8 @@ export const de: Dictionary = {
     credit: 'Modelle: ICT-FaceKit, MakeHuman',
     reset: 'Wieder so, wie ich bin',
     redo: 'Meine Auswahl zurückholen',
+    hide: 'Ausblenden',
+    show: 'Aussehen ändern',
     toneNote: 'Ein Mittelwert aus veröffentlichten Messungen: In jedem Land leben Menschen mit jedem Hautton.',
     hands: {
       name: 'Von Hand',

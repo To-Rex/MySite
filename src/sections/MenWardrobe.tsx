@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useI18n } from '@/i18n/context'
-import { CHOICES, CLOTHS, DOTS, DYES, KINDS, chooseMen, handled, useMenChoice, useMenWaiting, type Deed, type Kind, type MenChoice } from '@/lib/men'
+import { CHOICES, CLOTHS, DOTS, DYES, KINDS, chooseMen, handled, tellMenSheet, useMenChoice, useMenWaiting, type Deed, type Kind, type MenChoice } from '@/lib/men'
 import { menChoicePicture } from '@/lib/menFiles'
 import { cn } from '@/lib/cn'
 import { prefersReducedMotion } from '@/hooks/useReducedMotion'
@@ -57,11 +57,16 @@ function Colours({ of: what, choice }: { of: 'dye' | 'tint' | 'cloth'; choice: M
   )
 }
 
-/** What can be changed about the person, all of it in sight, and the portrait with each of the things there are to choose: under a thumb or beside the portrait. */
+/** What can be changed about the person, all of it in sight, and the portrait with each of the things there are to choose: under a thumb or beside the portrait. The pictures can be put away, and the rest too. */
 export function MenWardrobe() {
   const { t } = useI18n()
   const choice = useMenChoice()
   const [open, setOpen] = useState<Kind>('hair')
+  /** Whether its pictures are. In a tall window they are half of it, and wait to be asked for. */
+  const [spread, setSpread] = useState(() => !window.matchMedia('(orientation: portrait)').matches)
+  const [shut, setShut] = useState(false)
+  const much = shut ? 'shut' : spread ? 'all' : 'kinds'
+  useLayoutEffect(tellMenSheet, [much])
   const waiting = useMenWaiting()
   const { name, of } = t.men.choose[open]
   const colour = DOTS[open]
@@ -73,10 +78,11 @@ export function MenWardrobe() {
   const pictures = useRef<HTMLFieldSetElement>(null)
   const opened = useRef<Kind>(null)
   useLayoutEffect(() => {
+    if (much !== 'all') return void (opened.current = null)
     const still = opened.current !== open
     opened.current = open
     pictures.current!.querySelector(':checked')!.parentElement!.scrollIntoView({ block: still ? 'center' : 'nearest', behavior: still || prefersReducedMotion() ? 'auto' : 'smooth' })
-  }, [open, chosen])
+  }, [open, chosen, much])
 
   // The pictures of what is not open yet, one after another, so that they are there when it is. Not for whoever pays for each.
   useEffect(() => {
@@ -99,6 +105,8 @@ export function MenWardrobe() {
     if (choice.view !== 'waist') steppedBack.current = false
   }, [choice.view])
   const turnTo = (what: Kind) => {
+    setSpread(what !== open || !spread)
+    if (what === open && spread) return
     setOpen(what)
     const low = what === 'clothes' || what === 'extra'
     if (low && choice.view === 'near') {
@@ -110,11 +118,33 @@ export function MenWardrobe() {
     }
   }
 
+  // Under a finger that draws it up or down it goes a step that way, as sheets on a phone do.
+  const from = useRef<{ x: number; y: number }>(null)
+  const drawn = {
+    onPointerDown: ({ pointerType, clientX: x, clientY: y }: PointerEvent) => void (from.current = pointerType === 'mouse' ? null : { x, y }),
+    onPointerCancel: () => void (from.current = null),
+    onPointerUp: ({ clientX, clientY }: PointerEvent) => {
+      if (!from.current) return
+      const [x, y] = [clientX - from.current.x, clientY - from.current.y]
+      from.current = null
+      if (Math.abs(y) < 24 || Math.abs(y) < Math.abs(x)) return
+      if (shut) setShut(y > 0)
+      else if (y < 0 || spread) setSpread(y < 0)
+      else setShut(true)
+    },
+  }
+
   return (
-    <div className="men-wardrobe">
-      <div className="men-kinds">
+    <div className="men-wardrobe" data-much={much}>
+      <button type="button" onClick={() => setShut(!shut)} data-cursor="link" className="men-fold" {...drawn}>
+        <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable={false}>
+          <path d="m5 9 7 6.5L19 9" />
+        </svg>
+        <span>{shut ? t.men.show : t.men.hide}</span>
+      </button>
+      <div className="men-kinds" {...drawn}>
         {KINDS.map((what) => (
-          <button key={what} type="button" aria-pressed={what === open} onClick={() => turnTo(what)} data-cursor="link" className={cn(what === open ? 'bg-fg text-bg forced-colors:underline' : 'hover:bg-fg/6')}>
+          <button key={what} type="button" aria-expanded={spread && what === open} onClick={() => turnTo(what)} data-cursor="link" className={cn(spread && what === open ? 'bg-fg text-bg forced-colors:underline' : 'hover:bg-fg/6')}>
             <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable={false}>
               <path d={DRAWN[what]} />
             </svg>

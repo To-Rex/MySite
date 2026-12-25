@@ -4,7 +4,7 @@ import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@re
 import * as THREE from 'three'
 import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
-import { chooseMen, menChoice, menFace, onMenChoice, type MenChoice } from '@/lib/men'
+import { chooseMen, menChoice, menFace, onMenChoice, onMenSheet, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
 import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
 import { ROOM, keepAdorned } from './menAdorn'
@@ -43,36 +43,40 @@ const WAIST = -74
 
 type Size = { width: number; height: number }
 type View = { distance: number; level: number }
+type Room = typeof ROOM & { sheet: number }
 type Frames = { lift: number; views: Record<MenChoice['view'], View> }
 
 /**
  * In a tall window the hair begins so many pixels from the top, between the buttons in the corners, and the chin ends
- * so many over the sheet with the pictures to choose from. How high that is, --sheet in styles/components.css says too.
+ * so many over the sheet with what there is to choose. How high that is just now, --sheet in styles/components.css says.
+ * Of what room there is besides, so much is over the hair and the rest is the jumper's.
  */
 const TOP = 16
 const NECK = 14
-const sheetOf = (height: number) => THREE.MathUtils.clamp(0.43 * height, 260, 336)
+const OVER = 0.35
+const sheetNow = () => finite(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet')), 113)
 
 /**
  * How far off each view is, and how high what the camera turns about: the middle of the head, and lower from farther.
  * And in a tall window how many pixels all of it is moved up, so that there is room over the sheet for what goes up from
  * the head and down from it: .men-still in styles/components.css does the same with the picture it comes in place of.
  */
-function framesFor({ width, height }: Size, { up, down }: typeof ROOM): Frames {
+function framesFor({ width, height }: Size, { up, down, sheet }: Room): Frames {
   if (width > height) {
     // As much is seen over the head as a hat needs, but for the highest, for which one steps back.
     return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / 19.6), level: 0 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
   }
-  const free = height - TOP - sheetOf(height)
+  const free = height - TOP - sheet
   // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the sheet.
   const near = Math.min(width / 28.7, (free - NECK) / (up + down), height / SEEN / DISTANCE)
-  /** The person down to there, all of it over the sheet. */
+  const over = OVER * Math.max(0, free - NECK - (up + down) * near)
+  /** The person down to there, all of it over the sheet and from the top. */
   const to = (cm: number): View => {
     const scale = Math.max(100, free) / (up + cm)
-    return { distance: height / SEEN / scale, level: up * (1 - near / scale) }
+    return { distance: height / SEEN / scale, level: up - (up * near + over) / scale }
   }
   const whole = to(166)
-  return { lift: height / 2 - TOP - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, waist: to(98), whole, far: { ...whole, distance: 1000 } } }
+  return { lift: height / 2 - TOP - over - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, waist: to(98), whole, far: { ...whole, distance: 1000 } } }
 }
 
 /** The same between the views, where a wheel or two fingers have taken it. */
@@ -318,8 +322,9 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
   // Not until the picture it comes in place of, taken from straight ahead, is out of sight.
   const time = useRef(-1)
   /** What the views leave room for: on its way to what they have on. */
-  const room = useRef({ ...ROOM })
-  const frames = useRef(framesFor({ width, height }, ROOM))
+  const room = useRef<Room>({ ...ROOM, sheet: 0 })
+  const sheet = useRef(0)
+  const frames = useRef(framesFor({ width, height }, { ...ROOM, sheet: 0 }))
   /** The view it stands in, and how far off it is on its way to, if it is. */
   const view = useRef<MenChoice['view']>('near')
   const going = useRef<number | null>(null)
@@ -340,6 +345,7 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
   }, [camera, width, height])
   useEffect(() => {
     // Another shape of window: the same view, from where it is seen as it should be.
+    room.current.sheet = sheet.current = sheetNow()
     lay()
     going.current = null
     standAt(frames.current.views[view.current].distance)
@@ -356,6 +362,14 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
       invalidate()
     })
   }, [lay, standAt, posed, invalidate])
+  useEffect(
+    () =>
+      onMenSheet(() => {
+        sheet.current = sheetNow()
+        invalidate()
+      }),
+    [invalidate],
+  )
   // On its way it can be turned, but whoever zooms wants it where they are.
   useEffect(() => {
     const stage = gl.domElement
@@ -374,12 +388,12 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
     if (!orbit) return
     const delta = finite(Math.min(raw, 0.25), 0)
     const has = room.current
-    if (has.up !== ROOM.up || has.down !== ROOM.down) {
-      // A photographer steps back for a hat, unless they have been told where to stand.
+    if (has.up !== ROOM.up || has.down !== ROOM.down || has.sheet !== sheet.current) {
+      // A photographer steps back for a hat, or when a sheet comes up before them, unless they have been told where to stand.
       const inView = going.current === null && Math.abs(camera.position.distanceTo(orbit.target) / frames.current.views[view.current].distance - 1) < 0.02
       const much = posed ? 1 : 1 - Math.exp(-3.4 * delta)
       const towards = (from: number, to: number) => (Math.abs(to - from) < 0.02 ? to : from + (to - from) * much)
-      room.current = { up: towards(has.up, ROOM.up), down: towards(has.down, ROOM.down) }
+      room.current = { up: towards(has.up, ROOM.up), down: towards(has.down, ROOM.down), sheet: towards(has.sheet, sheet.current) }
       lay()
       const { distance } = frames.current.views[view.current]
       if (inView) standAt(distance)

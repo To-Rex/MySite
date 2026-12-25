@@ -1980,10 +1980,13 @@ From near nothing is seen of the clothes but a collar, so when they are opened t
 One button undoes all of it, and pressed again brings it back: it is many choices, and one button among others.
 
 **Where it stands in the window.** The buttons and pictures are a sheet under the portrait in a tall window, a column beside it in a wide one, and in a low one, a
-phone on its side, one on each side of it. In a tall one the face takes all of the width, so the words run up its edges, and nothing lies over it
-from the brows down. How much of it there is room for is one rule (`framesFor` in `MenScene.tsx`): the hair begins so many pixels from the top, the chin ends so many over the sheet, and what goes
+phone on its side, one on each side of it. All of it can be put away. A button opens its pictures, and pressed again puts them away; the one with the arrow does so with everything, and stays to bring it back
+(`data-much` on `.men-wardrobe`: `all`, `kinds`, `shut`). In a tall window the sheet opens with the ten buttons alone, 113 pixels for what was nearly half of a phone, and a finger draws it up or down a step at a time.
+What is put away is hidden and not taken out, so that it can fade, and what was chosen in it is as it was. In a tall one the face takes all of the width, so the words run up its edges, and nothing lies over it
+from the brows down. How much of it there is room for is one rule (`framesFor` in `MenScene.tsx`): the hair begins so many pixels from the top, the chin ends so many over the sheet, a third of what is left goes over the hair, and what goes
 up from the middle of the head and down from it is told in centimetres (`ROOM` in `menAdorn.ts`). A hat, hair that stands up or a long beard need more of them than the head alone, in steps, or the picture would move at every other
-haircut; then the camera goes back a little, unless somebody has sent it elsewhere. The same rule lays the still (`.men-still` in `components.css`, with `--sheet`) and is known to `place()` in the e2e test, so whoever changes one changes three.
+haircut; then the camera goes back a little, unless somebody has sent it elsewhere. How high the sheet is only `--sheet` in `components.css` says: it is registered as a length, so the scene reads it in pixels whenever the wardrobe says it has changed (`tellMenSheet`).
+The same rule lays the still and the name (`--cm`, `--hair`, `--shoulders` beside it) and is known to `place()` in the e2e test, so whoever changes one changes three.
 
 **The whole of the person, and what they wear.** The buttons go from the face to the waist, to all of them and to ten metres off;
 a wheel or two fingers go anywhere between, and the button follows. What the camera turns

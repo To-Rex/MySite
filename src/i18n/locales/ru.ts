@@ -272,6 +272,8 @@ export const ru: Dictionary = {
     credit: 'Модели: ICT-FaceKit, MakeHuman',
     reset: 'Вернуть мой вид',
     redo: 'Вернуть выбранное',
+    hide: 'Скрыть',
+    show: 'Изменить образ',
     toneNote: 'Среднее по опубликованным измерениям: в каждой стране живут люди с любым тоном кожи.',
     hands: {
       name: 'Рукой',

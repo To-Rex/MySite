@@ -173,6 +173,14 @@ export function resetMen() {
   if (next) chooseMen({ ...next, view: choice.view })
 }
 
+const sheets = new Set<() => void>()
+/** The sheet with the choices is higher now, or lower: what stands over it has less room, or more. */
+export const tellMenSheet = () => sheets.forEach((tell) => tell())
+export function onMenSheet(listener: () => void) {
+  sheets.add(listener)
+  return () => void sheets.delete(listener)
+}
+
 /** Who is still at work on what was chosen last. */
 const waiting = new Set<string>()
 export function setMenWaiting(who: string, busy: boolean) {

@@ -273,6 +273,8 @@ export const uz: Dictionary = {
     credit: 'Modellar: ICT-FaceKit, MakeHuman',
     reset: 'Asl holiga qaytarish',
     redo: 'Tanlanganlarini qaytarish',
+    hide: 'Yopish',
+    show: 'Qiyofani o‘zgartirish',
     toneNote: 'E’lon qilingan o‘lchovlarning o‘rtachasi: har bir mamlakatda teri rangi har xil odamlar yashaydi.',
     hands: {
       name: 'Qo‘l bilan',

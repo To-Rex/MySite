@@ -530,19 +530,36 @@
   max-width: none;
   translate: -50% -50%;
 }
+/* How high the sheet under the portrait is, in a tall window: `sheetNow` in MenScene.tsx leaves room for it, and as a length it is told that in pixels. */
+@property --sheet {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 @media (orientation: portrait) {
+  /* What there is to change, and under it the pictures of one of them once they are asked for; or only the button that brings all that back. */
   :root {
-    /* How high the sheet with the pictures to choose from is: `sheetOf` in MenScene.tsx leaves room for it. */
+    --sheet: calc(6.5rem + 1px + max(8px, env(safe-area-inset-bottom)));
+    /* As `framesFor` has it: a centimetre of the portrait on the window, how far under the top its hair begins, and how far over the bottom its shoulders do. */
+    --cm: min(100vw / 28.7, (100svh - 30px - var(--sheet)) / 26.6, 100svh / 39.94);
+    --hair: calc(16px + 0.35 * max(0px, 100svh - 30px - var(--sheet) - 26.6 * var(--cm)));
+    --shoulders: max(var(--sheet), 100svh - var(--hair) - 27.5 * var(--cm));
+  }
+  :root:has(.men-wardrobe[data-much='all']) {
     --sheet: clamp(260px, 43svh, 336px);
   }
+  :root:has(.men-wardrobe[data-much='shut']) {
+    --sheet: calc(3.25rem + max(8px, env(safe-area-inset-bottom)));
+  }
   .men-still img {
-    /* A centimetre of it on the window; and in the picture, 42.2 across, the hair begins under the uppermost 16 of its 760 pixels. */
-    --cm: min(100vw / 28.7, (100svh - 30px - var(--sheet)) / 26.6, 100svh / 39.94);
-    top: 16px;
+    /* In the picture, 42.2 centimetres across, the hair begins under the uppermost 16 of its 760 pixels. */
+    top: var(--hair);
     width: calc(42.2 * var(--cm));
     height: auto;
     translate: -50% -2.105%;
     mask: linear-gradient(to top, transparent, #000 12%) intersect, linear-gradient(to right, transparent, #000 8% 92%, transparent);
+    /* Where two masks meet, Chrome draws the last row as if there were none. */
+    clip-path: inset(0 0 1px);
   }
 }
 body:has(.men-stage[data-ready='true']) .men-still {
@@ -607,16 +624,16 @@ html:has(.men-stage) {
   .men-corners > div {
     flex-direction: column;
   }
-  /* Read from the bottom up, between the buttons and the sheet, and smaller where that is not far. */
+  /* Read from the bottom up, between the buttons and the shoulders or the sheet, and smaller where that is not far. */
   .men-words {
-    --room: calc(100svh - 7.25rem - var(--sheet));
+    --room: calc(100svh - 7.25rem - var(--shoulders));
   }
   .men-words h1,
   .men-credit {
     position: fixed;
     z-index: 10;
     top: 7.25rem;
-    bottom: var(--sheet);
+    bottom: var(--shoulders);
     writing-mode: vertical-rl;
     rotate: 180deg;
     text-align: center;
@@ -711,7 +728,7 @@ html:has(.men-stage) {
   .men-hint {
     bottom: 0.75rem;
     left: calc(var(--gutter) + var(--kinds) + 0.5rem);
-    right: calc(var(--gutter) + var(--pictures) + 0.5rem);
+    right: calc(var(--gutter) + var(--pictures) + 3.5rem);
     width: fit-content;
     margin-inline: auto;
   }
@@ -779,8 +796,30 @@ html:has(.men-stage) {
   position: fixed;
   z-index: 20;
 }
+/* What is put away fades, and keeps its place. */
+.men-wardrobe > * {
+  transition: opacity 0.25s, visibility 0.25s;
+}
+.men-wardrobe[data-much='shut'] > :not(.men-fold, [role='status']),
+.men-wardrobe[data-much='kinds'] > :not(.men-fold, .men-kinds, [role='status']) {
+  visibility: hidden;
+  opacity: 0;
+}
+/* Puts all of it away, and brings it back. */
+.men-fold {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  pointer-events: auto;
+}
+.men-fold svg {
+  transition: rotate 0.35s var(--ease-out);
+}
 .men-kinds {
   display: grid;
+  flex: none;
   grid-template-columns: repeat(5, 1fr);
   pointer-events: auto;
 }
@@ -985,10 +1024,30 @@ html:has(.men-stage) {
     max-width: 36rem;
     height: var(--sheet);
     margin-inline: auto;
-    padding: 6px 12px max(8px, env(safe-area-inset-bottom));
+    padding: 0 12px max(8px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--border-2);
     border-radius: 1.4rem 1.4rem 0 0;
     background: var(--bg);
+    transition: height 0.35s var(--ease-out), background-color 0.25s, border-color 0.25s;
+  }
+  .men-wardrobe[data-much='shut'] {
+    border-color: transparent;
+    background: transparent;
+    pointer-events: none;
+  }
+  .men-fold,
+  .men-kinds {
+    touch-action: none;
+  }
+  /* All along the upper edge, where a thumb looks for it. The word is still read out. */
+  .men-fold {
+    height: 1.5rem;
+    margin-bottom: -8px;
+    color: var(--fg-2);
+    font-size: 0;
+  }
+  .men-kinds button {
+    min-height: 2.5rem;
   }
   .men-named {
     right: 0;
@@ -1023,6 +1082,26 @@ html:has(.men-stage) {
     font-size: 0;
   }
 }
+@media (orientation: portrait) {
+  .men-wardrobe[data-much='shut'] .men-fold {
+    align-self: center;
+    height: 2.75rem;
+    padding-inline: 1.1rem 1.3rem;
+    color: var(--fg);
+  }
+}
+/* It points where all of it goes: down where the button is at the bottom, and up where it is over the rest. */
+@media (orientation: portrait), (max-height: 619.98px) {
+  .men-wardrobe[data-much='shut'] .men-fold svg {
+    rotate: 180deg;
+  }
+}
+.men-wardrobe[data-much='shut'] .men-fold {
+  border: 1px solid var(--glass-border);
+  border-radius: 1.4rem;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 0.75rem;
+}
 @media (max-width: 340px) {
   .men-kinds button {
     font-size: 0.6rem;
@@ -1042,6 +1121,11 @@ html:has(.men-stage) {
   }
   .men-note {
     padding: 0.5rem 0.75rem;
+  }
+  .men-fold {
+    border: 1px solid var(--glass-border);
+    border-radius: 1.4rem;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
   }
   .men-named {
     right: calc(100% + 0.5rem);
@@ -1083,6 +1167,20 @@ html:has(.men-stage) {
     left: calc(var(--gutter) + var(--kinds) + 0.4rem);
     bottom: 3.9rem;
   }
+  /* In the corner under the pictures; and beside them under the shoulder, while they are there. */
+  .men-fold {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    height: 2.5rem;
+    padding-inline: 0.7rem;
+  }
+  .men-wardrobe:not([data-much='shut']) .men-fold {
+    font-size: 0;
+  }
+  .men-wardrobe[data-much='all'] .men-fold {
+    right: calc(var(--pictures) + 0.4rem);
+  }
 }
 @media (orientation: landscape) and (min-height: 620px) {
   /* As far to the right as the tip of a hat's brim comes while the head turns, where there is room for that. */
@@ -1095,6 +1193,15 @@ html:has(.men-stage) {
     gap: 12px;
     width: var(--wide);
     height: min(100svh - 7rem, 38rem);
+  }
+  .men-fold {
+    align-self: flex-end;
+    min-height: 2rem;
+    padding-inline: 0.8rem 1rem;
+    font-size: 0.75rem;
+  }
+  .men-wardrobe:not([data-much='shut']) .men-fold svg {
+    rotate: 180deg;
   }
   .men-kinds {
     grid-template-columns: repeat(auto-fit, minmax(3.8rem, 1fr));
@@ -1116,6 +1223,10 @@ html:has(.men-stage) {
   .men-wardrobe {
     overflow: hidden auto;
     scrollbar-width: none;
+  }
+  .men-fold,
+  .men-kinds {
+    touch-action: auto;
   }
 }
 .men-stage {

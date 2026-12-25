@@ -265,6 +265,9 @@ export interface Dictionary {
     /** Undoes all that was chosen, and undoes that. */
     reset: string
     redo: string
+    /** Puts away the buttons and pictures there are to choose from, and brings them back. */
+    hide: string
+    show: string
     /** What the skin tones are. */
     toneNote: string
     /** What can be done to the person by hand: the buttons that do the same, what they are together, and what a screen reader is told was done. */

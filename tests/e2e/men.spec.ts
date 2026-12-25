@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { watch } from './site'
 
 /** The portrait, at the address nothing links to. */
@@ -19,13 +19,14 @@ test('typing /men gets the portrait, under the production policy', async ({ page
 /**
  * A part of the person on the window, told in centimetres from the middle of the head: `framesFor` in MenScene.tsx. In a
  * tall one there is room for so much `up` from there, and `down`: more once there is a high hat or a long beard to see (`STEPS` in menAdorn.ts).
+ * And the sheet under it is so high: as with pictures open in it, unless one says otherwise.
  */
-const place = (page: Page, [left, top, right, bottom]: readonly [number, number, number, number], { up = 15.6, down = 11 } = {}) => {
+const place = (page: Page, [left, top, right, bottom]: readonly [number, number, number, number], { up = 15.6, down = 11, sheet = 0 } = {}) => {
   const { width, height } = page.viewportSize()!
   const tall = height >= width
-  const sheet = Math.min(336, Math.max(260, 0.43 * height))
-  const cm = Math.min(height / 39.94, tall ? Math.min(width / 28.7, (height - 30 - sheet) / (up + down)) : Infinity)
-  const middle = tall ? 16 + up * cm : height / 2
+  const free = height - 30 - (sheet || Math.min(336, Math.max(260, 0.43 * height)))
+  const cm = Math.min(height / 39.94, tall ? Math.min(width / 28.7, free / (up + down)) : Infinity)
+  const middle = tall ? 16 + 0.35 * Math.max(0, free - (up + down) * cm) + up * cm : height / 2
   return { x: width / 2 + left * cm, y: middle - top * cm, width: (right - left) * cm, height: (top - bottom) * cm }
 }
 
@@ -42,7 +43,7 @@ test('a picture of it stands in while it loads, and the page says how much has c
   const still = page.locator('.men-still img')
   await expect.poll(() => still.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
   // Under the hint, which comes with the scene.
-  const clip = place(page, [-10, 11, 10, -11])
+  const clip = place(page, [-10, 11, 10, -11], { sheet: SHUT })
   const before = await page.screenshot({ clip })
   const bar = page.getByRole('progressbar', { name: 'Loading the portrait' })
   // The skin has come and the head has not.
@@ -58,12 +59,22 @@ test('a picture of it stands in while it loads, and the page says how much has c
   await expect.poll(async () => apart(page, before, await page.screenshot({ clip }))).toBeLessThan(12)
 })
 
-/** The page, with the person standing still in it, and without the words over their hair: those go by themselves, in the middle of a test. */
+/** How high the sheet is with nothing open in it. */
+const SHUT = 113
+
+/** Pressed when it is open already, a button puts its pictures away. */
+async function open(page: Page, what: string) {
+  const button = page.getByRole('button', { name: what, exact: true })
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+}
+
+/** The page, with the person standing still in it and the haircuts beside them or under them, and without the words over their hair: those go by themselves, in the middle of a test. */
 async function stands(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/men?lang=en')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
   await page.locator('.men-hint').evaluate((hint: HTMLElement) => void (hint.style.visibility = 'hidden'))
+  await open(page, 'Hair')
 }
 
 /** How far apart two pictures are, 0 to 255: two of the same still page differ by one or two, for the browser dithers. */
@@ -184,7 +195,6 @@ test('what hands can do can be done by keyboard, and nobody is left where a hat 
   test.slow()
   await stands(page)
   await page.waitForTimeout(1500)
-  const open = (what: string) => page.getByRole('button', { name: what, exact: true }).click()
   const press = (what: string) => page.getByRole('group', { name: 'By hand' }).getByRole('button', { name: what }).press('Enter')
   const said = page.locator('.men-wardrobe [role=status]')
   // The hair is asked how it lies before anybody can have a hand in it.
@@ -199,7 +209,7 @@ test('what hands can do can be done by keyboard, and nobody is left where a hat 
   }
   await press('Comb')
   await expect.poll(async () => apart(page, cut, await hair())).toBeLessThan(0.7)
-  await open('Headwear')
+  await open(page, 'Headwear')
   const none = page.getByRole('radio', { name: 'None' })
   await page.getByRole('radio', { name: 'Hat', exact: true }).check({ force: true })
   await expect(page.locator('.men-choices')).toHaveAttribute('aria-busy', 'false')
@@ -301,7 +311,7 @@ test('the hair can be cut, a beard grown, a hat, glasses and a mask put on, and 
   const seen = (where: Parameters<typeof place>[1]) => page.screenshot({ clip: place(page, where, { up: 19.6 }) })
   const face = () => page.screenshot({ clip: place(page, [-9, 11, 9, -8]) })
   const choose = async (what: string, which: string) => {
-    await page.getByRole('button', { name: what, exact: true }).click()
+    await open(page, what)
     await page.getByRole('group', { name: what, exact: true }).getByRole('radio', { name: which, exact: true }).check({ force: true })
   }
   await page.waitForTimeout(1500)
@@ -346,28 +356,27 @@ test('everything that can be changed is in sight, and each choice is a picture o
 test('for the clothes the camera steps back, and comes again after them', async ({ page }) => {
   test.slow()
   await stands(page)
-  const open = (what: string) => page.getByRole('button', { name: what, exact: true }).click()
   const view = async (which: string) => {
-    await open('View')
+    await open(page, 'View')
     await expect(page.getByRole('radio', { name: which })).toBeChecked()
   }
   await view('Close')
-  await open('Clothes')
+  await open(page, 'Clothes')
   await view('Waist up')
-  await open('Hair')
+  await open(page, 'Hair')
   await view('Close')
   // Sent elsewhere by whoever is looking, it stays there: before the clothes, or after them, and be it back where it was.
   const send = (which: string) => page.getByRole('radio', { name: which }).check({ force: true })
   await send('Full figure')
-  await open('Clothes')
-  await open('Hair')
+  await open(page, 'Clothes')
+  await open(page, 'Hair')
   await view('Full figure')
   await send('Close')
-  await open('Clothes')
+  await open(page, 'Clothes')
   await view('Waist up')
   await send('Full figure')
   await send('Waist up')
-  await open('Hair')
+  await open(page, 'Hair')
   await view('Waist up')
 })
 
@@ -403,12 +412,17 @@ test('in an upright window nothing is over the face, and all the pictures can be
   for (const [width, height] of [[375, 553], [320, 568], [360, 640], [390, 664], [412, 839], [768, 1024]] as const) {
     await page.setViewportSize({ width, height })
     const size = `${width} by ${height}`
-    // From the brows down, for there are buttons on both sides of the crown.
-    const face = place(page, [-8.7, 9, 8.7, -11])
-    expect(face.y + face.height, size).toBeLessThanOrEqual((await page.locator('.men-wardrobe').boundingBox())!.y)
-    for (const button of await page.locator('header :is(a, button, label), .men-deeds button').all()) {
-      const box = await button.boundingBox()
-      if (box) expect(box.x + box.width <= face.x || box.x >= face.x + face.width || box.y + box.height <= face.y, size).toBe(true)
+    for (const [much, sheet] of [['kinds', SHUT], ['all', 0]] as const) {
+      const wardrobe = page.locator('.men-wardrobe')
+      if ((await wardrobe.getAttribute('data-much')) !== much) await page.getByRole('button', { name: 'Soch', exact: true }).click()
+      await expect(wardrobe).toHaveAttribute('data-much', much)
+      // From the brows down, for there are buttons on both sides of the crown.
+      const face = place(page, [-8.7, 9, 8.7, -11], { sheet })
+      await expect.poll(async () => (await wardrobe.boundingBox())!.y, { message: size }).toBeGreaterThanOrEqual(face.y + face.height)
+      for (const button of await page.locator('header :is(a, button, label), .men-deeds button').all()) {
+        const box = (await button.isVisible()) && (await button.boundingBox())
+        if (box) expect(box.x + box.width <= face.x || box.x >= face.x + face.width || box.y + box.height <= face.y, size).toBe(true)
+      }
     }
     const row = page.locator('.men-row')
     expect(await row.evaluate((it) => it.scrollHeight - it.clientHeight), size).toBeGreaterThan(20)
@@ -472,10 +486,70 @@ test('in a low window every button can be pressed, and none is over the face', a
       for (const chip of await page.locator('.men-choices label, .men-colours label').all()) await chip.click({ trial: true })
       for (const part of await page.locator('.men-wardrobe > *').all()) {
         const box = (await part.boundingBox())!
-        expect(box.x + box.width <= face.x || box.x >= face.x + face.width, `${width} by ${height}`).toBe(true)
+        expect(box.x + box.width <= face.x || box.x >= face.x + face.width || box.y >= face.y + face.height, `${width} by ${height}`).toBe(true)
       }
     }
   }
+})
+
+test('what there is to choose can be put away and brought back, and the portrait has the room', async ({ page, isMobile }) => {
+  test.slow()
+  const problems = watch(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  const [wardrobe, kinds, pictures, deeds] = ['.men-wardrobe', '.men-kinds', '.men-choices', '.men-deeds'].map((part) => page.locator(part)) as [Locator, Locator, Locator, Locator]
+  const hair = page.getByRole('button', { name: 'Hair', exact: true })
+  // Under a thumb there are only the buttons until one of them is pressed, and they are a fifth of the window at most.
+  if (isMobile) {
+    await expect(pictures).toBeHidden()
+    for (const button of await kinds.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 })
+    expect((await wardrobe.boundingBox())!.height).toBeLessThan(0.2 * page.viewportSize()!.height)
+    await hair.click()
+  }
+  await expect(hair).toHaveAttribute('aria-expanded', 'true')
+  await expect(pictures).toBeVisible()
+  await expect(deeds).toBeVisible()
+  // Pressed again it puts away what it brought.
+  await page.waitForTimeout(500)
+  const chin = () => page.screenshot({ clip: place(page, [-6, -4, 6, -10]) })
+  const high = await chin()
+  await hair.click()
+  await expect(pictures).toBeHidden()
+  await expect(deeds).toBeHidden()
+  await expect(kinds).toBeVisible()
+  // Where the sheet was the person comes down, or nearer: beside a wide portrait nothing was in their way.
+  if (isMobile) await expect.poll(async () => apart(page, high, await chin())).toBeGreaterThan(8)
+  else expect(await apart(page, high, await chin())).toBeLessThan(1)
+  // All of it, and whoever does so by keyboard is still on the button, with nothing after it that is not seen.
+  await page.getByRole('button', { name: 'Hide' }).press('Enter')
+  await expect(kinds).toBeHidden()
+  const back = page.getByRole('button', { name: 'Change the look' })
+  await expect(back).toBeFocused()
+  await expect(back).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.men-wardrobe'))).toBe(false)
+  await back.press('Enter')
+  await expect(kinds).toBeVisible()
+  await expect(pictures).toBeHidden()
+  if (isMobile) {
+    // A finger draws it up and down, a step at a time.
+    const hand = await page.context().newCDPSession(page)
+    const draw = async (much: string, by: number) => {
+      const { x, y, width } = (await page.locator('.men-fold').boundingBox())!
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...at: number[]) => hand.send('Input.dispatchTouchEvent', { type, touchPoints: at.map((to) => ({ x: x + width / 2, y: y + 12 + to })) })
+      await touch('touchStart', 0)
+      for (let i = 1; i <= 4; i++) await touch('touchMove', (by * i) / 4)
+      await touch('touchEnd')
+      await expect(wardrobe).toHaveAttribute('data-much', much)
+      await page.waitForTimeout(100)
+    }
+    await draw('all', -60)
+    await draw('kinds', 60)
+    await draw('shut', 60)
+    await draw('kinds', -50)
+  }
+  expect(problems).toEqual([])
 })
 
 test('what is chosen stays in sight, though a line of colours comes in under it', async ({ page }) => {

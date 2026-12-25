@@ -94,6 +94,8 @@ async function men(browser) {
   await Promise.all(Object.entries(MEN_FRAMES).map(async ([shape, frame]) => {
     const page = await open(browser, frame, '/men?lang=en', '.men-stage[data-ready=true]', '.men-stage', { reducedMotion: 'reduce' })
     await page.addStyleTag({ content: 'html,body{background:none!important}' })
+    // With pictures open under it a tall one is seen from farther off, and there is more of it for windows that are nearly square.
+    await page.evaluate(() => document.querySelector('.men-wardrobe[data-much=kinds] .men-kinds button')?.click())
     await page.waitForTimeout(2500)
     await keep(page, `${MEN}/still-${shape}.webp`, 0.8, true)
   }))

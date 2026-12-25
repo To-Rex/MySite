@@ -272,6 +272,8 @@ export const en: Dictionary = {
     credit: 'Models: ICT-FaceKit, MakeHuman',
     reset: 'Back to how I am',
     redo: 'Bring back what I chose',
+    hide: 'Hide',
+    show: 'Change the look',
     toneNote: 'An average of published measurements: every country has people of every tone.',
     hands: {
       name: 'By hand',
