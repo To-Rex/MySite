@@ -1,5 +1,5 @@
 """python -m unittest test_app: run while the image is made, with the real ears and voice in it; elsewhere without them."""
-import base64, json, os, unittest
+import base64, json, time, unittest
 from pathlib import Path
 
 import anthropic
@@ -103,11 +103,14 @@ class Counting(unittest.TestCase):
 class Real(unittest.TestCase):
     def test_understands_what_it_says_itself(self):
         app.wake()
-        sound = np.concatenate(list(app.tts.stream("Assalomu alaykum! Mening ismim Dilshodjon, men mobil dasturchiman.", voice="m1")))
+        start = time.monotonic()
+        sound = np.concatenate(list(app.tts.stream("Assalomu alaykum! Mening ismim Dilshodjon, men o'zim mobil dasturchiman.", voice="m1")))
+        spoken = time.monotonic()
         at = np.arange(0, len(sound), 24_000 / app.HEARD_AT)
         heard = app.ears.hear(np.interp(at, np.arange(len(sound)), sound))
-        print("heard:", heard)
-        self.assertIn("dasturchi", heard.lower())
+        print(f"heard: {heard}\n{len(sound) / 24_000:.1f} s of sound, spoken in {spoken - start:.1f} s and heard in {time.monotonic() - spoken:.1f} s")
+        for word in ("dilshodjon", "o'zim", "dasturchi"):
+            self.assertIn(word, heard.lower())
         self.assertEqual(app.ears.hear(np.zeros(16_000)), "")
 
 

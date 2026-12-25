@@ -35,6 +35,9 @@ PERSONA = (HERE / "persona.txt").read_text().replace("{facts}", (HERE / "facts.t
 # Names the ears would otherwise write down as the nearest Uzbek word.
 NAMES = "To-Rex, Dilshodjon Haydarov, Flutter, Dart, Python, FastAPI, PostgreSQL, React, TypeScript, Rust, GitHub, Telegram, Instagram, MX Agent, MX Nasiya, XMS Hotel"
 
+# tinyasr writes the alphabet that is to come; everything after it, the present one.
+ALPHABET = str.maketrans({"ş": "sh", "ç": "ch", "ğ": "g'", "ŏ": "o'", "ō": "o'", "õ": "o'", "ö": "o'", "Ş": "Sh", "Ç": "Ch", "Ğ": "G'", "Ŏ": "O'", "Ō": "O'", "Õ": "O'", "Ö": "O'"})
+
 
 class Ears:
     """tinyasr, by its own C interface (include/tinyasr.h)."""
@@ -70,7 +73,7 @@ class Ears:
             while piece := lib.tinyasr_file_next(file):
                 for word in json.loads(piece):
                     said += word["text"] if word.get("join") else " " + word["text"]
-            return " ".join(said.split())
+            return " ".join(said.translate(ALPHABET).split())
         finally:
             lib.tinyasr_file_free(file)
 
