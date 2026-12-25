@@ -61,7 +61,8 @@ test('one press begins a conversation, and everything after it is said', async (
   const problems = watch(page)
   await withMicrophone(page)
   const asked = await withServer(page, ({ hello }) =>
-    hello ? [{ say: 'Salom!' }, ...voice(0.75), { end: true }] : [{ heard: 'Nima qilasiz?' }, { say: 'Ilova yarataman.' }, ...voice(1), { say: 'Siz-chi?' }, ...voice(0.5), { end: true }],
+    // Long enough to be seen saying it where a frame takes a second.
+    hello ? [{ say: 'Salom!' }, ...voice(4), { end: true }] : [{ heard: 'Nima qilasiz?' }, { say: 'Ilova yarataman.' }, ...voice(4), { say: 'Siz-chi?' }, ...voice(2), { end: true }],
   )
   await page.goto('/men?lang=en')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
