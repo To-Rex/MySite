@@ -8,7 +8,7 @@ import { readHead, readTables, tufts, type Tables } from '@/components/three/men
 import type { WearFile } from '@/components/three/menWear'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
-import { CHOICES, DOTS, DYES, KINDS, onMenDeed, setMenTouched, toneOf } from '@/lib/men'
+import { CHOICES, CLOTHS, DOTS, DYES, KINDS, onMenDeed, setMenTouched, toneOf } from '@/lib/men'
 import { WEIGHT } from '@/lib/menFiles'
 import { Men } from '@/sections/Men'
 import { ThemeProvider } from '@/theme/ThemeProvider'
@@ -201,10 +201,11 @@ describe('the colours', () => {
   it('are a line under what they are the colours of, with no two dots alike', () => {
     for (const [what, colours] of Object.entries(DOTS)) {
       expect(KINDS).toContain(what)
-      for (const value of CHOICES[colours]) expect(value === 'same' || value in DYES).toBe(true)
+      for (const value of CHOICES[colours]) expect(value === 'same' || value === 'own' || value in (colours === 'cloth' ? CLOTHS : DYES), value).toBe(true)
     }
-    const dots = Object.values(DYES).map(({ dot }) => dot)
-    dots.forEach((dot, i) => dots.slice(i + 1).forEach((other) => expect(apart(dot, other), `${dot} and ${other}`).toBeGreaterThan(9)))
+    for (const dots of [Object.values(DYES).map(({ dot }) => dot), Object.values(CLOTHS)]) {
+      dots.forEach((dot, i) => dots.slice(i + 1).forEach((other) => expect(apart(dot, other), `${dot} and ${other}`).toBeGreaterThan(9)))
+    }
   })
 
   it('of skin go from the lightest country to the darkest, about that of the person', () => {
@@ -243,14 +244,14 @@ describe.each(CHOICES.clothes)('what is worn: %s', (name) => {
     })
     expect(low).toBeGreaterThan(-166)
     expect(low).toBeLessThan(-158)
-    // Up to the neck, and not over the chin.
+    // Up to the neck, and a collar no higher than the hair behind it.
     expect(high).toBeGreaterThan(-16)
-    expect(high).toBeLessThan(-5)
+    expect(high).toBeLessThan(-4.5)
   })
 
   it('has two hands and its pictures, and is light', () => {
     expect(file.parts.filter((piece) => piece.name === 'skin').length).toBeGreaterThan(0)
-    const pictures = file.parts.flatMap(({ map, normal }) => [map, normal].filter((it) => it !== undefined))
+    const pictures = [...new Set(file.parts.flatMap(({ map, normal }) => [map, normal].filter((it) => it !== undefined)))]
     for (const picture of pictures) expect(existsSync(resolve(process.cwd(), 'src/assets/men/wear', picture)), picture).toBe(true)
     const weight = [`${name}.bin.gz`, 'skin.webp', ...pictures].reduce((sum, it) => sum + asset(`wear/${it}`).length, 0)
     expect(weight).toBeLessThan(800_000)

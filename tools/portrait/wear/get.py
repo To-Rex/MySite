@@ -2,7 +2,11 @@
 import io,os,re,sys,urllib.request,zipfile
 OUT=sys.argv[1]; PACKS='https://files.makehumancommunity.org/asset_packs/'; BASE='https://raw.githubusercontent.com/makehumancommunity/makehuman/HEAD/makehuman/data/'
 SHAPE=['3dobjs/base.obj','rigs/default.mhskel','rigs/default_weights.mhw']+['targets/macrodetails/'+n+'.target' for n in ('caucasian-male-young','asian-male-young','universal-male-young-averagemuscle-averageweight')]
-WORN={'makehuman_system_assets/makehuman_system_assets_cc0':['male_casualsuit01','male_casualsuit02','male_casualsuit05','male_casualsuit06','male_elegantsuit01','shoes01','shoes03','shoes04','shoes06','young_asian_male'],'shirts02/shirts02_ccby':['mindfront_knitted_sweater_01'],'pants01/pants01_cc0':['toigo_wool_pants'],'pants02/pants02_ccby':['punkduck_male_classic_jeans'],'shoes02/shoes02_ccby':['punkduck_running_shoes_01']}
+WORN={'makehuman_system_assets/makehuman_system_assets_cc0':['male_casualsuit01','male_casualsuit02','male_casualsuit03','male_casualsuit05','male_casualsuit06','male_elegantsuit01','male_worksuit01','shoes01','shoes03','shoes04','shoes06','young_asian_male'],
+ 'shirts01/shirts01_cc0':['toigo_fisherman_sweater','namuhekam_male_polo_shirt'],'shirts02/shirts02_ccby':['mindfront_knitted_sweater_01','mindfront_knitted_sweater_02'],
+ 'pants01/pants01_cc0':['toigo_wool_pants'],'pants02/pants02_ccby':['punkduck_male_classic_jeans','mindfront_male_trousers_1','mindfront_male_trousers_2'],
+ 'suits01/suits01_cc0':['toigo_suit_with_dinner_jacket','toigo_male_double-breasted_suit'],'suits03/suits03_cc-by':['elvs_male_coveralls_1'],
+ 'shoes02/shoes02_ccby':['punkduck_running_shoes_01','mindfront_shoes_oxford_male','mindfront_shoes_monk_strap_male'],'shoes03/shoes03_ccby':['mindfront_shoes_biker_boots_male','punkduck_riding_boots']}
 class Far(io.RawIOBase):
     """A file on a server, read in pieces, so that a pack is not fetched for one shirt."""
     def __init__(s,url): s.url,s.at,s.have=url,0,{}; s.size=int(urllib.request.urlopen(urllib.request.Request(url,method='HEAD'),timeout=30).headers['Content-Length'])

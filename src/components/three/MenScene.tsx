@@ -12,7 +12,7 @@ import { createLife, type Life } from './menLife'
 import type { Orbit } from './menHold'
 import { FILL, KEY, RIM, carried } from './menLight'
 import { LYING, touching, type Touch } from './menTouch'
-import { GROUND, keepDressed } from './menWear'
+import { GROUND, keepDressed, type Neck } from './menWear'
 import { primed, shadowsToo } from './readyAhead'
 
 interface MenSceneProps {
@@ -169,9 +169,9 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     const adorned = keepAdorned(figure, compile, changed)
     const hands = touching({ figure, adorned, stage: gl.domElement, camera: camera as THREE.PerspectiveCamera, orbit: controls as unknown as Orbit, onHold, changed: invalidate })
     touch.current = hands
-    const cover = (cloth: Float32Array) => {
-      adorned.cover(cloth)
-      hands.cover(cloth)
+    const cover = (neck: Neck) => {
+      adorned.cover(neck)
+      hands.cover(neck.cloth)
     }
     const undress = keepDressed(figure, { anisotropy: gl.capabilities.getMaxAnisotropy(), small: tier === 'low', compile, cover }, changed)
     return () => {

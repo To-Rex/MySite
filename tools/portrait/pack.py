@@ -35,7 +35,7 @@ def order(tri,n):
         if len(recent)>400: recent=recent[-64:]
     out=np.array(out); u,first=np.unique(out.reshape(-1),return_index=True); old=u[np.argsort(first)]; new=np.full(n,-1); new[old]=np.arange(len(old)); return new[out],old
 def octa(n):
-    n=n/np.abs(n).sum(1,keepdims=True); u=n[:,:2].copy(); f=n[:,2]<0; s=np.where(u>=0,1,-1); u[f]=(1-np.abs(n[f][:,[1,0]]))*s[f]; return np.round((u*.5+.5)*65535).clip(0,65535).astype(np.int64)
+    n=n/np.maximum(np.abs(n).sum(1,keepdims=True),1e-9); u=n[:,:2].copy(); f=n[:,2]<0; s=np.where(u>=0,1,-1); u[f]=(1-np.abs(n[f][:,[1,0]]))*s[f]; return np.round((u*.5+.5)*65535).clip(0,65535).astype(np.int64)
 def morton(p,cell):
     q=np.floor((p-p.min(0))/cell).astype(np.int64); k=np.zeros(len(p),np.int64)
     for b in range(10):

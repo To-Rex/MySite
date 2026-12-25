@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useI18n } from '@/i18n/context'
-import { CHOICES, DOTS, DYES, KINDS, chooseMen, handled, useMenChoice, useMenWaiting, type Deed, type Kind, type MenChoice } from '@/lib/men'
+import { CHOICES, CLOTHS, DOTS, DYES, KINDS, chooseMen, handled, useMenChoice, useMenWaiting, type Deed, type Kind, type MenChoice } from '@/lib/men'
 import { menChoicePicture } from '@/lib/menFiles'
 import { cn } from '@/lib/cn'
 import { prefersReducedMotion } from '@/hooks/useReducedMotion'
@@ -17,13 +17,21 @@ const DRAWN: Record<Kind, string> = {
   glasses: 'M6.5 16.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4ZM17.5 16.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4ZM10.1 12c1.1-.9 2.7-.9 3.8 0M2.8 12.5 4 8M21.2 12.5 20 8',
   mask: 'M6 8.5c2.2-.3 4-1.2 6-2 2 .8 3.8 1.7 6 2v4.8c0 3.2-3 5.2-6 5.2s-6-2-6-5.2ZM6 9.5c-2.3-.4-3.5.5-3.5 2.2S4 14.6 6.2 14.7M18 9.5c2.3-.4 3.5.5 3.5 2.2S20 14.6 17.8 14.7M9 11.3h6M9 14.2h6',
   clothes: 'M9 3.8 4.2 6 2.5 10.8l3.3 1V20h12.4v-8.2l3.3-1L19.8 6 15 3.8c-.4 1.7-1.5 2.5-3 2.5s-2.6-.8-3-2.5Z',
+  extra: 'M4.5 14.5v-2a7.5 7.5 0 0 1 15 0v2M4.5 13.5h1.2c.8 0 1.4.6 1.4 1.4v3.6c0 .8-.6 1.4-1.4 1.4-1.6 0-2.7-1.2-2.7-2.9v-1.8c0-.9.6-1.7 1.5-1.7ZM19.5 13.5h-1.2c-.8 0-1.4.6-1.4 1.4v3.6c0 .8.6 1.4 1.4 1.4 1.6 0 2.7-1.2 2.7-2.9v-1.8c0-.9-.6-1.7-1.5-1.7Z',
 }
 
 /** As it is said: where it can be broken is for the eye. */
 const said = (word: string) => word.replaceAll('\u00AD', '')
 
+/** What a dot looks like. A ring of the hair's colour is a beard that has that one, whatever it is; and one of two halves, clothes as they come. */
+function dot(what: 'dye' | 'tint' | 'cloth', value: string, choice: MenChoice): CSSProperties {
+  if (value === 'same') return { border: `5px solid ${DYES[choice.dye].dot}`, boxShadow: '0 0 0 1px #767676' }
+  if (what !== 'cloth') return { background: DYES[value as keyof typeof DYES].dot }
+  return { background: value === 'own' ? 'linear-gradient(135deg, #e4e4e4 50%, #4a4d55 50%)' : CLOTHS[value as keyof typeof CLOTHS] }
+}
+
 /** The colours of the thing whose pictures they are under: hair of one looks as hair of another does, so a dot says as much as a picture would. */
-function Colours({ of: what, choice }: { of: 'dye' | 'tint'; choice: MenChoice }) {
+function Colours({ of: what, choice }: { of: 'dye' | 'tint' | 'cloth'; choice: MenChoice }) {
   const { t } = useI18n()
   const { name, of } = t.men.choose[what]
   const all = CHOICES[what]
@@ -35,8 +43,7 @@ function Colours({ of: what, choice }: { of: 'dye' | 'tint'; choice: MenChoice }
       {all.map((value) => (
         <label key={value} title={names[value]} data-cursor="link">
           <input type="radio" name={what} value={value} checked={choice[what] === value} onChange={() => chooseMen({ [what]: value })} />
-          {/* A ring of the hair's colour is a beard that has that one, whatever it is. */}
-          <i style={value === 'same' ? { border: `5px solid ${DYES[choice.dye].dot}`, boxShadow: '0 0 0 1px #767676' } : { background: DYES[value].dot }} />
+          <i style={dot(what, value, choice)} />
           <span className="sr-only">{names[value]}</span>
         </label>
       ))}
@@ -86,17 +93,18 @@ export function MenWardrobe() {
     }
   }, [])
 
-  // From near nothing is seen of the clothes but a collar: the camera steps back for them, and comes again after them, unless it was sent elsewhere.
+  // From near nothing is seen of the clothes but a collar, and of a scarf no more: the camera steps back for them, and comes again after them, unless it was sent elsewhere.
   const steppedBack = useRef(false)
   useEffect(() => {
     if (choice.view !== 'waist') steppedBack.current = false
   }, [choice.view])
   const turnTo = (what: Kind) => {
     setOpen(what)
-    if (what === 'clothes' && choice.view === 'near') {
+    const low = what === 'clothes' || what === 'extra'
+    if (low && choice.view === 'near') {
       steppedBack.current = true
       chooseMen({ view: 'waist' })
-    } else if (steppedBack.current && what !== 'clothes' && what !== 'view') {
+    } else if (steppedBack.current && !low && what !== 'view') {
       steppedBack.current = false
       chooseMen({ view: 'near' })
     }

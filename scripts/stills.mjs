@@ -127,6 +127,8 @@ const SHOWN = {
   'headwear.cowboy': { across: 38, up: 36, aside: -1, from: 'waist' },
   mask: { across: 24, up: -1.8, aside: -1, turn: 28 },
   clothes: { across: 82, up: 39, turn: 20, from: 'whole' },
+  extra: { across: 38, up: 26, turn: 24, from: 'waist' },
+  'extra.buds': { across: 24, up: 37, turn: 24, from: 'waist' },
 }
 /** How far off each view is in a wide window, by `framesFor` in MenScene.tsx. */
 const OFF = { near: 58, waist: 175, whole: 300, far: 1000 }

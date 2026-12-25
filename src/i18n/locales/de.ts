@@ -291,7 +291,12 @@ export const de: Dictionary = {
       headwear: { name: 'Hüte', of: { none: 'Keine', doppi: 'Doʻppi', gold: 'Gold-Doʻppi', iroqi: 'Bunter Doʻppi', karakul: 'Karakul\u00ADmütze', telpak: 'Telpek', chugurma: 'Tschu\u00ADgirma', ushanka: 'Uschanka', beanie: 'Mütze', bobble: 'Bommel\u00ADmütze', santa: 'Nikolaus\u00ADmütze', cap: 'Kappe', capback: 'Kappe verkehrt', flat: 'Schieber\u00ADmütze', beret: 'Basken\u00ADmütze', bucket: 'Fischerhut', hat: 'Hut', panama: 'Strohhut', bowler: 'Melone', cowboy: 'Cowboy\u00ADhut', headband: 'Stirnband', headphones: 'Kopfhörer', helmet: 'Schutz\u00ADhelm', toque: 'Koch\u00ADmütze' } },
       glasses: { name: 'Brille', of: { none: 'Keine', clear: 'Klassisch', pantos: 'Schild\u00ADpatt', crystal: 'Klar', browline: 'Browline', round: 'Rund', hexagon: 'Sechs\u00ADeckig', rimless: 'Randlos', reading: 'Lese\u00ADbrille', dark: 'Sonnen\u00ADbrille', aviator: 'Pilot', retro: 'Retro', amber: 'Bernstein', sport: 'Sport' } },
       mask: { name: 'Maske', of: { none: 'Keine', medical: 'Medizi\u00ADnisch', white: 'Weiß', black: 'Schwarz', ffp2: 'FFP2', adras: 'Adras-Seide', respirator: 'Atem\u00ADschutz', shield: 'Gesichts\u00ADschild', carnival: 'Karneval', half: 'Halb\u00ADmaske', plague: 'Pestarzt', clown: 'Clowns\u00ADnase' } },
-      clothes: { name: 'Kleidung', of: { jumper: 'Pullover', tshirt: 'T-Shirt', shirt: 'Hemd', jacket: 'Jacke', suit: 'Anzug', sport: 'Trainings\u00ADanzug' } },
+      clothes: { name: 'Kleidung', of: { jumper: 'Pullover', tshirt: 'T-Shirt', polo: 'Polo\u00ADhemd', shirt: 'Hemd', stripe: 'Streifen\u00ADhemd', hoodie: 'Hoodie', rib: 'Ripp\u00ADpullover', cable: 'Zopf\u00ADpullover', jacket: 'Jacke', puffer: 'Daunen\u00ADjacke', coat: 'Mantel', suit: 'Anzug', double: 'Zwei\u00ADreiher', dinner: 'Smoking', chapan: 'Tscha\u00ADpan', sport: 'Trainings\u00ADanzug', overalls: 'Latz\u00ADhose', coverall: 'Overall' } },
+      extra: { name: 'Extras', of: { none: 'Keine', scarf: 'Schal', chain: 'Kette', buds: 'Ohrhörer', necked: 'Kopf\u00ADhörer am Hals' } },
+      cloth: {
+        name: 'Farbe der Kleidung',
+        of: { own: 'Wie sie ist', white: 'Weiß', cream: 'Creme', grey: 'Grau', black: 'Schwarz', navy: 'Marineblau', blue: 'Blau', sky: 'Himmelblau', teal: 'Petrol', green: 'Grün', olive: 'Oliv', mustard: 'Senfgelb', camel: 'Camel', brown: 'Braun', orange: 'Orange', red: 'Rot', burgundy: 'Bordeaux', violet: 'Violett' },
+      },
       dye: {
         name: 'Haarfarbe',
         of: { own: 'Meine eigene', umber: 'Dunkelbraun', chestnut: 'Kastanie', brown: 'Braun', dark: 'Dunkelblond', blond: 'Blond', platinum: 'Platin', auburn: 'Rotbraun', ginger: 'Kupferrot', pepper: 'Meliert', silver: 'Silber', red: 'Rot', pink: 'Rosa', violet: 'Violett', blue: 'Blau', green: 'Grün' },

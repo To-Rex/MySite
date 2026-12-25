@@ -1969,9 +1969,9 @@ as the eyes (`VISITOR`): from lower down a face looks up. Neither eye is turned 
 With reduced motion none of this moves: a face is put on at once, and the eyes are as high as whoever looks is by then (`pose`);
 drawn by the processor, the same. If the files do not come, it is the portrait it was.
 
-**What there is to choose is shown.** Nine things can be changed, all nine in sight in every window, each with a line drawing and its word; and every
+**What there is to choose is shown.** Ten things can be changed, all ten in sight in every window, each with a line drawing and its word; and every
 choice is a picture of the portrait with it, "none" the bare head. On the owner's word: as chips with words, three of seven ran off the side of a phone,
-and nobody saw that there were hats. The pictures are the scene's own, one strip to a thing (`src/assets/men/choice/`, 240 kB in all, asked for once the portrait is there), taken by
+and nobody saw that there were hats. The pictures are the scene's own, one strip to a thing (`src/assets/men/choice/`, 270 kB in all, asked for once the portrait is there), taken by
 `npm run stills -- choices` out of the built site (`choices:mask` for the masks alone): `SHOWN` in `scripts/stills.mjs` says how much of the person each has in it. Whatever is
 worn is seen from the side the lamp is on, before a grey that both black hair and a white cap show on. Take them again when what can be worn, or the
 portrait, has changed; a unit test counts them. The word along the bottom of each is also there before its picture, or without it.
@@ -1991,9 +1991,15 @@ about sinks as it goes back (`levelAt`), so that the head stays in the window un
 have two reaches, the head's and everybody's, and change over at 1.1 m. Under the shoes is a floor that is
 nothing but shade, so that it lies on the page's own background.
 
-There are six outfits (`src/assets/men/wear/`), each a file of tables like the head's and a few pictures, 400 to 730 kB, asked for
-one at a time (`menWear.ts`). The garments are models of the MakeHuman community, CC0 but for three, which are CC BY and credited in
+There are eighteen outfits (`src/assets/men/wear/`), each a file of tables like the head's and a few pictures, 160 to 800 kB, asked for
+one at a time (`menWear.ts`). The garments are models of the MakeHuman community, CC0 and CC BY, credited in
 `public/men-licence.txt`; `tools/portrait/wear/` fits them, lets the cloth hang and works out the light between the folds.
+Nobody there has a hoodie, a down jacket, a chapan or an overcoat worth having, so those are made: the first two out of a jumper (`made_crew.py`), the others from nothing
+(`made_robe.py`, `made_coat.py`), and `made_small.py` mends what is wrong with the rest, a collar with no stand, cuffs beside the wrist, buttons that were cubes.
+
+What they are made of is drawn (`menCloth.ts`). A garment's own picture has five to eleven points to the centimetre, a blur from where a face is looked at; so there is a tile of every weave, a few
+centimetres of it, laid over the garment by how many centimetres that is across: twill, pique, fleece, felt, down cloth, velvet, and the *bekasab* of a chapan, whose stripes run down the sleeve. Any
+outfit can be dyed (`CLOTHS`): one number on the card, `DYED`, for all the stuffs that say they take it, so that a shirt under a jacket stays white. Other clothes come in their own colour again.
 The jumper has no picture: its stitches are drawn. The part of it seen from near is in the head's own file, so the page opens
 dressed, and is the same triangles as in the whole of it: when the rest comes nothing is seen to change.
 Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
@@ -2025,6 +2031,8 @@ and without the ears; everything is told as a direction and a height over that.
   face changes, so that a jaw that goes down opens their pleats. The bands lie on the cheek and move with it (`Band`). What is stiff (`menMould.ts`, six) was moulded once on the face at rest, and is pushed out by cheeks that are raised.
   What a mask covers is told in `COVERS` (`menMath.ts`) to the mask and to the barber: a beard lies flat there, and hangs free from its edge on. Nobody has glasses on with a mask that is over the eyes: what was chosen last stays.
 - What makes hats, glasses and masks is sent for once the person is there, for nobody comes in a hat (`WARDROBE` in `menAdorn.ts`). All pieces of one stuff are one mesh (`Made`): a beak with its stitches is seven, and was a hundred and fifty.
+- What is at the neck (`menExtras.ts`, `menScarf.ts`) lies on whatever is worn there, and is laid anew for every outfit: `Under` knows the skin and the cloth as corners in no order, and says how far off them a place is.
+  `neckOf` in `menWear.ts` says what each thing goes over: a scarf is under the lapels of a coat and all in a hood, a chain on the skin of an open shirt. Before hair is cut it is told of the scarf, and falls over it. Phones in the ears and headphones on the head are not worn at once.
 - A canvas filter is not used for any of the pictures on them: `blur()` for every stroke hung the graphics card, and took the page's picture with it. Soft lines are drawn in several widths.
 
 **Hands on it.** What is under the pointer and can be held is held, and everything else turns the camera as before (`menHold.ts`). A finger that comes down on the hair may be the first of two that mean to zoom: if the second

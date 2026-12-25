@@ -1,23 +1,41 @@
 # One outfit, whole: garments made finer, laid over each other and let hang, the hands and what an open collar shows, how much light reaches each place. Writes w/<name>.npz and its pictures.
-import sys
+import sys,importlib
 from sim import *
 from PIL import Image
 from scipy.spatial import cKDTree
 from scipy.ndimage import map_coordinates,gaussian_filter
 os.makedirs('w',exist_ok=True); smooth=lambda a,b,x:np.clip((x-a)/(b-a),0,1)**2*(3-2*np.clip((x-a)/(b-a),0,1))
-# garment, how: finer (times), hang (whether cloth is let hang), gravity, layer 0 feet 1 legs 2 top
+# garment, how: finer (times); stiff (tailored, keeps its cut); tucked; only (one layer of it), all (it is one layer, that one); keep (what is not under something else: of places and pieces); pick (which of its pieces, by how low and high they are and of how many corners), under (what comes after lies on it); held (its pieces that are nowhere lower keep their shape, a collar). made: what is made here on top of that (made_*.py)
 OUTFITS={
  'jumper':dict(wear=[('shoes04',{}),('punkduck_male_classic_jeans',dict(fine=1)),('mindfront_knitted_sweater_01',dict(fine=2))],arms=-68),
  'tshirt':dict(wear=[('shoes06',{}),('male_casualsuit06',dict(fine=1))],arms=-34,neck=1),
  'shirt':dict(wear=[('shoes01',{}),('male_casualsuit01',dict(fine=1,tucked=1))],arms=-66,neck=1),
  'jacket':dict(wear=[('shoes04',{}),('male_casualsuit05',dict(fine=1,stiff=1))],arms=-66,neck=1),
  'suit':dict(wear=[('shoes03',{}),('male_elegantsuit01',dict(fine=1,stiff=1))],arms=-68),
+ 'dinner':dict(wear=[('shoes03',{}),('toigo_suit_with_dinner_jacket',dict(stiff=1))],made=['small.dinner'],arms=-74),
+ 'double':dict(wear=[('shoes03',{}),('toigo_male_double-breasted_suit',dict(stiff=1))],made=['small.double'],arms=-74),
+ 'stripe':dict(wear=[('shoes04',{}),('male_casualsuit03',dict(fine=1,stiff=1))],arms=-68,neck=1),
+ 'overalls':dict(wear=[('shoes06',{}),('male_worksuit01',dict(fine=1,pick=lambda low,high,n:low>-58 and high>-20,under=1)),('male_worksuit01',dict(fine=1,pick=lambda low,high,n:not(low>-58 and high>-20),all='top',stiff=1))],arms=-34,neck=1),
+ 'coverall':dict(wear=[('mindfront_shoes_biker_boots_male',{}),('elvs_male_coveralls_1',dict(stiff=1))],made=['small.coverall'],arms=-68,neck=1),
+ 'rib':dict(wear=[('shoes01',{}),('mindfront_male_trousers_1',dict(fine=1)),('toigo_fisherman_sweater',dict(fine=1))],arms=-68,neck=1),
+ 'cable':dict(wear=[('mindfront_shoes_monk_strap_male',{}),('mindfront_male_trousers_2',{}),('mindfront_knitted_sweater_02',dict(fine=2))],arms=-68,neck=1),
+ 'polo':dict(wear=[('shoes04',{}),('mindfront_male_trousers_2',{}),('namuhekam_male_polo_shirt',dict(fine=1,all='top',held=-19))],made=['small.polo'],arms=-34,neck=1),
  'sport':dict(wear=[('punkduck_running_shoes_01',{}),('toigo_wool_pants',dict(fine=1)),('male_casualsuit02',dict(fine=2,only='top'))],arms=-68,neck=1),
+ 'hoodie':dict(wear=[('shoes06',{}),('punkduck_male_classic_jeans',{}),('mindfront_knitted_sweater_02',dict(fine=2))],arms=-68,neck=1,made=['crew.hoodie']),
+ 'puffer':dict(wear=[('shoes06',{}),('punkduck_male_classic_jeans',{}),('mindfront_knitted_sweater_02',dict(fine=2))],arms=-68,neck=1,made=['crew.puffer']),
+ 'chapan':dict(wear=[('punkduck_riding_boots',{}),('mindfront_male_trousers_2',{})],arms=-72,neck=1,made=['robe.chapan']),
+ 'coat':dict(wear=[('mindfront_shoes_oxford_male',{}),('mindfront_male_trousers_2',dict(keep=lambda X,c:X[:,1]<-107)),('toigo_fisherman_sweater',dict(fine=1,keep=lambda X,c:(np.abs(X[:,0])<14+.2*X[:,1])&(X[:,1]>-52)&((X[:,2]>2)|(X[:,1]>-19))))],arms=-76,neck=1,made=['coat.overcoat']),
 }
 HEAD=np.load('../w/built.npz'); HP,HN,HI=HEAD['P'],HEAD['NN'],HEAD['idx']; col=lambda *s:WM[:,[ix[b] for b in ix if b.startswith(s)]].sum(1)
 def take(g,m,F='F3',FT='FT3'):
     """The part of a garment whose corners m names."""
     k=m[g[F]].all(1); f,t=g[F][k],g[FT][k]; u=np.unique(f); r=np.full(len(m),-1); r[u]=np.arange(len(u)); ut=np.unique(t); rt=np.full(len(g['T']),-1); rt[ut]=np.arange(len(ut)); return dict(g,P=g['P'][u],W=g['W'][u],T=g['T'][ut],F3=r[f],FT3=rt[t],X=g['X'][u] if 'X' in g else None)
+def cut_from(T,F,boxes):
+    """The triangles of the pieces of cloth that have their middle in one of these boxes of the picture: left, low, right, high."""
+    c=parts(dict(F3=F,P=T)); o=np.argsort(c,kind='stable'); at=np.r_[0,np.flatnonzero(np.diff(c[o]))+1]; m=(np.minimum.reduceat(T[o],at)+np.maximum.reduceat(T[o],at))/2; return np.any([((m>=b[:2])&(m<=b[2:])).all(1) for b in boxes],0)[c[F[:,0]]]
+def kept(g,k):
+    """Those triangles of a garment, and the corners they stand on."""
+    f,t=g['F3'][k],g['FT3'][k]; u,ut=np.unique(f),np.unique(t); r=np.full(len(g['P']),-1); r[u]=np.arange(len(u)); rt=np.full(len(g['T']),-1); rt[ut]=np.arange(len(ut)); return dict(g,P=g['P'][u],W=g['W'][u],X=g['X'][u],T=g['T'][ut],F3=r[f],FT3=rt[t],was=u)
 def open_to(P,N,V_,F_,dirs=160,cell=.55):
     """How much of the room each place sees: from many sides, which of all the points is the nearest."""
     rng=np.random.default_rng(3); i=np.arange(dirs)+.5; ph=np.arccos(1-2*i/dirs); th=np.pi*(1+5**.5)*i; D=np.stack([np.cos(th)*np.sin(ph),np.cos(ph),np.sin(th)*np.sin(ph)],1)
@@ -46,8 +64,10 @@ def dress(name):
     o=OUTFITS[name]; t0=time.time(); under=[Solid(X,BODY,.3,WM)]; neck=Solid(HP[HP[:,1]<99],HI,.12); done=[]
     feet=None
     for gn,how in o['wear']:
-        g=garment(gn); g=finer(g,how.get('fine',0)) if how.get('fine') else dict(g,**dict(zip(('F3','FT3'),tri_of(g)))); g['X']=posed(g); c=parts(g); y=g['X'][:,1]; tops=np.array([y[c==i].max() for i in range(c.max()+1)])[c]; feet_=gn.startswith('shoes') or 'shoes' in gn or 'sneak' in gn
-        layers=[('feet',np.ones(len(c),bool))] if feet_ else [('legs',tops<=-45),('top',tops>-45)]
+        g=garment(gn); g=finer(g,how.get('fine',0)) if how.get('fine') else dict(g,**dict(zip(('F3','FT3'),tri_of(g)))); g['X']=posed(g); c=parts(g);
+        if 'pick' in how: yy=g['X'][:,1]; g=kept(g,np.array([how['pick'](yy[c==i].min(),yy[c==i].max(),(c==i).sum()) for i in range(c.max()+1)])[c][g['F3']].all(1)); c=parts(g)
+        y=g['X'][:,1]; tops=np.array([y[c==i].max() for i in range(c.max()+1)])[c]; feet_=gn.startswith('shoes') or any(k in gn for k in ('shoes','sneak','boots'))
+        layers=[('feet',np.ones(len(c),bool))] if feet_ else [(how['all'],np.ones(len(c),bool))] if 'all' in how else [('legs',tops<=-45),('top',tops>-45)]
         for lay,m in layers:
             if m.sum()<30 or how.get('only') not in (None,lay): continue
             q=take(g,m); X0=q['X']
@@ -56,8 +76,9 @@ def dress(name):
             else:
                 pin=pins(q,X0); y=X0[:,1]
                 if how.get('stiff') and lay=='top': pin=np.ones(len(y))
+                if 'held' in how: k=parts(q); pin[np.array([y[k==i].min() for i in range(k.max()+1)])[k]>how['held']]=1
                 if how.get('tucked') and lay=='top': pin=np.maximum(pin,smooth(-62,-65,y))
-                so=under+([feet] if lay=='legs' and feet else []); Xs=settle(q['P'],X0,q['F3'],pin,so,g=.003,iters=12,ease=1.01,steps=130 if pin.min()<1 else 2,lab=limb(q['W']));
+                so=under+([feet] if feet and y.min()<-140 else []); Xs=settle(q['P'],X0,q['F3'],pin,so,g=.003,iters=12,ease=1.01,steps=130 if pin.min()<1 else 2,lab=limb(q['W']));
                 if pin.min()<.5: Xs=hemmed(Xs,q['F3'])
                 # nothing comes up through what is worn over it
                 for s in so+([neck] if lay=='top' else []):
@@ -67,16 +88,18 @@ def dress(name):
                         if turn<3: k=lack; e=np.concatenate([q['F3'][:,[0,1]],q['F3'][:,[1,2]],q['F3'][:,[2,0]]]); A_=sp.coo_matrix((np.ones(2*len(e)),(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),shape=(len(Xs),)*2).tocsr(); A_=sp.diags(1/np.maximum(np.asarray(A_.sum(1)).ravel(),1))@A_; big=np.linalg.norm(lack,axis=1); k=[lack:=.35*lack+.65*(A_@lack) for _ in range(14)][-1]; k=k*(1.6 if big.max()>0 else 1); lack=k
                         if how.get('stiff'): lack=together(X0,lack)
                         Xs=Xs+lack
-                if lay=='legs': under=under+[Solid(Xs,q['F3'],.45,None,True)]
+                if lay=='legs' or how.get('under'): under=under+[Solid(Xs,q['F3'],.45,None,True)]
             if os.environ.get('WHY') and not feet_: j=np.argsort(-np.linalg.norm(Xs-X0,axis=1))[:400:40]; print(np.c_[q['P'][j],X0[j],Xs[j],pin[j]].round(1))
+            if 'keep' in how: q=kept(dict(q,X=Xs),how['keep'](Xs,parts(q))[q['F3']].any(1)); X0,Xs=X0[q['was']],q['X']
             q['X']=Xs; q['lay']=lay; done.append(q); print(name,gn,lay,len(Xs),len(q['F3']),'moved',np.linalg.norm(Xs-X0,axis=1).max().round(1),round(time.time()-t0),'s',flush=True)
+    for n in o.get('made',()): kind,n=n.split('.'); getattr(importlib.import_module('made_'+kind),n)(done)
     ps=[]
     for gn in dict.fromkeys(q['name'] for q in done):
         P=[];U=[];F=[];Nn=[];W_=[];k=0
         for q in done:
             if q['name']!=gn: continue
             p,t,f,w=split(dict(q,F=q['F3'].tolist(),FT=q['FT3'].tolist()),q['X']); P.append(p);U.append(t);W_.append(q['W'][w]);Nn.append(normals(p,f,w));F.append(f+k);k+=len(p)
-        ps.append(dict(name=gn,W=np.concatenate(W_),P=np.concatenate(P),U=np.concatenate(U),N=np.concatenate(Nn),F=np.concatenate(F),mat=q['mat'] if q['name']==gn else [z for z in done if z['name']==gn][0]['mat'],dir=MH+'cl/'+gn+'/'))
+        ps.append(dict(name=gn,W=np.concatenate(W_),P=np.concatenate(P),U=np.concatenate(U),N=np.concatenate(Nn),F=np.concatenate(F),mat=q['mat'] if q['name']==gn else [z for z in done if z['name']==gn][0]['mat'],dir=MH+'cl/'+gn+'/',look=[z for z in done if z['name']==gn][0].get('look',{})))
     # hands, by the picture of them
     A=(col('lowerarm','wrist','finger','metacarpal','upperarm')>.35)&(X[:,1]<o['arms']+5); B_=[(f,t) for f,t,g in zip(BF,BFT,BG) if g=='body' and all(A[j] for j in f)]; hp,hu,hf,hw=split(dict(F=[b for b,_ in B_],FT=[t for _,t in B_],T=BT),X); hands=dict(name='hands',W=WM[hw],P=hp,U=hu,F=hf,N=normals(hp,hf,hw)); ps.append(hands)
     if o.get('neck'): p,f,edge=neck_patch(); u=np.unique(f); r=np.full(len(p),-1); r[u]=np.arange(len(u)); p,f=p[u],r[f]; ps.append(dict(name='neck',**unrolled(p,f,normals(p,f),np.stack([np.arctan2(p[:,0],p[:,2]+.2)/(2*np.pi)+.5,np.clip((p[:,1]+31)/20,0,1)],1))))

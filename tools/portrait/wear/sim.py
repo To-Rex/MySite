@@ -37,7 +37,9 @@ class Solid:
     def __init__(s,P,F,out=.35,W_=None,level=False):
         from scipy.spatial import cKDTree
         g=dict(P=P,W=np.zeros((len(P),1)) if W_ is None else W_,T=np.zeros((1,2)),F=F.tolist(),FT=np.zeros_like(F).tolist()); g=finer(g,1); N=normals(g['P'],g['F3']); used=np.unique(g['F3'])
-        if level: N[:,1]*=.15; N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9
+        if level:
+            # What goes over it is only ever pushed outwards: by a waistband's own edge it would be dragged up or down.
+            r=(g['P']-[0,0,-2])*[1,0,1]; r/=np.linalg.norm(r,axis=1,keepdims=True)+1e-9; N=N*[1,0,1]; N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9; N=np.where(((N*r).sum(1)<.3)[:,None]&(g['P'][:,1:2]>-85),r,N)
         s.out=out; s.of={}; l=limb(g['W'][used]) if W_ is not None else np.zeros(len(used),int); P=g['P'][used]; N=N[used]
         for k in range(5 if W_ is not None else 1):
             m=np.ones(len(l),bool) if W_ is None else (l==k)|((l==0)&(k in(2,4)))|((k==0)&((l==2)|(l==4)))|((k in(1,3))&(l==0)&(P[:,1]>-24)&(np.abs(P[:,0])>10)); s.of[k]=(cKDTree(P[m]),P[m],N[m])

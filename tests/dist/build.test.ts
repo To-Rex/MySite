@@ -139,9 +139,10 @@ describe('bundle', () => {
     const entry = chunks.find((name) => name.startsWith('index-'))!
     // Tripwires, not targets. The app chunk is ~145 kB; the one time a scene
     // was imported statically it became 372 kB. Raise these on purpose, with a
-    // reason, or not at all.
+    // reason, or not at all. The second was 560 until /men had eighteen outfits
+    // and as many colours: their names are in the dictionary, in four languages.
     expect(kB(size(entry)), 'app entry chunk (kB)').toBeLessThan(200)
-    expect(kB(chunks.reduce((sum, name) => sum + size(name), 0)), 'all JS loaded up front (kB)').toBeLessThan(560)
+    expect(kB(chunks.reduce((sum, name) => sum + size(name), 0)), 'all JS loaded up front (kB)').toBeLessThan(575)
   })
 
   it('keeps the meshing worker small and renderer-free', () => {

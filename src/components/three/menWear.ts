@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { menChoice, onMenChoice, setMenWaiting, type MenChoice } from '@/lib/men'
+import { CLOTHS, menChoice, onMenChoice, setMenWaiting, type MenChoice } from '@/lib/men'
 import { menWearFile } from '@/lib/menFiles'
-import { COLLAR, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
-import { SHADED } from './menLight'
+import { cloth, type Stuff } from './menCloth'
+import { COLLAR, DYED, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
 import type { Vec } from './menMath'
 import { armOf, slopeOf } from './menArms'
 import { alive, armShade } from './menMove'
@@ -13,11 +13,8 @@ import { alive, armShade } from './menMove'
  * for when it is wanted, and cut and hung by `tools/portrait/wear/`.
  */
 
-interface Piece {
+interface Piece extends Stuff {
   name: 'cloth' | 'wool' | 'skin'
-  color?: string
-  rough?: number
-  cm?: number
   map?: string
   normal?: string
 }
@@ -33,30 +30,66 @@ export interface WearFile extends Tables<Table> {
 /** The two that stand close round the neck. */
 const COLLARED: readonly MenChoice['clothes'][] = ['jumper', 'suit']
 
+/** Open so far that a chain is worn under them, on the skin. */
+const OPEN: readonly MenChoice['clothes'][] = ['shirt', 'stripe', 'polo', 'jacket']
+/** Under these goes a scarf, and over all else. */
+const TUCKED: readonly MenChoice['clothes'][] = ['coat', 'hoodie']
+/** What of an outfit such a scarf, or a chain, is worn under. With a tie a chain would not be seen there at all. */
+const OUTER: Partial<Record<MenChoice['clothes'], Stuff['weave'][]>> = {
+  dinner: ['wool', 'satin'],
+  coat: ['felt'],
+  chapan: ['bekasab', 'velvet'],
+  hoodie: ['fleece'],
+}
+
 /** The floor is where the soles are: some are thicker than others. */
 export const GROUND = { y: -162.1 }
 
 /** No hair reaches lower. */
 const CHEST = -46
 
+/** What is at the shoulders and the chest, for other things to lie on: in centimetres, three numbers to a place. */
+export interface Neck {
+  /** All that is worn there. */
+  cloth: Float32Array
+  /** What of it a scarf is wound on. */
+  scarf: Float32Array
+  /** What a chain lies on; and if that is the skin in an open collar. */
+  chain: Float32Array
+  open: boolean
+}
+
 interface Wear {
   root: THREE.Group
   collared: boolean
   floor: number
-  /** The shoulders and the chest of it, in centimetres, for hair to lie on. */
-  top: Float32Array
+  neck: Neck
   dispose: () => void
 }
 
-function cloth(piece: Piece, map: THREE.Texture, normalMap: THREE.Texture | null): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({ map, normalMap, color: piece.color ?? '#ffffff', roughness: piece.rough ?? 0.85, side: THREE.DoubleSide, specularIntensity: 0.5, envMapIntensity: 0.75 })
-  // The pictures are read from the top (`paint`), so that what is up in this one is down.
-  material.normalScale.set(1, -1)
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float open;\nvarying float vOpen;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = open;')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOpen;').replace('#include <aomap_fragment>', SHADED('vOpen'))
-  }
-  return material
+const { hypot, max } = Math
+const gap = (a: Vec, b: Vec) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+export function neckOf(name: MenChoice['clothes'], file: WearFile): Neck {
+  const [all, inner, bare] = [[], [], []] as [number[], number[], number[]]
+  file.parts.forEach((piece, i) => {
+    const places = file.part(`${i}Position`)
+    const index = file.part(`${i}Index`)
+    const lists = piece.name === 'skin' ? [bare] : OUTER[name]?.includes(piece.weave) ? [all] : [all, inner]
+    const at = (k: number) => file.low.map((low, c) => low + (places[k * 3 + c]! / 65535) * file.span) as Vec
+    const add = (place: Vec) => lists.forEach((list) => list.push(...place))
+    const chest = ((CHEST - file.low[1]) / file.span) * 65535
+    const high = (k: number) => places[k * 3 + 1]! > chest
+    for (let k = 0; k < places.length / 3; k++) if (high(k)) add(at(k))
+    // Where its corners are far apart, there is cloth between them too.
+    for (let k = 0; k < index.length; k += 3) {
+      if (!high(index[k]!)) continue
+      const [a, b, c] = [at(index[k]!), at(index[k + 1]!), at(index[k + 2]!)]
+      if (max(gap(a, b), gap(b, c), gap(c, a)) > 1.2) add([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3])
+    }
+  })
+  const [cloth, inside, open] = [Float32Array.from(all), Float32Array.from(inner), OPEN.includes(name)]
+  return { cloth, scarf: TUCKED.includes(name) ? inside : cloth, chain: open ? Float32Array.from(bare) : name === 'hoodie' ? cloth : inside, open }
 }
 
 async function createWear(name: MenChoice['clothes'], anisotropy: number, small: boolean): Promise<Wear> {
@@ -70,24 +103,19 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
     return texture
   }
   const root = new THREE.Group()
-  const top: number[] = []
   await Promise.all(
     file.parts.map(async (piece, i) => {
-      const [map, normalMap] = await Promise.all([piece.name === 'wool' ? null : picture(piece.map ?? 'skin.webp', true), piece.normal ? picture(piece.normal, false) : null])
-      const material = !map ? alive(wool(piece.cm ?? 100, false), 'wool', false, true) : piece.name === 'skin' ? alive(skinMaterial(map, false), 'hands', false, true) : alive(cloth(piece, map, normalMap), 'cloth', false, true)
+      const [map, normalMap] = await Promise.all([piece.name === 'skin' ? picture('skin.webp', true) : piece.map ? picture(piece.map, true) : null, piece.normal ? picture(piece.normal, false) : null])
+      const material = piece.name === 'wool' ? alive(wool(piece.cm ?? 100, false), 'wool', false, true) : piece.name === 'skin' ? alive(skinMaterial(map!, false), 'hands', false, true) : alive(cloth(piece, map, normalMap), 'cloth', false, true)
       const geometry = new THREE.BufferGeometry()
       const places = file.part(`${i}Position`)
-      for (let k = 0; k < places.length && piece.name !== 'skin'; k += 3) {
-        const place = file.low.map((low, c) => low + (places[k + c]! / 65535) * file.span)
-        if (place[1]! > CHEST) top.push(...place)
-      }
+      const index = file.part(`${i}Index`)
       geometry.setAttribute('position', new THREE.BufferAttribute(padded(places, 3), 4, true))
       geometry.setAttribute('normal', new THREE.BufferAttribute(directions(file.part(`${i}Normal`)), 4, true))
       geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${i}Uv`), 2, true))
       const open = file.part(`${i}Open`)
       const every = piece.name === 'wool' ? 2 : 1
       geometry.setAttribute('open', new THREE.BufferAttribute(open, every, true))
-      const index = file.part(`${i}Index`)
       geometry.setIndex(new THREE.BufferAttribute(index, 1))
       const arm = file.part(`${i}Arm`)
       geometry.setAttribute('arm', new THREE.BufferAttribute(armOf(open, every, file.part(`${i}Away`), arm), 2, true))
@@ -107,7 +135,7 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
     root,
     collared: COLLARED.includes(name),
     floor: file.low[1],
-    top: Float32Array.from(top),
+    neck: neckOf(name, file),
     dispose: () => {
       for (const texture of pictures) {
         ;(texture.image as ImageBitmap).close()
@@ -127,8 +155,7 @@ interface Room {
   anisotropy: number
   small: boolean
   compile: (root: THREE.Object3D, gone: () => boolean) => Promise<void>
-  /** Told what is worn on the shoulders. */
-  cover: (cloth: Float32Array) => void
+  cover: (neck: Neck) => void
 }
 
 /** Has the figure wear what is chosen, now and whenever that changes. Returns how to stop. */
@@ -136,9 +163,17 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
   let gone = false
   let on: Wear | null = null
   let wanted: MenChoice['clothes'] | null = null
+  let worn: MenChoice['clothes'] | null = null
   let last = 0
+  const colour = () => {
+    const { cloth: of } = menChoice()
+    DYED.dyed.value = of === 'own' ? 0 : 1
+    if (of !== 'own') DYED.dye.value.set(CLOTHS[of])
+  }
   const dress = async () => {
     const name = menChoice().clothes
+    // What is on keeps its colour until something else is.
+    if (name === worn) colour()
     if (name === wanted) return
     wanted = name
     setMenWaiting('clothes', true)
@@ -153,10 +188,12 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
       if (on) figure.root.remove(on.root)
       on?.dispose()
       on = next
+      worn = name
+      colour()
       figure.root.add(next.root)
       COLLAR.collar.value = next.collared ? 1 : 0
       GROUND.y = next.floor
-      cover(next.top)
+      cover(next.neck)
       changed()
     } catch (error) {
       // What was worn before is still on, and this is tried again with whatever is chosen next.

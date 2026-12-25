@@ -152,6 +152,9 @@ const HAIR: Record<DeviceTier | 'sparse', { share: number; children: number; ben
 /** The folds of three faces side by side in one grey picture, and how much of each there is: none, until menLife.ts says. */
 export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: { value: new THREE.Vector3() } }
 
+/** What a visitor has dyed the clothes, and whether they have. */
+export const DYED = { dye: { value: new THREE.Color() }, dyed: { value: 0 } }
+
 /** Whether a collar stands round the neck, and shades it. */
 export const COLLAR = { collar: { value: 1 } }
 
@@ -302,6 +305,7 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
 export function wool(cm: number, faded: boolean): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({ color: '#0e1013', roughness: 0.95, side: THREE.DoubleSide, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new THREE.Color('#3a3d43'), specularIntensity: 0.35, envMapIntensity: 0.4, transparent: faded })
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, DYED)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 open;\nvarying vec2 vKnit;\nvarying vec2 vOpen;\nvarying float vHeight;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKnit = uv * ${cm.toFixed(2)};\nvOpen = open;\nvHeight = (modelMatrix * vec4(position, 1.0)).y;`)
@@ -312,6 +316,8 @@ export function wool(cm: number, faded: boolean): THREE.MeshPhysicalMaterial {
         varying vec2 vKnit;
         varying vec2 vOpen;
         varying float vHeight;
+        uniform vec3 dye;
+        uniform float dyed;
         // Stitches: columns of small Vs, and at the collar, the cuffs and the hem the ribs they gather into.
         const vec2 STITCH = vec2(3.1, 4.6);
         float knit(vec2 at) {
@@ -335,7 +341,7 @@ export function wool(cm: number, faded: boolean): THREE.MeshPhysicalMaterial {
           vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
           float det = dot(sx, r1) * faceDirection;
           normal = normalize(abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2));
-          diffuseColor.rgb *= mix(0.85, 0.55 + 0.6 * h, far);
+          diffuseColor.rgb = mix(diffuseColor.rgb, dye, dyed) * mix(0.85, 0.55 + 0.6 * h, far);
         }`,
       )
       .replace('#include <aomap_fragment>', SHADED('vOpen.x'))

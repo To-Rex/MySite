@@ -276,12 +276,21 @@ test('all of the person can be seen, and dressed otherwise', async ({ page }) =>
   await page.getByRole('radio', { name: 'Full figure' }).check({ force: true })
   await expect.poll(async () => apart(page, near, await page.screenshot({ clip }))).toBeGreaterThan(20)
   await page.getByRole('button', { name: 'Clothes' }).click()
-  const clothes = page.getByRole('group', { name: 'Clothes' })
+  const clothes = page.getByRole('group', { name: 'Clothes', exact: true })
   await expect(clothes).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 })
   const dark = await page.screenshot({ clip })
   await clothes.getByRole('radio', { name: 'T-shirt' }).check({ force: true })
   await expect(clothes).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 })
   await expect.poll(async () => apart(page, dark, await page.screenshot({ clip }))).toBeGreaterThan(60)
+  // Dyed, and with a scarf over it.
+  const white = await page.screenshot({ clip })
+  await page.getByRole('radio', { name: 'Navy', exact: true }).check({ force: true })
+  await expect.poll(async () => apart(page, white, await page.screenshot({ clip }))).toBeGreaterThan(60)
+  await page.getByRole('radio', { name: 'As they come', exact: true }).check({ force: true })
+  await page.getByRole('button', { name: 'Extras', exact: true }).click()
+  await page.getByRole('radio', { name: 'Scarf', exact: true }).check({ force: true })
+  // In a wide window that is where it ends.
+  await expect.poll(async () => apart(page, white, await page.screenshot({ clip }))).toBeGreaterThan(6)
 })
 
 test('the hair can be cut, a beard grown, a hat, glasses and a mask put on, and all of it taken off again', async ({ page }) => {
@@ -320,7 +329,7 @@ test('everything that can be changed is in sight, and each choice is a picture o
   await page.goto('/men?lang=ru')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
   const tabs = page.locator('.men-kinds button')
-  await expect(tabs).toHaveCount(9)
+  await expect(tabs).toHaveCount(10)
   for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 })
   for (const tab of await tabs.all()) {
     await tab.click()

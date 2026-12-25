@@ -291,7 +291,12 @@ export const en: Dictionary = {
       headwear: { name: 'Headwear', of: { none: 'None', doppi: 'Doppi', gold: 'Gold doppi', iroqi: 'Cross-stitch doppi', karakul: 'Karakul hat', telpak: 'Telpek', chugurma: 'Chugirma', ushanka: 'Ushanka', beanie: 'Beanie', bobble: 'Bobble hat', santa: 'Santa hat', cap: 'Cap', capback: 'Backwards cap', flat: 'Flat cap', beret: 'Beret', bucket: 'Bucket hat', hat: 'Hat', panama: 'Straw hat', bowler: 'Bowler', cowboy: 'Cowboy hat', headband: 'Headband', headphones: 'Head\u00ADphones', helmet: 'Hard hat', toque: 'Chef’s hat' } },
       glasses: { name: 'Glasses', of: { none: 'None', clear: 'Classic', pantos: 'Tortoise\u00ADshell', crystal: 'Clear', browline: 'Browline', round: 'Round', hexagon: 'Hexagon', rimless: 'Rimless', reading: 'Reading', dark: 'Sun\u00ADglasses', aviator: 'Aviator', retro: 'Retro', amber: 'Amber', sport: 'Sport' } },
       mask: { name: 'Mask', of: { none: 'None', medical: 'Surgical', white: 'White', black: 'Black', ffp2: 'FFP2', adras: 'Adras silk', respirator: 'Respi\u00ADrator', shield: 'Face shield', carnival: 'Carnival', half: 'Half mask', plague: 'Plague doctor', clown: 'Clown nose' } },
-      clothes: { name: 'Clothes', of: { jumper: 'Jumper', tshirt: 'T-shirt', shirt: 'Shirt', jacket: 'Jacket', suit: 'Suit', sport: 'Tracksuit' } },
+      clothes: { name: 'Clothes', of: { jumper: 'Jumper', tshirt: 'T-shirt', polo: 'Polo shirt', shirt: 'Shirt', stripe: 'Striped shirt', hoodie: 'Hoodie', rib: 'Ribbed jumper', cable: 'Cable jumper', jacket: 'Jacket', puffer: 'Down jacket', coat: 'Overcoat', suit: 'Suit', double: 'Double-breasted', dinner: 'Dinner jacket', chapan: 'Chapan', sport: 'Tracksuit', overalls: 'Dunga\u00ADrees', coverall: 'Boiler suit' } },
+      extra: { name: 'Extras', of: { none: 'None', scarf: 'Scarf', chain: 'Chain', buds: 'Earbuds', necked: 'Head\u00ADphones round the neck' } },
+      cloth: {
+        name: 'Colour of the clothes',
+        of: { own: 'As they come', white: 'White', cream: 'Cream', grey: 'Grey', black: 'Black', navy: 'Navy', blue: 'Blue', sky: 'Sky blue', teal: 'Teal', green: 'Green', olive: 'Olive', mustard: 'Mustard', camel: 'Camel', brown: 'Brown', orange: 'Orange', red: 'Red', burgundy: 'Burgundy', violet: 'Violet' },
+      },
       dye: {
         name: 'Hair colour',
         of: { own: 'My own', umber: 'Dark brown', chestnut: 'Chestnut', brown: 'Brown', dark: 'Dark blond', blond: 'Blond', platinum: 'Platinum', auburn: 'Auburn', ginger: 'Ginger', pepper: 'Salt and pepper', silver: 'Silver', red: 'Red', pink: 'Pink', violet: 'Violet', blue: 'Blue', green: 'Green' },

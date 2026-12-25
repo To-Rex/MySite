@@ -28,10 +28,16 @@ SOFTWARE.
 The clothes, and the shape they were cut for, are from the MakeHuman community (https://static.makehumancommunity.org).
 They were fitted, made finer, let hang and partly repainted for this page.
 
-CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the base mesh, the casual and elegant suits, shoes and skin of
-the MakeHuman system assets (Data Collection AB, Joel Palmius, Jonas Hauquier), and "wool pants" by MRT (Margaret Toigo).
+CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the base mesh, the casual, elegant and work suits, shoes and
+skin of the MakeHuman system assets (Data Collection AB, Joel Palmius, Jonas Hauquier); "wool pants", "fisherman sweater",
+"suit with dinner jacket" and "male double-breasted suit" by MRT (Margaret Toigo); "male polo shirt" by Namuhekam.
 
-CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): "knitted sweater 01" by Mindfront (Sweden), and "male classic
-jeans" by punkduck. Changed: recoloured, the sweater's stitches redrawn.
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): "knitted sweater 01", "knitted sweater 02", "male trousers 1",
+"male trousers 2", "shoes oxford male", "shoes monk strap male" and "shoes biker boots male" by Mindfront (Sweden); "male
+classic jeans" and "riding boots" by punkduck. Changed: recoloured, makers' marks taken off, the first sweater's stitches
+redrawn; the hooded jumper and the down jacket are made from the second one.
 
 CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/): "running shoes 01" by punkduck.
+
+CC BY (its author names no version; https://creativecommons.org/licenses/by/4.0/): "male coveralls 1" by Elvaerwyn. Changed:
+recoloured, its badge and its label taken off.

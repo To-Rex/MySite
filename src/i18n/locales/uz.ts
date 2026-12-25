@@ -292,7 +292,12 @@ export const uz: Dictionary = {
       headwear: { name: 'Bosh kiyim', of: { none: 'Yo‘q', doppi: 'Do‘ppi', gold: 'Zar do‘ppi', iroqi: 'Iroqi do‘ppi', karakul: 'Qorako‘l', telpak: 'Telpak', chugurma: 'Cho‘girma', ushanka: 'Quloqchin', beanie: 'Shapka', bobble: 'Popukli shapka', santa: 'Qorbobo qalpog‘i', cap: 'Kepka', capback: 'Teskari kepka', flat: 'Yassi kepka', beret: 'Beret', bucket: 'Panama', hat: 'Shlyapa', panama: 'Somon shlyapa', bowler: 'Kotelok', cowboy: 'Kovboy shlyapasi', headband: 'Bosh tasmasi', headphones: 'Naushnik', helmet: 'Kaska', toque: 'Oshpaz qalpog‘i' } },
       glasses: { name: 'Ko‘zoynak', of: { none: 'Yo‘q', clear: 'Klassik', pantos: 'Toshbaqa\u00ADrang', crystal: 'Shaffof', browline: 'Yarim ramka', round: 'Yumaloq', hexagon: 'Olti burchak', rimless: 'Ramkasiz', reading: 'O‘qish uchun', dark: 'Quyosh\u00ADdan', aviator: 'Aviator', retro: 'Retro', amber: 'Kahrabo', sport: 'Sport' } },
       mask: { name: 'Niqob', of: { none: 'Yo‘q', medical: 'Tibbiy', white: 'Oq', black: 'Qora', ffp2: 'FFP2', adras: 'Adras', respirator: 'Respi\u00ADrator', shield: 'Yuz qalqoni', carnival: 'Karnaval', half: 'Yarim niqob', plague: 'O‘lat shifokori', clown: 'Masxara\u00ADboz' } },
-      clothes: { name: 'Kiyim', of: { jumper: 'Sviter', tshirt: 'Futbolka', shirt: 'Ko‘ylak', jacket: 'Kurtka', suit: 'Kostyum', sport: 'Sport kiyimi' } },
+      clothes: { name: 'Kiyim', of: { jumper: 'Sviter', tshirt: 'Futbolka', polo: 'Polo', shirt: 'Ko‘ylak', stripe: 'Yo‘l-yo‘l ko‘ylak', hoodie: 'Xudi', rib: 'Rezinka sviter', cable: 'O‘rama sviter', jacket: 'Kurtka', puffer: 'Puxovik', coat: 'Palto', suit: 'Kostyum', double: 'Qo‘sh bortli', dinner: 'Smoking', chapan: 'Chopon', sport: 'Sport kiyimi', overalls: 'Kombi\u00ADnezon', coverall: 'Ish kiyimi' } },
+      extra: { name: 'Qo‘shimcha', of: { none: 'Yo‘q', scarf: 'Sharf', chain: 'Zanjir', buds: 'Simsiz quloqchin', necked: 'Bo‘yinda naushnik' } },
+      cloth: {
+        name: 'Kiyim rangi',
+        of: { own: 'O‘z rangi', white: 'Oq', cream: 'Sutrang', grey: 'Kulrang', black: 'Qora', navy: 'To‘q ko‘k', blue: 'Ko‘k', sky: 'Havorang', teal: 'To‘q feruza', green: 'Yashil', olive: 'Zaytunrang', mustard: 'Xantalrang', camel: 'Tuya juni', brown: 'Jigarrang', orange: 'Zarg‘aldoq', red: 'Qizil', burgundy: 'Olcharang', violet: 'Binafsha' },
+      },
       dye: {
         name: 'Soch rangi',
         of: { own: 'O‘zimniki', umber: 'To‘q jigarrang', chestnut: 'Kashtan', brown: 'Jigarrang', dark: 'To‘q malla', blond: 'Malla', platinum: 'Platina', auburn: 'Qizg‘ish', ginger: 'Sariq-qizil', pepper: 'Oq oralagan', silver: 'Kumushrang', red: 'Qizil', pink: 'Pushti', violet: 'Binafsha', blue: 'Ko‘k', green: 'Yashil' },

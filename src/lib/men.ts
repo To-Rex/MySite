@@ -13,7 +13,11 @@ export const CHOICES = {
   headwear: ['none', 'doppi', 'gold', 'iroqi', 'karakul', 'telpak', 'chugurma', 'ushanka', 'beanie', 'bobble', 'santa', 'cap', 'capback', 'flat', 'beret', 'bucket', 'hat', 'panama', 'bowler', 'cowboy', 'headband', 'headphones', 'helmet', 'toque'],
   glasses: ['none', 'clear', 'pantos', 'crystal', 'browline', 'round', 'hexagon', 'rimless', 'reading', 'dark', 'aviator', 'retro', 'amber', 'sport'],
   mask: ['none', 'medical', 'white', 'black', 'ffp2', 'adras', 'respirator', 'shield', 'carnival', 'half', 'plague', 'clown'],
-  clothes: ['jumper', 'tshirt', 'shirt', 'jacket', 'suit', 'sport'],
+  clothes: ['jumper', 'tshirt', 'polo', 'shirt', 'stripe', 'hoodie', 'rib', 'cable', 'jacket', 'puffer', 'coat', 'suit', 'double', 'dinner', 'chapan', 'sport', 'overalls', 'coverall'],
+  /** What is had on besides, at the neck and in the ears. */
+  extra: ['none', 'scarf', 'chain', 'buds', 'necked'],
+  /** Of the clothes: what they come in, until they are dyed. */
+  cloth: ['own', 'white', 'cream', 'grey', 'black', 'navy', 'blue', 'sky', 'teal', 'green', 'olive', 'mustard', 'camel', 'brown', 'orange', 'red', 'burgundy', 'violet'],
   dye: ['own', 'umber', 'chestnut', 'brown', 'dark', 'blond', 'platinum', 'auburn', 'ginger', 'pepper', 'silver', 'red', 'pink', 'violet', 'blue', 'green'],
   /** Of the beard, which is as the hair is until it is dyed another. */
   tint: ['same', 'own', 'umber', 'chestnut', 'brown', 'dark', 'blond', 'platinum', 'auburn', 'ginger', 'pepper', 'silver', 'red', 'pink', 'violet', 'blue', 'green'],
@@ -26,10 +30,10 @@ export type MenChoice = { [K in Choosable]: (typeof CHOICES)[K][number] }
 export type Face = MenChoice['face']
 
 /** What there is a button for, in the order they stand in: each opens on pictures. */
-export const KINDS = ['view', 'face', 'hair', 'beard', 'tone', 'headwear', 'glasses', 'mask', 'clothes'] as const
+export const KINDS = ['view', 'face', 'hair', 'beard', 'tone', 'headwear', 'glasses', 'mask', 'clothes', 'extra'] as const
 export type Kind = (typeof KINDS)[number]
 /** And what is a line of colours under the pictures of another thing. */
-export const DOTS: Partial<Record<Kind, 'dye' | 'tint'>> = { hair: 'dye', beard: 'tint' }
+export const DOTS: Partial<Record<Kind, 'dye' | 'tint' | 'cloth'>> = { hair: 'dye', beard: 'tint', clothes: 'cloth' }
 
 /**
  * What hair of each colour gives back, the gleam that has been through it, and how much of it has gone white. And the
@@ -52,6 +56,27 @@ export const DYES: Record<MenChoice['dye'], { color: string; glint: string; dot:
   violet: { color: '#2c1840', glint: '#7440ac', dot: '#713ea7' },
   blue: { color: '#111f45', glint: '#2a58bc', dot: '#2a54b6' },
   green: { color: '#12301f', glint: '#2a8a4c', dot: '#2a844b' },
+}
+
+/** What clothes can be dyed: colours that cloth is sold in. */
+export const CLOTHS: Record<Exclude<MenChoice['cloth'], 'own'>, string> = {
+  white: '#eceae4',
+  cream: '#d9ccb1',
+  grey: '#84878c',
+  black: '#17181b',
+  navy: '#1e2a47',
+  blue: '#2f559c',
+  sky: '#8fb2d1',
+  teal: '#1f6465',
+  green: '#2a5d3f',
+  olive: '#5d6038',
+  mustard: '#b98a2c',
+  camel: '#b08a5e',
+  brown: '#5a3d2b',
+  orange: '#c05a26',
+  red: '#a3202a',
+  burgundy: '#591a26',
+  violet: '#57407c',
 }
 
 /** How much light the skin of the inner arm gives back at 685 nm, per cent: means of published measurements (README → The /men page). */
@@ -79,9 +104,12 @@ export const menFace = ({ face, mask } = choice): MenChoice['face'] => (face ===
 const OVER_EYES = new Set<MenChoice['mask']>(['shield', 'carnival', 'half', 'plague'])
 
 export function chooseMen(change: Partial<MenChoice>) {
-  choice = { ...choice, ...change }
+  // Other clothes come in their own colour, as their picture shows them.
+  choice = { ...choice, ...(change.clothes && change.clothes !== choice.clothes && { cloth: 'own' }), ...change }
   // Of the two, what was chosen last stays.
   if (choice.glasses !== 'none' && OVER_EYES.has(choice.mask)) choice = { ...choice, [change.glasses ? 'mask' : 'glasses']: 'none' }
+  // Nobody has headphones on and others besides.
+  if (choice.headwear === 'headphones' && (choice.extra === 'buds' || choice.extra === 'necked')) choice = { ...choice, [change.extra ? 'headwear' : 'extra']: 'none' }
   for (const set of [listeners, watching]) set.forEach((tell) => tell())
 }
 
