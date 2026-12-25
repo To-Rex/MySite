@@ -157,7 +157,7 @@ describe('the file the portrait is read from', () => {
     expect(WEIGHT).toEqual({ head: weigh('head.bin.gz'), skin: weigh('skin.webp') })
   })
 
-  it.each(['skin.webp', 'still-wide.webp', 'still-tall.webp', ...KINDS.map((what) => `choice/${what}.webp`)])('says nothing in %s of the photographs it came from', (name) => {
+  it.each(['skin.webp', 'folds.webp', 'lids.webp', 'still-wide.webp', 'still-tall.webp', ...KINDS.map((what) => `choice/${what}.webp`)])('says nothing in %s of the photographs it came from', (name) => {
     // The originals knew where they were taken. A WebP keeps such things in chunks of these names.
     const picture = asset(name).toString('latin1')
     for (const chunk of ['EXIF', 'XMP ', 'GPS', 'Apple', 'iPhone']) {

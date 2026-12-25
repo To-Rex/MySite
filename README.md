@@ -1906,7 +1906,7 @@ energy where it should, but whether it is frightening is for someone to listen t
 ### The /men page
 
 `/men` is a portrait: the head and shoulders of the person the site is about,
-made from thirty-four of their own photographs, which a visitor can turn and come
+made from forty-one of their own photographs, which a visitor can turn and come
 close to. It blinks, breathes, looks at whoever is looking, makes the faces they choose, and can be touched: a hat, the hair, an arm. It is reached by typing the address. Nothing on the site links to it,
 it says `noindex`, and it is in neither the sitemap nor `robots.txt` (naming it
 there would be telling everybody). That hides it from search, not from people:
@@ -1947,8 +1947,8 @@ makes both; its README says how, and why the photographs are not in the repo.
 The shape starts from ICT-FaceKit's head (MIT), so the page links to
 `public/men-licence.txt`, which has to stay.
 
-**Life.** A second pair of files, asked for only once the portrait is on the page (`faces.bin.gz`, 0.4 MB, and
-`folds.webp`, 7 kB), has seven faces, the lids, the brows and the inside of the mouth. A face is how far each corner of the skin goes
+**Life.** A second set of files, asked for only once the portrait is on the page (`faces.bin.gz`, 0.4 MB,
+`folds.webp`, 7 kB, and `lids.webp`, 17 kB), has seven faces, the lids, the brows and the inside of the mouth. A face is how far each corner of the skin goes
 from where it is at rest. They come from photographs of the same person making them, so each is their own smile and not
 the model's: `tools/portrait/README.md` says how. Only the slight smile and the stern look are put together from the model's shapes,
 as no photograph shows them. `Flesh` in `menLife.ts` adds the shapes up on the processor, a millisecond or two when something changes,
@@ -1956,6 +1956,14 @@ because the lashes and brows (each hair keeps its place in one triangle), the we
 the eye have to know where the skin has gone. The lids go round the ball and give way to the dome over the iris when it turns under them.
 That push moves the lashes and does not turn them (`Flesh.shaped`): each stands in one tiny triangle at the edge of the lid, which the
 dome tips right over, and with the eyes to one side half a dozen lashes used to stand on end.
+
+Shut, the eyes are those of photographs that show them shut. Three things about it are not what an open eye would suggest. The line where the
+lids meet is not half way but low, nearly straight and falling to the temple, and the fold stays four or five millimetres above it (`SHUT` in `tools/portrait/living.py`).
+Most of the skin of the lid is folded away at rest, where the head's picture has only a dark crease, which used to be drawn out into a smear: so the lid has a picture
+of its own, mixed in as it comes down (`LIDS` in `menFigure.ts`, by the attribute `laid`, which has to be there from the first frame: three keeps drawing without one that is added later).
+And the lashes hang down, long and in tufts, with more of them than one can tell apart when they point at whoever looks: those are only there when the lids are down (`lashesShut`, `lashesMore`).
+With the eyes open nothing of this is drawn, and the portrait is to the pixel what it was.
+
 The normals are the file's, plus only what the triangles that moved add, so that at rest the portrait is to the bit
 what it was. The light in the mouth is worked out for each face by `faces.py`: there is no lamp that could do it here.
 

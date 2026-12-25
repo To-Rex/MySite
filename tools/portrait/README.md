@@ -1,7 +1,7 @@
 # The portrait of /men
 
-How `src/assets/men/head.bin.gz`, `skin.webp`, `faces.bin.gz` and `folds.webp` are made, from
-thirty-four photographs of one person. Like `tools/car-models/`, this folder is not
+How `src/assets/men/head.bin.gz`, `skin.webp`, `faces.bin.gz`, `folds.webp` and `lids.webp` are made, from
+forty-one photographs of one person. Like `tools/car-models/`, this folder is not
 part of the site: nothing in `src/` imports it and the build does not run it.
 
 **The photographs are not here, and must never be.** They show a room, and the
@@ -15,6 +15,7 @@ the skin without the light, the room or the metadata.
 # raw/1.jpg … raw/7.jpg: a selfie, two from the front, the back, the right side, two of the left
 # raw/8.jpg … raw/23.jpg: from below, from above, every quarter turn, both ears from behind, the eyes and the nose close up
 # raw/25.jpg … raw/35.jpg: the faces: teeth bared, mouth open, tongue out, a broad smile, a laugh, stern (there is no 24)
+# raw/36.jpg … raw/42.jpg: the eyes shut: two by a lamp, then with the flash from the front, from above, from three quarters, from the side and from below
 PY=.venv/bin/python MP=.venv-mp/bin/python sh make.sh
 ```
 
@@ -44,15 +45,18 @@ measuring was repeated until it stopped moving; the script has not been run from
 | `wear/made_*.py` | What is made and not found: a hoodie and a down jacket out of a jumper, a chapan, an overcoat, collars, cuffs and buttons. `OUTFITS` in `dress.py` says which of them an outfit is given |
 | `wear/arms.py` | How far along the arm each corner of an outfit is, and how much of the room it sees with the arms away from the body: an arm can be taken hold of on the page |
 | `wear/export.py`, `skinpic.py` | The page's files. The marks of real makers come off the pictures, the track suit is dyed and gets its stripes; the skin of the hands is brought to the colour of this neck, and its foot goes on in the colour, the light and the direction the head's own skin has where it ends (`rim` in `pack.py`), or an open collar shows a seam |
-| `expr.py`, `living.py` | The model's expression shapes carried over to this head. The lids are not: they go round these eyeballs, and shut on each other. The mouth behind the lips, hung from them |
+| `expr.py`, `living.py` | The model's expression shapes carried over to this head. The lids are not: they go round these eyeballs. Shut, the edge of the upper one and the fold over it lie where the photographs have them (`SHUT`), and the skin from there to the brow, which stays, is drawn between the two. The mouth behind the lips, hung from them |
+| `shut/points.py`, `shut/camera.py`, `shut/match.py` | Where the photographs with the eyes shut were taken from: by the points of the face, then by the spots of skin round the eyes that head and photograph share, to 0.2 to 0.4 mm |
+| `shut/lines.py` | The edge of the lid and the fold in them, read off by hand, on a ball round the eye: what `SHUT` in `living.py` was set from, moved to the inner corners this head has |
+| `shut/flat.py`, `shut/picture.py` | The skin of the shut lids, laid out flat. In an open eye most of it is folded away, and the head's own picture has a crease there, which came out as a smear when the lid came down. Writes `lids.webp` |
 | `scores.py`, `fitface.py` | For each photograph of a face: its camera, how much of each shape it shows, how far the jaw is open (by the edges of the front teeth), and what is left between its lips and the photograph's, bent into the skin. The outlines of the lips end up within half a millimetre |
-| `faces.py` | The faces the page offers, out of those; the tongue led out over the lip; the light that reaches each place in each of them; writes `faces.bin.gz` |
+| `faces.py` | The faces the page offers, out of those; the tongue led out over the lip; the light that reaches each place in each of them; how the lashes hang when the eyes are shut, and which skin shows `lids.webp` then; writes `faces.bin.gz` |
 | `folds.py` | What the photograph of a face has that the skin at rest under the same flash would not: the folds. Writes `folds.webp` |
 
 The first head, from outlines alone, looked right from where the photographs were taken and nowhere
 else: an outline says nothing of what is inside it. Measured, its cheeks turned out 2 to 4 mm too full. Half of the points are now
 within a third of a millimetre of the surface.
 
-The points traced by hand (`CURVES` in `free.py`, `E5`, `E7`, `MIDDLE`, `CHEEK`, `SEAM` and `WING` in `fit.py`, the mole and the ear in `late.py`, the
+The points traced by hand (`READ` in `shut/lines.py`, `CURVES` in `free.py`, `E5`, `E7`, `MIDDLE`, `CHEEK`, `SEAM` and `WING` in `fit.py`, the mole and the ear in `late.py`, the
 sides of the collar in `build.py`) belong to these photographs. Other
 photographs need their own.

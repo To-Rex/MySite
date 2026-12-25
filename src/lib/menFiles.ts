@@ -1,6 +1,7 @@
 import facesUrl from '@/assets/men/faces.bin.gz?url'
 import foldsUrl from '@/assets/men/folds.webp'
 import headUrl from '@/assets/men/head.bin.gz?url'
+import lidsUrl from '@/assets/men/lids.webp'
 import skinUrl from '@/assets/men/skin.webp'
 import type { Choosable } from '@/lib/men'
 
@@ -61,9 +62,10 @@ async function later(url: string): Promise<Blob> {
   return response.blob()
 }
 
-/** What moves the face, and the folds it makes: asked for once there is one. Nobody waits for them, so they are not counted above. */
+/** What moves the face, the folds it makes and its lids when they are shut: asked for once there is one. Nobody waits for them, so they are not counted above. */
 export const menFacesFile = () => later(facesUrl)
 export const menFoldsFile = () => later(foldsUrl)
+export const menLidsFile = () => later(lidsUrl)
 
 /** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. */
 const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url', import: 'default' })

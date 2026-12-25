@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { CHOICES, type Face } from '@/lib/men'
-import { menFacesFile, menFoldsFile } from '@/lib/menFiles'
+import { menFacesFile, menFoldsFile, menLidsFile } from '@/lib/menFiles'
 import { finite } from '@/lib/scroll'
-import { EYES_AT, FOLDS, FORWARD, LOOKED_AT, VISITOR, lidPoints, lookAt, paint, still, unpack, type Figure, type Grown, type Tables } from './menFigure'
+import { EYES_AT, FOLDS, FORWARD, LIDS, LASHES, LOOKED_AT, VISITOR, lidPoints, lookAt, paint, still, strands, unpack, type Figure, type Grown, type Tables } from './menFigure'
 import type { Vec } from './menMath'
 import { MOVE, alive, fleshShade } from './menMove'
 
@@ -23,7 +23,7 @@ const EYES = ['eyeBlink_L', 'eyeBlink_R', 'eyeHalf_L', 'eyeHalf_R', 'up', 'down'
 const MADE = FACES.filter((face): face is Made => face !== 'calm')
 type Shape = (typeof EYES)[number] | 'brows' | Made
 const SHAPES: Shape[] = [...EYES, 'brows', ...MADE]
-type Part = Shape | `in_${Made}` | 'mouth' | 'mouthTone' | 'mouthIndex' | 'wall' | 'browsOn' | 'lashesOn' | 'lids'
+type Part = Shape | `in_${Made}` | 'mouth' | 'mouthTone' | 'mouthIndex' | 'wall' | 'browsOn' | 'lashesOn' | 'lashesShut' | 'lashesMore' | 'lids' | 'lidsLaid'
 type Weights = Partial<Record<Shape | Face, number>>
 
 interface LifeFile extends Tables<Part> {
@@ -33,7 +33,7 @@ interface LifeFile extends Tables<Part> {
 }
 
 /** How far each face lets a lid come down in a blink, for some have it half way already; and how the head is held in it. */
-const HELD: Record<Face, { shut: number; pitch: number; roll?: number }> = {
+export const HELD: Record<Face, { shut: number; pitch: number; roll?: number }> = {
   calm: { shut: 1, pitch: 0 },
   smile: { shut: 0.92, pitch: -0.01, roll: 0.02 },
   broad: { shut: 0.85, pitch: -0.02, roll: 0.02 },
@@ -241,7 +241,8 @@ function frame(at: Float32Array, a: number, b: number, c: number, into: Float32A
 /**
  * Hairs carried by the skin: each stands in one triangle, and keeps its place and its lean there. Where a lid only gives
  * way to the eye turning under it, a lash goes out with the lid and leans as it did: the triangle at its root is so
- * small that it tips over there, and would stand the lash on end.
+ * small that it tips over there, and would stand the lash on end. For how the lashes hang when the lid is down there is
+ * no telling from that triangle either: `hung` has it, each of its three points from the skin it stands in, in steps of `step`.
  */
 class Carried {
   private own: Float32Array
@@ -258,6 +259,8 @@ class Carried {
     private skin: Flesh,
     private low: Vec,
     private span: number,
+    private hung?: Int16Array,
+    private step = 0,
   ) {
     this.points = points
     this.buffer = ((mesh.geometry as THREE.InstancedBufferGeometry).attributes.root as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer
@@ -281,8 +284,10 @@ class Carried {
     return [this.index[t]!, this.index[t + 1]!, this.index[t + 2]!] as const
   }
 
-  follow() {
-    const { axes, own, share, points, skin, low, span } = this
+  /** `down` is how far the lids are shut. */
+  follow(down: number) {
+    const { axes, own, share, points, skin, low, span, hung, step } = this
+    const stay = hung ? 1 - down : 1
     const { shift, at, shaped } = skin
     const out = this.buffer.array as Uint16Array
     const moved = (i: number) => shift[i * 4] !== 0 || shift[i * 4 + 1] !== 0 || shift[i * 4 + 2] !== 0
@@ -299,8 +304,11 @@ class Carried {
       for (let i = 0; i < 3; i++) {
         const [p, q, r] = [a * 3 + i, b * 3 + i, c * 3 + i]
         const pushed = (at[p]! - shaped[p]!) * (1 - second - third) + (at[q]! - shaped[q]!) * second + (at[r]! - shaped[r]!) * third
+        // The skin at its root: all there is to go by for how a lash hangs, as the lean it has is told from the triangle's first corner.
+        const skinned = stay === 1 ? 0 : (shaped[q]! - shaped[p]!) * second + (shaped[r]! - shaped[p]!) * third
         for (let k = 0; k < 9; k += 3) {
-          const v = shaped[p]! + pushed + own[o + k]! * axes[i]! + own[o + k + 1]! * axes[3 + i]! + own[o + k + 2]! * axes[6 + i]!
+          const lean = own[o + k]! * axes[i]! + own[o + k + 1]! * axes[3 + i]! + own[o + k + 2]! * axes[6 + i]!
+          const v = shaped[p]! + pushed + (stay === 1 ? lean : lean * stay + (skinned + hung![o + k + i]! * step) * down)
           out[o + k + i] = Math.min(65535, Math.max(0, ((v - low[i]!) / span) * 65535))
         }
       }
@@ -473,9 +481,10 @@ export interface Life {
 }
 
 export async function createLife(figure: Figure): Promise<Life> {
-  const [file, folds] = await Promise.all([unpack<LifeFile>(menFacesFile()), paint(menFoldsFile())])
+  const [file, folds, asleep] = await Promise.all([unpack<LifeFile>(menFacesFile()), paint(menFoldsFile()), paint(menLidsFile())])
   folds.colorSpace = THREE.NoColorSpace
   FOLDS.folds.value = folds
+  LIDS.lids.value = asleep
   const { low, span } = figure.file
 
   // ---- the skin, and the wall behind the lips, which was there so that nobody could look in between them, gone
@@ -485,6 +494,12 @@ export async function createLife(figure: Figure): Promise<Life> {
   drawn.needsUpdate = true
   const skin = new Flesh(figure.head.geometry, figure.rest(), headIndex, file.step, file.tone)
   for (const name of SHAPES) skin.learn(name, file.part(name), collared)
+
+  // ---- the picture of the shut lids, on the skin that shows it
+  const on = file.part('lidsLaid')
+  const laid = figure.head.geometry.attributes.laid as THREE.BufferAttribute
+  for (let i = 0; i < on.length; i += 4) for (let c = 0; c < 3; c++) laid.array[on[i]! * 3 + c] = on[i + 1 + c]! / 32767
+  laid.needsUpdate = true
 
   // ---- the mouth
   const inside = new THREE.BufferGeometry()
@@ -506,7 +521,26 @@ export async function createLife(figure: Figure): Promise<Life> {
   figure.surfaces = () => (teeth.visible ? [skin.at, mouth.at] : [skin.at])
 
   // ---- what goes with the skin
-  const hairs = (['brows', 'lashes'] as const).map((name) => new Carried(figure.tufts[name], file.part(`${name}On`), headIndex, skin, low, span))
+  const hairs = [
+    new Carried(figure.tufts.brows, file.part('browsOn'), headIndex, skin, low, span),
+    new Carried(figure.tufts.lashes, file.part('lashesOn'), headIndex, skin, low, span, new Int16Array(file.part('lashesShut').buffer), file.step),
+  ]
+  // Those there are only when the lids are down: as long as nothing before that.
+  const more = file.part('lashesMore')
+  const many = more.length / 12
+  const roots = new Uint16Array(many * 9)
+  for (let hair = 0; hair < many; hair++) {
+    const [a, b, c] = [0, 1, 2].map((k) => skin.rested(headIndex[more[hair * 12]! * 3 + k]!)) as [Vec, Vec, Vec]
+    const [second, third] = [more[hair * 12 + 1]! / 1000, more[hair * 12 + 2]! / 1000]
+    for (let i = 0; i < 9; i++) {
+      const c3 = i % 3
+      roots[hair * 9 + i] = ((a[c3]! + (b[c3]! - a[c3]!) * second + (c[c3]! - a[c3]!) * third - low[c3]!) / span) * 65535
+    }
+  }
+  const lashes = strands(figure.file, roots.slice(), LASHES)
+  figure.root.add(lashes)
+  const signed = new Int16Array(more.buffer)
+  hairs.push(new Carried({ points: roots, mesh: lashes }, more.filter((_, i) => i % 12 === 0), headIndex, skin, low, span, signed.filter((_, i) => i % 12 > 2), file.step))
   const lids = file.part('lids')
   let read = 0
   const looks = figure.eyes.map((eye, k) => {
@@ -547,7 +581,9 @@ export async function createLife(figure: Figure): Promise<Life> {
     if (key === drawnAs) return false
     drawnAs = key
     skin.bend(weights, () => looks.forEach((look) => look.give()))
-    hairs.forEach((hair) => hair.follow())
+    const down = (LIDS.shut.value = weights.eyeBlink_L ?? 0)
+    hairs.forEach((hair) => hair.follow(down))
+    lashes.visible = down > 0.02
     // A smile with the lips closed folds the cheeks half as much as one that shows the teeth.
     FOLDS.folded.value.set(much.broad + much.smile * 0.45, much.laugh, much.bared)
     looks.forEach((look) => look.tell())

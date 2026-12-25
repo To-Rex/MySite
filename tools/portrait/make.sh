@@ -1,5 +1,5 @@
 #!/bin/sh
-# The portrait of /men, from the thirty-four photographs in raw/ (README.md).
+# The portrait of /men, from the forty-one photographs in raw/ (README.md).
 # This is the order the steps go in. It was gone through by hand, looking at each before the next.
 set -e
 cd "$(dirname "$0")"
@@ -70,9 +70,17 @@ WORN='jumper tshirt polo shirt stripe hoodie rib cable jacket puffer coat suit d
 $PY skinpic.py
 $PY build.py
 
-echo '== what moves: the shapes on this head, the faces of photographs 25 to 35, the folds they make'
+echo '== what moves: the shapes on this head, the eyes shut as in photographs 36 to 42, the faces of 25 to 35, the folds they make'
+export PYTHONPATH=$PWD:$PWD/shut
 $MP scores.py
+$MP shut/points.py
+$PY shut/camera.py start
+for reach in 60 25 14; do
+  $MP shut/match.py $reach
+  $PY shut/camera.py refine
+done
 $PY living.py
+$PY shut/picture.py
 $PY fitface.py
 $PY faces.py
 $PY folds.py

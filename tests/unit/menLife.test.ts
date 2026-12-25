@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as THREE from 'three'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { FORWARD, LOOKED_AT, createFigure, type Figure } from '@/components/three/menFigure'
-import { createLife, type Life } from '@/components/three/menLife'
+import { FORWARD, LIDS, LOOKED_AT, createFigure, type Figure } from '@/components/three/menFigure'
+import { HELD, createLife, type Life } from '@/components/three/menLife'
 import { MOVE } from '@/components/three/menMove'
+import { CHOICES, type Face } from '@/lib/men'
 
 /** The person of /men, out of the real files, looking about: where the eyes point, and what the lashes do meanwhile. */
 
@@ -98,6 +99,71 @@ it('does not cross its eyes over what is close to them', () => {
   lookAt(0, 4, 18)
   const [one, other] = figure.eyes.map(({ ball }, k) => way(FORWARD.clone().applyQuaternion(ball.quaternion))[0] - way(new THREE.Vector3(...figure.file.eyes[k]!.gaze))[0])
   expect(Math.abs(one! - other!)).toBeLessThan(2)
+})
+
+/** Goes on until the lids are shut as far as they go. */
+const blinks = (face: Face) => {
+  for (let i = 0; i < 60; i++) life.live(1 / 30, { at: LOOKED_AT, face })
+  for (let i = 0; i < 900; i++) {
+    life.live(1 / 60, { at: LOOKED_AT, face })
+    if (LIDS.shut.value > HELD[face].shut - 0.001) return
+  }
+  throw new Error('it never blinked')
+}
+
+/** The two edges of the lids of an eye as they stand: how far apart, straight up, at every point of the lower one that is not in a corner. */
+const apart = (k: number) => {
+  const { center, upper, lower } = figure.file.eyes[k]!
+  const [now, rest] = [figure.surfaces()[0]!, figure.rest()]
+  const at = (from: ArrayLike<number>, i: number) => [0, 1, 2].map((c) => from[i * 3 + c]!) as [number, number, number]
+  const edge = (points: typeof upper) =>
+    points.map((point) => {
+      let [best, near] = [0, Infinity]
+      for (let i = 0; i < rest.length / 3; i++) {
+        const [x, y, z] = at(rest, i)
+        const far = Math.hypot(x - point[0], y - point[1], z - point[2])
+        if (far < near) [best, near] = [i, far]
+      }
+      return at(now, best)
+    })
+  const over = edge(upper).sort((a, b) => a[0] - b[0])
+  return edge(lower)
+    .filter(([x]) => Math.abs(x - center[0]) < 0.9)
+    .map(([x, y]) => {
+      const next = Math.max(1, over.findIndex((p) => p[0] >= x))
+      const [a, b] = [over[next - 1]!, over[next]!]
+      return a[1] + ((x - a[0]) / (b[0] - a[0] || 1)) * (b[1] - a[1]) - y
+    })
+}
+
+it.each(CHOICES.face)('shuts its eyes: %s', (face) => {
+  blinks(face)
+  // Less than a millimetre between them, where the lashes are; a cheek that is pushed up takes the lower one behind the upper.
+  const gaps = [...apart(0), ...apart(1)]
+  expect(Math.max(...gaps)).toBeLessThan(0.1)
+  expect(Math.min(...gaps)).toBeGreaterThan(-0.2)
+})
+
+it('lets its lashes hang when its eyes are shut, with more of them than one can tell apart when they are open', () => {
+  const more = figure.root.children.at(-1) as THREE.Mesh
+  life.pose('calm', LOOKED_AT)
+  const awake = lashes()
+  expect(more.visible).toBe(false)
+  expect(LIDS.shut.value).toBe(0)
+  expect(Math.max(...awake.map(({ gone }) => gone))).toBeLessThan(0.01)
+  expect(Math.max(...awake.map(({ turned }) => turned))).toBeLessThan(1)
+
+  blinks('calm')
+  expect(more.visible).toBe(true)
+  const { points, mesh } = figure.tufts.lashes
+  const now = (mesh.geometry.attributes.root as THREE.InterleavedBufferAttribute).data.array
+  // Those of the upper lids have come down with them; every one of these points down and forward.
+  const fell = lashes().flatMap(({ gone }, hair) => (gone > 0.35 ? [hair * 9] : []))
+  expect(fell.length).toBeGreaterThan(points.length / 9 / 3)
+  for (const i of fell) {
+    expect(now[i + 7]!).toBeLessThan(now[i + 1]!)
+    expect(now[i + 8]!).toBeGreaterThan(now[i + 2]!)
+  }
 })
 
 it.each(['open', 'laugh', 'tongue'] as const)('keeps its neck in the collar, and its chin going down over it: %s', (face) => {

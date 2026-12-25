@@ -1,6 +1,6 @@
 # The second file of the head: how it blinks and looks up and down, the expressions of the photographs, and the mouth they open. Everything in steps from the face at rest.
 import json, struct, gzip, sys, time
-from showfit import *; import pack; from rast import raster; from scipy.spatial import cKDTree; from scipy.sparse import csr_matrix; from free import path,l
+from showfit import *; import pack; from scipy.spatial import cKDTree; from scipy.sparse import csr_matrix; from free import path,l
 smooth=lambda a,b,x:np.clip((x-a)/(b-a),0,1)**2*(3-2*np.clip((x-a)/(b-a),0,1)); BUILT=np.load('w/built.npz'); LL=np.load('w/living.npz',allow_pickle=True); eyes=EY
 MSH=np.concatenate([SM,GF,TF]).astype(np.int64); HD=tri(F4[:11144]).astype(np.int64); ALL=np.concatenate([HD,MSH])
 # ---- the teeth stand side by side, on an arch as wide as the photographs show it
@@ -61,7 +61,7 @@ def open_(X,S=700):
         u=np.array([0,1,0.]) if abs(d[1])<.9 else np.array([1,0,0.]); r=np.cross(u,d); r/=np.linalg.norm(r); R_=np.stack([r,np.cross(d,r),d]); V=(X-c)@R_.T; P=np.stack([S/2+V[:,0]*s,S/2-V[:,1]*s],-1); *_,Z=raster(P,-V[:,2],ALL,S,S); w=N@d; j=np.clip((P+N@R_[:2].T*[1.5,-1.5]).astype(int),0,S-1); got+=np.where((w>0)&(-V[:,2]<Z[j[:,1],j[:,0]]+.14),w,0); all_+=np.clip(w,0,None)
     return got/np.maximum(all_,1e-6)
 if __name__=='__main__':
-    t0=time.time(); rest=open_(G); AO={k:open_(G+X) for k,X in FACES.items()}; print('sky',round(time.time()-t0,1)); np.savez('w/composed.npz',rest=rest,**{'x_'+k:v for k,v in FACES.items()},**{'a_'+k:v for k,v in AO.items()},**{'l_'+k:v for k,v in LIFE.items()},TG=TG)
+    t0=time.time(); rest=open_(G); AO={k:open_(G+X) for k,X in FACES.items()}; AO['shut']=open_(G+LIFE['eyeBlink_L']+LIFE['eyeBlink_R']); print('sky',round(time.time()-t0,1)); np.savez('w/composed.npz',rest=rest,**{'x_'+k:v for k,v in FACES.items()},**{'a_'+k:v for k,v in AO.items()},**{'l_'+k:v for k,v in LIFE.items()},TG=TG)
 
     # ---- one file, in the head's own way of writing (build.py)
     MX=csr_matrix((BUILT['md'],BUILT['mi'],BUILT['mp']),shape=(len(BUILT['P']),11248)); P=BUILT['P']; idx=BUILT['idx']; LOOK=BUILT['LOOK'][:,0]; head={'low':[0,0,0],'span':1,'arrays':{}}; blob=b''; sizes={}
@@ -73,7 +73,7 @@ if __name__=='__main__':
     U,inv=np.unique(MSH,return_inverse=True); tri_=inv.reshape(-1,3); tri_,old=pack.order(tri_,len(U)); U=U[old]; kind=np.where(U>=17039,1,np.where(np.isin(U,TG),2,np.where(U>=14062,3,0)))
     a0=MX@rest[:11248]
     for k in [*LIFE,*FACES]:
-        X=LIFE[k] if k in LIFE else FACES[k]; d=MX@X[:11248]; tone=np.zeros(len(d)) if k in LIFE else np.clip(LOOK*(MX@AO[k][:11248]+.03)/(a0+.03),0,1)-LOOK; table(k,np.c_[d/STEP,tone/TONE])
+        X=LIFE[k] if k in LIFE else FACES[k]; d=MX@X[:11248]; sky=AO.get('shut' if 'Blink' in k else k); tone=np.zeros(len(d)) if sky is None else (np.clip(LOOK*(MX@sky[:11248]+.03)/(a0+.03),0,1)-LOOK)*(np.abs(d).any(1) if k in LIFE else 1); table(k,np.c_[d/STEP,tone/TONE])
         if k in FACES: table('in_'+k,np.c_[X[U]/STEP,np.clip(AO[k][U],0,1)**.7/TONE])
     # the mouth: where it is, and its colours, measured against the skin's in the photographs
     at=np.load('w/atlas.npz')['face'].astype(float); uvof=dict(zip(HD[:len(tri(F4[FACE]))].reshape(-1),tri(T4[FACE]).reshape(-1))); lipc=np.median([at[int(2048-UV[uvof[i],1]*2048)-1,int(UV[uvof[i],0]*2048)] for i in np.array(path(l(60,61,62,63,64,65,66,67,60))) if i in uvof],0); print('the inside of the lips',lipc.round(3))
@@ -89,6 +89,21 @@ if __name__=='__main__':
             c=ci[kt.query(p,40)[1]]; v=P[idx[c]]; e1,e2=v[:,1]-v[:,0],v[:,2]-v[:,0]; n=np.cross(e1,e2); A=(n**2).sum(1)+1e-12; w=p-v[:,0]; b=np.clip((np.cross(w,e2)*n).sum(1)/A,0,1); g=np.clip((np.cross(e1,w)*n).sum(1)/A,0,1); o=np.maximum(b+g,1); b,g=b/o,g/o; dd=np.linalg.norm(w-b[:,None]*e1-g[:,None]*e2,axis=1); out.append(c[dd.argmin()])
         return np.array(out)
     for n in ('brows','lashes'): table(n+'On',on(BUILT[n]))
+    # how the lashes of the upper lids hang when it is down, root, bend and tip from the skin they stand in: longer than they look from ahead with the eye open, down and forward, fanned out to the temple, and sticking together by threes and fours.
+    # And more of them than one tells apart in an open eye, where they point at whoever looks: those are there only as far as it is shut
+    ls=BUILT['lashes'].reshape(-1,3,3)/65535*BUILT['span']+BUILT['low']; hang_=ls-ls[:,:1]; rng=np.random.default_rng(4); more=[]; tri3=lambda t,b:(P[idx[t]]*b[...,None]).sum(-2)
+    for e,sd in zip(eyes,'RL'):
+        c=np.array(e['center']); out=np.sign(c[0]); u,w=(cKDTree(np.array(e[k])).query(ls[:,0])[0] for k in ('upper','lower')); i=np.where((np.sign(ls[:,0,0])==out)&(u<w))[0]; az_=lambda q:np.arctan2(q[:,0]-c[0],q[:,2]-c[2])*out; edge=np.array(e['upper']); ea=az_(edge); o=np.argsort(ea); az=az_(ls[i,0]); far=ea.max()
+        n=95; am=np.sort(-.8+(far+.76)*rng.uniform(0,1,n)**.8); at_=np.stack([np.interp(am,ea[o],edge[o,k]) for k in range(3)],-1)+[0,.012,.012]; tr=on(np.concatenate([at_]*3,1).reshape(n,3,3).__sub__(BUILT['low'])/BUILT['span']*65535); T3=P[idx[tr]]; e1,e2=T3[:,1]-T3[:,0],T3[:,2]-T3[:,0]; nn=np.cross(e1,e2); A=(nn**2).sum(1)+1e-12; w0=at_-T3[:,0]; b=np.clip((np.cross(w0,e2)*nn).sum(1)/A,0,1); g=np.clip((np.cross(e1,w0)*nn).sum(1)/A,0,1); s_=np.maximum(b+g,1); b,g=b/s_,g/s_
+        al=np.r_[az,am]; size=np.r_[np.linalg.norm(hang_[i,2],axis=-1)*1.4,rng.uniform(.5,.86,n)]*np.interp(al,[-1.1,-.6,-.1,.5],[.5,.72,1,1.05]); size=np.clip(size,.3,.95)*rng.uniform(.88,1.06,len(al)); o=np.argsort(al); a=al[o]; own=a*.42+.05+rng.normal(0,.09,len(a)); lock=np.repeat(np.arange(len(a)),rng.integers(3,9,len(a)))[:len(a)]; to=np.array([own[lock==k].mean() for k in lock]); mid_=np.array([a[lock==k].mean() for k in lock]); L_=size[o]
+        way=lambda yaw,f:(lambda v:v/np.linalg.norm(v,axis=1,keepdims=True)*[out,1,1])(np.stack([np.sin(yaw),np.full(len(yaw),np.tan(f)),np.cos(yaw)],-1)); root=np.stack([np.sin(a)*out,np.full(len(a),-.05),np.cos(a)],-1)*.1; bend=root+way(own,-.72)*(L_*.5)[:,None]; tip=bend+way(to*.7+own*.3-(a-mid_)*1.5/L_,-1.)*(L_*.5)[:,None]; H=np.zeros((len(al),3,3)); H[o]=np.stack([root,bend,tip],1); hang_[i]=H[:len(i)]; more.append(np.c_[tr,b*1000,g*1000,H[len(i):].reshape(-1,9)/STEP])
+    table('lashesShut',hang_.reshape(-1,9)/STEP); table('lashesMore',np.concatenate(more))
+    # the skin that shows the picture of the shut lids when they are: which corners, where in the picture (one eye over the other), and how much
+    from living import FLAT,FLAT_UP; laid=[]
+    for k,(e,sd) in enumerate(zip(eyes,'RL')):
+        go=MX@LIFE['eyeBlink_'+sd][:11248]; q=P+go-np.array(e['center']); az,el,r_=np.degrees(np.arctan2(q[:,0],q[:,2])),np.degrees(np.arctan2(q[:,1],np.hypot(q[:,0],q[:,2]))),np.linalg.norm(q,axis=1); lo_=np.array(e['lower']); up_=np.array(e['upper']); q0=P-np.array(e['center']); az0=np.degrees(np.arctan2(q0[:,0],q0[:,2])); edge=lambda v:(lambda w:np.interp(az0,*(lambda a,h:(a[np.argsort(a)],h[np.argsort(a)]))(np.degrees(np.arctan2(w[:,0],w[:,2])),w[:,1])))(v-np.array(e['center']))
+        over_=q0[:,1]>=np.maximum(np.minimum(edge(up_),9),(edge(up_)+edge(lo_))/2)-.004; inner=az*(1 if sd=='R' else -1); much=over_*smooth(.02,.11,np.linalg.norm(go,axis=1))*smooth(64,54,inner)*np.maximum(smooth(2.3,1.9,r_),smooth(50,36,inner))*smooth(-70,-58,inner)*(q[:,2]>-.3)*(r_<4.5); i=np.unique(idx[(much[idx]>.004).any(1)]); laid.append(np.c_[i,(az[i]-FLAT[sd][0])/(FLAT[sd][1]-FLAT[sd][0])*32767,(k+(FLAT_UP[1]-el[i])/(FLAT_UP[1]-FLAT_UP[0]))/2*32767,much[i]*32767])
+    laid=np.concatenate(laid); laid[:,1:]=laid[:,1:].clip(0,32767); table('lidsLaid',laid); print('skin under the picture of the lids',len(laid))
     kv=cKDTree(P); table('lids',kv.query(np.concatenate([np.array(e[k]) for e in eyes for k in ('upper','lower')]))[1]); head['step']=STEP; head['tone']=TONE
     print(sizes); h_=json.dumps(head,separators=(',',':')).encode(); out=struct.pack('<I',len(h_))+h_+blob; z=gzip.compress(out,9,mtime=0); open('w/faces.bin.gz','wb').write(z); print('file',len(out)//1024,'KB, packed',len(z)//1024,'KB; mouth corners',len(U),'triangles',len(tri_))
     import shutil; shutil.copy('w/faces.bin.gz','../../src/assets/men/faces.bin.gz')
