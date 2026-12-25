@@ -2061,6 +2061,9 @@ with reduced motion it is done at once, and a hand that waves is only held up. "
 `alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
 Long hair costs a card twice what short hair does, so after a new choice the picture may give up pixels for frames, and gets them back when it can (`PerformanceMonitor` in `MenScene.tsx`).
 
+**Something at its eye.** A pointer that gets near an eye, or a finger on the glass, might get into it (`shy` in `menLife.ts`). It narrows its eyes from five centimetres on, shuts them at two, or sooner when it comes fast,
+and shies away with its brows down and its cheeks up (`wince` in `tools/portrait/faces.py`). They stay shut as long as it is there, open only when it is clearly farther off than where they shut, and slower than they shut. What a hand holds, a hat or glasses, does not frighten it.
+
 **Talking.** One button begins a conversation and ends it; nothing in between is pressed. The visitor speaks, and when they stop they are answered, aloud, with lips that say it.
 What hears, thinks and speaks is a small server of its own (`server/voice/README.md`), for no browser can do that in Uzbek; the page has the ears and the face.
 

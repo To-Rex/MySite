@@ -50,6 +50,8 @@ stick(FACES['tongue'])
 # the tongue lies on the floor of an open mouth, and is seen behind the teeth of a laugh
 for k,a in (('open',.35),('laugh',.55)): X=FACES[k]; X[TG,1]+=a*smooth(4,9,G[TG,2])
 LIFE={k:D[NM.index(k)] for k in ('eyeBlink_L','eyeBlink_R','eyeHalf_L','eyeHalf_R')}; LIFE['up']=D[NM.index('eyeLookUp_L')]+D[NM.index('eyeLookUp_R')]; LIFE['down']=D[NM.index('eyeLookDown_L')]+D[NM.index('eyeLookDown_R')]; LIFE['brows']=made(add={'browInnerUp':.5,'browOuterUp':.6})
+# something is about to get into its eyes: all that is round them goes together. The edges of the lids stay where they are, for they are shut on each other then, and so are the lips
+lipline=G[np.array(path(l(60,61,62,63,64,65,66,67,60)))]; LIFE['wince']=made(add={'browDown':1.,'cheekSquint':1.,'noseSneer':.6}); LIFE['wince'][:9409]*=(smooth(.12,1.1,farlid)*smooth(.7,2.4,cKDTree(lipline).query(G[:9409])[0]))[:,None]; LIFE['wince'][9409:]=0; LIFE['wince']+=made(add={'mouthPress':.45,'mouthDimple':.3})
 # ---- how open to the room each place is, in each expression
 def dirs(n): i=np.arange(n)+.5; ph=np.arccos(1-2*i/n); th=np.pi*(1+5**.5)*i; return np.stack([np.cos(th)*np.sin(ph),np.cos(ph),np.sin(th)*np.sin(ph)],-1)
 DD=dirs(160); DD=DD[DD[:,2]>-.45]
@@ -61,7 +63,7 @@ def open_(X,S=700):
         u=np.array([0,1,0.]) if abs(d[1])<.9 else np.array([1,0,0.]); r=np.cross(u,d); r/=np.linalg.norm(r); R_=np.stack([r,np.cross(d,r),d]); V=(X-c)@R_.T; P=np.stack([S/2+V[:,0]*s,S/2-V[:,1]*s],-1); *_,Z=raster(P,-V[:,2],ALL,S,S); w=N@d; j=np.clip((P+N@R_[:2].T*[1.5,-1.5]).astype(int),0,S-1); got+=np.where((w>0)&(-V[:,2]<Z[j[:,1],j[:,0]]+.14),w,0); all_+=np.clip(w,0,None)
     return got/np.maximum(all_,1e-6)
 if __name__=='__main__':
-    t0=time.time(); rest=open_(G); AO={k:open_(G+X) for k,X in FACES.items()}; AO['shut']=open_(G+LIFE['eyeBlink_L']+LIFE['eyeBlink_R']); print('sky',round(time.time()-t0,1)); np.savez('w/composed.npz',rest=rest,**{'x_'+k:v for k,v in FACES.items()},**{'a_'+k:v for k,v in AO.items()},**{'l_'+k:v for k,v in LIFE.items()},TG=TG)
+    t0=time.time(); rest=open_(G); AO={k:open_(G+X) for k,X in FACES.items()}; AO['shut']=open_(G+LIFE['eyeBlink_L']+LIFE['eyeBlink_R']); AO['wince']=open_(G+LIFE['wince']); print('sky',round(time.time()-t0,1)); np.savez('w/composed.npz',rest=rest,**{'x_'+k:v for k,v in FACES.items()},**{'a_'+k:v for k,v in AO.items()},**{'l_'+k:v for k,v in LIFE.items()},TG=TG)
 
     # ---- one file, in the head's own way of writing (build.py)
     MX=csr_matrix((BUILT['md'],BUILT['mi'],BUILT['mp']),shape=(len(BUILT['P']),11248)); P=BUILT['P']; idx=BUILT['idx']; LOOK=BUILT['LOOK'][:,0]; head={'low':[0,0,0],'span':1,'arrays':{}}; blob=b''; sizes={}

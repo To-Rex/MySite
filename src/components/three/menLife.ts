@@ -23,8 +23,8 @@ const FACES = CHOICES.face
 type Made = Exclude<Face, 'calm'>
 const EYES = ['eyeBlink_L', 'eyeBlink_R', 'eyeHalf_L', 'eyeHalf_R', 'up', 'down'] as const
 const MADE = FACES.filter((face): face is Made => face !== 'calm')
-type Shape = (typeof EYES)[number] | 'brows' | Made
-const SHAPES: Shape[] = [...EYES, 'brows', ...MADE]
+type Shape = (typeof EYES)[number] | 'brows' | 'wince' | Made
+const SHAPES: Shape[] = [...EYES, 'brows', 'wince', ...MADE]
 type Part = Shape | `in_${Made}` | 'mouth' | 'mouthTone' | 'mouthIndex' | 'wall' | 'browsOn' | 'lashesOn' | 'lashesShut' | 'lashesMore' | 'lids' | 'lidsLaid'
 type Weights = Partial<Record<Shape | Face | keyof Mouth, number>>
 
@@ -57,6 +57,14 @@ const TALKING: Record<Face, [Face, number]> = {
   tongue: ['tongue', 0],
   stern: ['stern', 0.8],
 }
+
+/**
+ * What comes at an eye, in centimetres from the middle of its lids: nearer than the first they are shut, farther than
+ * the second they are open again, and up to the third it is wary of it, with its eyes narrowed.
+ */
+const POKED = [2.1, 3.3, 5] as const
+/** So many seconds ahead it sees it coming. */
+const SEES = 0.09
 
 /** A surface that changes its shape, with the light on it. */
 class Flesh {
@@ -485,6 +493,8 @@ export interface Watcher {
   /** What there is to look at: whoever looks, or what they point to. */
   at: THREE.Vector3
   face: Face
+  /** The line along which something is held out at it: a pointer, or a finger. */
+  poke?: THREE.Ray | null
 }
 
 export interface Life {
@@ -574,6 +584,8 @@ export async function createLife(figure: Figure): Promise<Life> {
   const eyes = { x: 0, y: AHEAD }
   const head = { x: 0, y: 0, roll: 0 }
   const lift = { value: 0, to: 0, in: 4 }
+  /** Something is about to get into its eye: how far that is and was, how far the lids are down for it, how much it shies away, and to which side. */
+  const flinch = { far: Infinity, for: 0, shut: 0, much: 0, side: 0 }
   /** What it does in a conversation: how far it is with whoever speaks, how deep in thought, and how much weight there is on the word it is saying. */
   const manner = { with: 0, thought: 0, word: 0, usual: 0, nod: 0, yes: 0, state: voiceNow().state }
   const lips = Object.fromEntries(POSES.map((pose) => [pose, 0])) as Mouth
@@ -612,7 +624,7 @@ export async function createLife(figure: Figure): Promise<Life> {
     hairs.forEach((hair) => hair.follow(down))
     lashes.visible = down > 0.02
     // A smile with the lips closed folds the cheeks half as much as one that shows the teeth.
-    FOLDS.folded.value.set(much.broad + much.smile * 0.45, much.laugh, much.bared)
+    FOLDS.folded.value.set(much.broad + much.smile * 0.45, much.laugh, Math.min(1, much.bared + 0.45 * flinch.much))
     looks.forEach((look) => look.tell())
     return true
   }
@@ -652,10 +664,43 @@ export async function createLife(figure: Figure): Promise<Life> {
   }
   let spoke = false
 
+  /** How far the line passes from the nearer eye, of those that can be seen along it. */
+  const passes = ({ origin, direction }: THREE.Ray) => {
+    let nearest = Infinity
+    for (const { center } of figure.file.eyes) {
+      const front = aim.set(center[0], center[1], center[2] + 1.5).applyMatrix4(nod).sub(origin)
+      const along = front.dot(direction)
+      // From the side the farther eye is behind the nose, and from behind there is neither.
+      if (FORWARD.dot(direction) > -0.1 || along <= 0) continue
+      const far = Math.sqrt(Math.max(0, front.lengthSq() - along * along))
+      if (far >= nearest) continue
+      nearest = far
+      flinch.side = finite(origin.x + direction.x * along) > 0 ? 1 : -1
+    }
+    return finite(nearest, Infinity)
+  }
+
+  /** Shuts its eyes before something gets in, shies away from it, and trusts it again only by and by. */
+  const shy = (dt: number, poke: THREE.Ray | null | undefined) => {
+    const far = poke ? passes(poke) : Infinity
+    const [near, clear, wary] = POKED
+    const coming = dt > 0 && flinch.far < Infinity ? Math.min(0, (far - flinch.far) / dt) * SEES : 0
+    flinch.far = far
+    if (far < wary && far + coming < near) flinch.for = 0.14
+    else if (far > clear) flinch.for -= dt
+    const threat = flinch.for > 0 ? 1 : 0
+    const squint = 0.34 * (1 - THREE.MathUtils.smoothstep(far, near, wary))
+    const lid = Math.max(threat, squint)
+    flinch.shut += (lid - flinch.shut) * (1 - Math.exp(-dt * (lid > flinch.shut ? 34 : 5.5)))
+    const shies = threat || squint
+    flinch.much += (shies - flinch.much) * (1 - Math.exp(-dt * (shies > flinch.much ? 15 : 3)))
+    if (flinch.shut < 0.002) flinch.shut = 0
+  }
+
   /** The lids go with an eye that looks up or down, as far as they are open. */
   const lidded = (open: number) => ({ up: Math.max(0, (eyes.y - LEVEL) / 0.36) * open, down: Math.max(0, (LEVEL - eyes.y) / 0.5) * open })
 
-  const live = (delta: number, { at, face }: Watcher): boolean => {
+  const live = (delta: number, { at, face, poke }: Watcher): boolean => {
     const dt = finite(Math.min(Math.max(delta, 0), 0.25), 0)
     clock += dt
 
@@ -689,7 +734,9 @@ export async function createLife(figure: Figure): Promise<Life> {
     head.x += (yaw * 0.42 + Math.sin(clock * 0.31) * 0.016 + Math.sin(clock * 0.83 + 1) * (0.006 + 0.05 * word) + 0.07 * thought - head.x) * slow
     head.y += (pitch * 0.4 - held.pitch + Math.sin(clock * 0.43 + 2) * 0.01 + 0.035 * thought - 0.025 * heeds - head.y) * slow
     head.roll += (held.roll + Math.sin(clock * 0.37 + 4) * (0.012 + 0.03 * word) + 0.035 * heeds - 0.02 * thought - head.roll) * slow
-    euler.set(finite(nods - head.y), finite(head.x), finite(head.roll))
+    shy(dt, poke)
+    const away = flinch.much * flinch.side
+    euler.set(finite(nods - head.y - 0.05 * flinch.much), finite(head.x - 0.07 * away), finite(head.roll + 0.03 * away))
     nod.makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
     // The rest of the way is for the eyes, which are in the head: where the place is for them, as that stands now.
     const [side, height] = way(aim.copy(at).applyMatrix4(turn.copy(nod).invert()).sub(EYES_AT))
@@ -713,7 +760,7 @@ export async function createLife(figure: Figure): Promise<Life> {
       shut = t < 0.075 ? ease(t / 0.075) : t < 0.11 ? 1 : t < 0.29 ? 1 - ease((t - 0.11) / 0.18) : 0
       if (t >= 0.29) Object.assign(blink, { at: -1, in: Math.random() < 0.12 ? 0.12 : between(2, 6.5) })
     }
-    shut *= held.shut
+    shut = Math.max(shut, flinch.shut) * held.shut
 
     // The brows are never quite still.
     if ((lift.in -= dt) < 0) Object.assign(lift, { in: between(1.5, 6), to: Math.random() < 0.3 ? between(0.1, 0.28) : between(-0.04, 0.06) })
@@ -724,7 +771,7 @@ export async function createLife(figure: Figure): Promise<Life> {
     MOVE.breath.value = finite(breath < 0.4 ? ease(breath / 0.4) : breath < 0.88 ? 1 - ease((breath - 0.4) / 0.48) : 0, 0)
 
     const half = 4 * shut * (1 - shut)
-    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, ...lidded(1 - shut), brows: lift.value + 2.4 * nods + 0.14 * thought + 0.08 * heeds, ...much, ...lips }
+    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, ...lidded(1 - shut), brows: (lift.value + 2.4 * nods + 0.14 * thought + 0.08 * heeds) * (1 - flinch.much), wince: flinch.much, ...much, ...lips }
     shape(weights)
     if (changed) {
       within()

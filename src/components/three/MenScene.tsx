@@ -88,6 +88,8 @@ function levelAt(distance: number, views: Record<MenChoice['view'], View>) {
 }
 
 const ON_GLASS = new THREE.Vector3()
+const ON_SCREEN = new THREE.Vector2()
+const POKE = new THREE.Raycaster()
 
 /** Every lamp's shadow at once. */
 const ALL = Infinity
@@ -188,6 +190,28 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
   }, [figure, shown, tier, onHold, get])
   const whole = useRef(false)
   const pointed = useRef({ x: 0, y: 0, for: 0, at: new THREE.Vector3() })
+  /** Where a finger is on the glass. */
+  const finger = useRef<{ nx: number; ny: number } | null>(null)
+  useEffect(() => {
+    const stage = get().gl.domElement
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && e.isPrimary) finger.current = { nx: (e.clientX / window.innerWidth) * 2 - 1, ny: 1 - (e.clientY / window.innerHeight) * 2 }
+    }
+    const moved = (e: PointerEvent) => finger.current && down(e)
+    const up = (e: PointerEvent) => {
+      if (e.isPrimary) finger.current = null
+    }
+    stage.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', moved)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => {
+      stage.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', moved)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+  }, [get])
   useFrame(({ camera, gl, scene }, delta) => {
     const lamps = scene.children.filter((it): it is THREE.DirectionalLight => it instanceof THREE.DirectionalLight && it.castShadow)
     // From near the shadows are the head's and the shoulders'; from farther they are all of the person's, and coarser.
@@ -216,8 +240,12 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
         last.at.lerp(ON_GLASS.set(last.x, last.y, z).unproject(camera), 0.43)
       }
       // What is in a hand, or flies, is looked at before that.
-      if (touch.current?.seen) last.at.copy(touch.current.seen)
-      if (life.live(delta, { at: last.at, face: menFace() })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
+      const seen = touch.current?.seen
+      if (seen) last.at.copy(seen)
+      // A pointer or a finger that gets near its eyes might get into them.
+      const by = finger.current ?? (pointer.active && pointer.inside && !pointer.isTouch ? pointer : null)
+      if (by) POKE.setFromCamera(ON_SCREEN.set(by.nx, by.ny), camera)
+      if (life.live(delta, { at: last.at, face: menFace(), poke: by && !seen ? POKE.ray : null })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
     }
     if (touch.current?.live(delta, posed)) SHADOWS.due = posed ? ALL : Math.max(SHADOWS.due, lamps.length)
     // The shadows of what changes: one lamp's each frame in turn, for all of them at once are the most this scene can ask.

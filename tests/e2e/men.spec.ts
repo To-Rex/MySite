@@ -157,8 +157,8 @@ test('a hat is pushed about, taken off and thrown away by hand, and beside it a 
   await expect.poll(async () => apart(page, sits, await cap())).toBeGreaterThan(2)
   expect(await apart(page, was, await jaw())).toBeLessThan(2)
   await expect(which('Cap')).toBeChecked()
-  // Lifted off it.
-  await drag(page, [0, 10], [-9, 16.5])
+  // Lifted off it, and well away: where it only just comes off it goes back on.
+  await drag(page, [0, 10], [-12, 17])
   await expect(which('None')).toBeChecked()
   await expect.poll(async () => apart(page, bare, await head())).toBeLessThan(2)
   // Put on again, and thrown.

@@ -198,3 +198,43 @@ it('has a mouth to talk with: its own corners, a jaw that takes the lower teeth 
   // Nobody sees in between lips that are pressed together.
   expect(Math.max(...teeth.map((i) => shapes.press![1][i * 4 + 3]!)) / 250).toBeLessThan(0.3)
 })
+
+/** Something is held out at it, so far to the side of the middle of its left eye and so far under it. */
+const poke = (aside: number, under: number, seconds: number, from: readonly [number, number, number] = [0, 4, 59]) => {
+  const at = new THREE.Vector3(...from)
+  const [eye] = figure.file.eyes.filter(({ center }) => center[0] > 0)
+  const to = new THREE.Vector3(eye!.center[0] + aside, eye!.center[1] - under, eye!.center[2] + 1.5)
+  const poke = new THREE.Ray(at, to.applyMatrix4(MOVE.nod.value).sub(at).normalize())
+  for (let i = 0; i < seconds * 60; i++) life.live(1 / 60, { at, face: 'calm', poke })
+  return LIDS.shut.value
+}
+
+it('shuts its eyes before something gets into them, and opens them when it has gone', () => {
+  // Let any blink pass, and then hold no breath: none is due for two seconds after one.
+  const settled = () => {
+    lookAt(0, 4, 59)
+    return LIDS.shut.value
+  }
+  expect(settled()).toBeLessThan(0.05)
+  expect(poke(0, 0.3, 0.15)).toBeGreaterThan(0.95)
+  // For as long as it is there.
+  expect(poke(0, 0.3, 4)).toBeGreaterThan(0.99)
+  // A little off is still too near to look.
+  expect(poke(1.5, 2, 0.5)).toBeGreaterThan(0.9)
+  poke(0, 12, 1)
+  expect(settled()).toBeLessThan(0.05)
+})
+
+it('narrows them at what is near, and does not mind what is at its chin or behind it', () => {
+  lookAt(0, 4, 59)
+  poke(0, 9, 0.1)
+  expect(LIDS.shut.value).toBeLessThan(0.05)
+  // Led there slowly: whatever comes fast is not waited for.
+  for (let under = 9; under > 3.6; under -= 0.1) poke(0, under, 1 / 60)
+  const wary = poke(0, 3.6, 0.3)
+  expect(wary).toBeGreaterThan(0.08)
+  expect(wary).toBeLessThan(0.4)
+  poke(0, 12, 1)
+  lookAt(0, 4, 59)
+  expect(poke(0, 0, 0.3, [0, 4, -60])).toBeLessThan(0.05)
+})
