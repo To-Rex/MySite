@@ -70,7 +70,7 @@ WORN='jumper tshirt polo shirt stripe hoodie rib cable jacket puffer coat suit d
 $PY skinpic.py
 $PY build.py
 
-echo '== what moves: the shapes on this head, the eyes shut as in photographs 36 to 42, the faces of 25 to 35, the folds they make'
+echo '== what moves: the shapes on this head, the eyes shut as in photographs 36 to 42, the faces of 25 to 35, the mouth when it talks, the folds they make'
 export PYTHONPATH=$PWD:$PWD/shut
 $MP scores.py
 $MP shut/points.py
@@ -83,4 +83,5 @@ $PY living.py
 $PY shut/picture.py
 $PY fitface.py
 $PY faces.py
+$PY speech.py
 $PY folds.py

@@ -274,6 +274,21 @@ export const en: Dictionary = {
     redo: 'Bring back what I chose',
     hide: 'Hide',
     show: 'Change the look',
+    talk: {
+      start: 'Talk to me',
+      stop: 'End',
+      note: 'An AI answers, in a synthetic voice and in Uzbek. Your voice is not stored; your words go to an AI service as text, for the answer.',
+      calling: 'Connecting…',
+      listening: 'Listening, go ahead (in Uzbek)',
+      thinking: 'Thinking…',
+      trouble: {
+        denied: 'The microphone was not allowed. Allow it in the browser’s settings.',
+        deaf: 'No microphone was found, or it was unplugged.',
+        away: 'No connection just now. Try again in a while.',
+        busy: 'I am talking with others just now. Try again in a while.',
+        long: 'Nobody said anything, so the conversation has ended.',
+      },
+    },
     toneNote: 'An average of published measurements: every country has people of every tone.',
     hands: {
       name: 'By hand',

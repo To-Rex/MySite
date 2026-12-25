@@ -274,6 +274,21 @@ export const de: Dictionary = {
     redo: 'Meine Auswahl zurückholen',
     hide: 'Ausblenden',
     show: 'Aussehen ändern',
+    talk: {
+      start: 'Mit mir reden',
+      stop: 'Beenden',
+      note: 'Es antwortet eine KI, mit künstlicher Stimme und auf Usbekisch. Ihre Stimme wird nicht gespeichert; Ihre Worte gehen für die Antwort als Text an einen KI-Dienst.',
+      calling: 'Verbinden…',
+      listening: 'Ich höre zu (auf Usbekisch)',
+      thinking: 'Ich denke nach…',
+      trouble: {
+        denied: 'Das Mikrofon wurde nicht erlaubt. Erlauben Sie es in den Einstellungen des Browsers.',
+        deaf: 'Kein Mikrofon gefunden, oder es wurde getrennt.',
+        away: 'Gerade keine Verbindung. Bitte später noch einmal versuchen.',
+        busy: 'Ich rede gerade mit anderen. Bitte später noch einmal versuchen.',
+        long: 'Niemand hat etwas gesagt, das Gespräch ist beendet.',
+      },
+    },
     toneNote: 'Ein Mittelwert aus veröffentlichten Messungen: In jedem Land leben Menschen mit jedem Hautton.',
     hands: {
       name: 'Von Hand',

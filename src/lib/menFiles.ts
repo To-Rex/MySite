@@ -3,6 +3,7 @@ import foldsUrl from '@/assets/men/folds.webp'
 import headUrl from '@/assets/men/head.bin.gz?url'
 import lidsUrl from '@/assets/men/lids.webp'
 import skinUrl from '@/assets/men/skin.webp'
+import speechUrl from '@/assets/men/speech.bin.gz?url'
 import type { Choosable } from '@/lib/men'
 
 /**
@@ -66,6 +67,9 @@ async function later(url: string): Promise<Blob> {
 export const menFacesFile = () => later(facesUrl)
 export const menFoldsFile = () => later(foldsUrl)
 export const menLidsFile = () => later(lidsUrl)
+
+/** What the mouth does when it talks: asked for when a conversation begins. */
+export const menSpeechFile = () => later(speechUrl)
 
 /** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. */
 const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url', import: 'default' })

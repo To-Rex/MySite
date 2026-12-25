@@ -25,7 +25,9 @@ function parse(file: string): ts.SourceFile {
 
 /** Local specifiers resolve to a file; anything else is a package and stays a name. */
 function resolveLocal(from: string, specifier: string): string | null {
-  const base = specifier.startsWith('@/') ? join(SRC, specifier.slice(2)) : specifier.startsWith('.') ? resolve(dirname(from), specifier) : null
+  // What comes after a question mark is how the file is wanted, as an address or a worker.
+  const [path] = specifier.split('?') as [string]
+  const base = path.startsWith('@/') ? join(SRC, path.slice(2)) : path.startsWith('.') ? resolve(dirname(from), path) : null
   if (!base) return null
   for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')]) {
     if (existsSync(candidate) && statSync(candidate).isFile()) return candidate

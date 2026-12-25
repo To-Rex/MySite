@@ -41,3 +41,12 @@ CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/): "running shoes 01" by 
 
 CC BY (its author names no version; https://creativecommons.org/licenses/by/4.0/): "male coveralls 1" by Elvaerwyn. Changed:
 recoloured, its badge and its label taken off.
+
+------------------------------------------------------------------------------
+
+The voice is synthetic and not that of the person shown: voice "m1" of Gapiring by Gapi (https://gapi.uz), an adaptation of
+Kyutai Pocket TTS (https://huggingface.co/kyutai/pocket-tts), under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Unchanged.
+
+What a visitor says is made out by tinyasr (https://github.com/dkaraush/tinyasr), GPL-3.0-or-later, on a server whose
+source is https://github.com/To-Rex/MySite/tree/main/server/voice.

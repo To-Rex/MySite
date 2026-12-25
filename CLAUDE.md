@@ -5,7 +5,8 @@ React 19 · Vite 7 · TypeScript strict · Tailwind 4 · three.js / R3F / drei �
 Everything 3D is procedural, and so is all the sound, with two exceptions: the long walk's cars are CC BY models
 other people made, or are made here from CC0 and CC BY photographs (`tools/car-models/photo/`). Both are prepared to
 one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic); and the portrait at `/men` is made
-from photographs of its subject (`tools/portrait/`, `src/assets/men/`), in clothes made from CC0 and CC BY models (`tools/portrait/wear/`, credited in `public/men-licence.txt`). **Those photographs are private: never commit them,
+from photographs of its subject (`tools/portrait/`, `src/assets/men/`), in clothes made from CC0 and CC BY models (`tools/portrait/wear/`, credited in `public/men-licence.txt`). It talks,
+in a CC BY voice that a server of its own makes (`server/voice/`, credited in the same file). **Those photographs are private: never commit them,
 nor send them anywhere.** The only other pictures are of the walk and the portrait themselves, shown
 until their scenes are ready (`src/assets/walk/`, `src/assets/men/still-*`) and on `/men`'s buttons (`src/assets/men/choice/`), all remade with `npm run stills`. There are no other model, texture or audio files.
 
@@ -54,6 +55,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | `404.html`, `NotFound*.tsx`, `notFound*.ts`, `lib/notFound.ts` | The 404 page |
 | `src/features/sound/*` | The 404 page → Sound · The extinction cinematic → Sound |
 | `men.html`, `Men*.tsx`, `three/men*.ts`, `lib/men.ts`, `lib/menFiles.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
+| `MenTalk.tsx`, `lib/voice.ts`, `lib/lips.ts`, `lib/listening.ts`, `lib/microphone.ts`, `tools/lips/`, `server/voice/` | The /men page (Talking) · `server/voice/README.md` |
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |
@@ -73,6 +75,7 @@ src/i18n         Dictionary type; oz (default, derived from uz by newLatin.ts) /
 src/sections     one file per page section
 src/components   ui, layout, cursor, loader, seo, three (all 3D)
 src/lib          module stores (pointer, spectacle, valley), helpers
+server/voice     what /men hears, thinks and says: Python, GPL, deployed by itself; `facts.txt` is a snapshot of the uz texts (`npx vitest run voiceFacts -u`)
 scripts          post-build: CSP headers, robots/sitemap, site URL resolution
 ```
 

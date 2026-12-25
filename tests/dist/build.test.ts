@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { site as identity } from '@/config/site'
 import { resolveSiteUrl } from '../../scripts/site-url.mjs'
 
 /**
@@ -109,7 +110,9 @@ describe('Content-Security-Policy', () => {
 
   it('allows exactly the remote origins the app talks to', () => {
     // blob: is not a remote origin: it is the car models' textures, read back by the model loader to be decoded off the main thread.
-    expect(directive('connect-src').split(' ').slice(1).sort()).toEqual(["'self'", 'blob:', 'https://api.github.com', 'https://github-contributions-api.jogruber.de'])
+    expect(directive('connect-src').split(' ').slice(1).sort()).toEqual(["'self'", 'blob:', 'https://api.github.com', 'https://github-contributions-api.jogruber.de', identity.voice].sort())
+    // Which the visitor's own voice goes to, once they have pressed the button for it.
+    expect(headers).toContain('microphone=(self)')
     // And no WebAssembly: nothing the site loads needs a decoder.
     expect(directive('script-src')).not.toContain('wasm-unsafe-eval')
     expect(directive('img-src')).toContain('https://avatars.githubusercontent.com')

@@ -56,7 +56,7 @@ class Ears:
         self.models = lib.tinyasr_load_file(str(folder / "uz.tzf").encode(), str(folder / "silero_vad.onnx").encode(), self.why, 512)
         if not self.models:
             raise RuntimeError(self.why.value.decode())
-        lib.tinyasr_set_threads(self.models, 2)
+        lib.tinyasr_set_threads(self.models, 1)
 
     def hear(self, sound: np.ndarray) -> str:
         """The words in it; none if there is no speech."""

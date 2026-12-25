@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { CHOICES, type Face } from '@/lib/men'
-import { menFacesFile, menFoldsFile, menLidsFile } from '@/lib/menFiles'
+import { POSES, type Mouth } from '@/lib/lips'
+import { menFacesFile, menFoldsFile, menLidsFile, menSpeechFile } from '@/lib/menFiles'
 import { finite } from '@/lib/scroll'
+import { mouthNow, voiceNow } from '@/lib/voice'
 import { EYES_AT, FOLDS, FORWARD, LIDS, LASHES, LOOKED_AT, VISITOR, lidPoints, lookAt, paint, still, strands, unpack, type Figure, type Grown, type Tables } from './menFigure'
 import type { Vec } from './menMath'
 import { MOVE, alive, fleshShade } from './menMove'
@@ -24,7 +26,7 @@ const MADE = FACES.filter((face): face is Made => face !== 'calm')
 type Shape = (typeof EYES)[number] | 'brows' | Made
 const SHAPES: Shape[] = [...EYES, 'brows', ...MADE]
 type Part = Shape | `in_${Made}` | 'mouth' | 'mouthTone' | 'mouthIndex' | 'wall' | 'browsOn' | 'lashesOn' | 'lashesShut' | 'lashesMore' | 'lids' | 'lidsLaid'
-type Weights = Partial<Record<Shape | Face, number>>
+type Weights = Partial<Record<Shape | Face | keyof Mouth, number>>
 
 interface LifeFile extends Tables<Part> {
   /** What one step of a shape's first three numbers is in centimetres, and one of the fourth in light. */
@@ -42,6 +44,18 @@ export const HELD: Record<Face, { shut: number; pitch: number; roll?: number }> 
   open: { shut: 1, pitch: -0.07 },
   tongue: { shut: 1, pitch: -0.07 },
   stern: { shut: 0.93, pitch: 0.07 },
+}
+
+/** How much of each is left in a conversation, for nobody talks with their mouth wide open; and one that is calm is a little glad of it. */
+const TALKING: Record<Face, [Face, number]> = {
+  calm: ['smile', 0.22],
+  smile: ['smile', 0.6],
+  broad: ['broad', 0.35],
+  laugh: ['laugh', 0.3],
+  bared: ['bared', 0.12],
+  open: ['open', 0],
+  tongue: ['tongue', 0],
+  stern: ['stern', 0.8],
 }
 
 /** A surface that changes its shape, with the light on it. */
@@ -560,6 +574,19 @@ export async function createLife(figure: Figure): Promise<Life> {
   const eyes = { x: 0, y: AHEAD }
   const head = { x: 0, y: 0, roll: 0 }
   const lift = { value: 0, to: 0, in: 4 }
+  /** What it does in a conversation: how far it is with whoever speaks, how deep in thought, and how much weight there is on the word it is saying. */
+  const manner = { with: 0, thought: 0, word: 0, usual: 0, nod: 0, yes: 0, state: voiceNow().state }
+  const lips = Object.fromEntries(POSES.map((pose) => [pose, 0])) as Mouth
+  let canSay = false
+  /** Without these it talks with its mouth shut; the next conversation asks for them again. */
+  const learnToTalk = async () => {
+    const file = await unpack<Tables<keyof Mouth | `in_${keyof Mouth}`>>(menSpeechFile())
+    for (const pose of POSES) {
+      skin.learn(pose, file.part(pose), collared)
+      mouth.learn(pose, file.part(`in_${pose}`))
+    }
+    canSay = true
+  }
   let clock = Math.random() * 100
   let drawnAs = ''
   const nod = MOVE.nod.value
@@ -590,10 +617,40 @@ export async function createLife(figure: Figure): Promise<Life> {
     return true
   }
   const looksKey = () => `${Math.round(eyes.x * 400)},${Math.round(eyes.y * 400)}`
-  const within = (weights: Weights) => {
-    teeth.visible = FACES.some((face) => face !== 'calm' && face !== 'smile' && face !== 'stern' && much[face] > 0.002)
-    if (teeth.visible) mouth.bend(weights)
+  const within = () => {
+    teeth.visible = FACES.some((face) => face !== 'calm' && face !== 'smile' && face !== 'stern' && much[face] > 0.002) || POSES.some((pose) => lips[pose] > 0.002)
+    if (teeth.visible) mouth.bend({ ...much, ...lips })
   }
+
+  /** Listens, thinks and says as the conversation goes. */
+  const converse = (dt: number) => {
+    const { state } = voiceNow()
+    if (state !== manner.state) {
+      if (manner.state === 'off' && !canSay) learnToTalk().catch((error: unknown) => console.warn(error))
+      // It has heard, and says so with a nod.
+      if (state === 'thinking') manner.yes = 0.34
+      manner.state = state
+    }
+    const towards = (value: number, to: number, haste: number) => value + (to - value) * (1 - Math.exp(-dt * haste))
+    manner.with = towards(manner.with, state === 'listening' ? 1 : 0, 2.2)
+    // Not at once: first it looks at whoever has asked.
+    manner.thought = towards(manner.thought, state === 'thinking' && manner.yes <= 0 ? 1 : 0, state === 'thinking' ? 3.5 : 7)
+    const said = mouthNow()
+    const loud = finite(said?.loud ?? 0)
+    manner.word = towards(manner.word, Math.min(1, loud * 5), loud * 5 > manner.word ? 14 : 5)
+    manner.usual = towards(manner.usual, manner.word, 0.9)
+    manner.yes -= dt
+    manner.nod = towards(manner.nod, Math.max(0, manner.word - manner.usual) * 0.075 + (manner.yes > 0.12 ? 0.075 : 0), 9)
+    let moving = false
+    for (const pose of POSES) {
+      const to = canSay ? finite(said?.mouth[pose] ?? 0) : 0
+      const next = towards(lips[pose], to, 42)
+      lips[pose] = to === 0 && next < 0.002 ? 0 : next
+      moving ||= lips[pose] > 0
+    }
+    return moving
+  }
+  let spoke = false
 
   /** The lids go with an eye that looks up or down, as far as they are open. */
   const lidded = (open: number) => ({ up: Math.max(0, (eyes.y - LEVEL) / 0.36) * open, down: Math.max(0, (LEVEL - eyes.y) / 0.5) * open })
@@ -602,10 +659,15 @@ export async function createLife(figure: Figure): Promise<Life> {
     const dt = finite(Math.min(Math.max(delta, 0), 0.25), 0)
     clock += dt
 
+    const speaks = converse(dt)
+    const talks = manner.state !== 'off'
+
     // The face goes over into the next one, the quicker the farther it has to go.
-    let changed = false
+    let changed = speaks || spoke
+    spoke = speaks
+    const [worn, share] = talks ? TALKING[face] : [face, 1]
     for (const name of FACES) {
-      const to = name === face ? 1 : 0
+      const to = worn === 'calm' ? (name === 'calm' ? 1 : 0) : name === worn ? share : name === 'calm' ? 1 - share : 0
       if (much[name] === to) continue
       changed = true
       const way = to - much[name]
@@ -621,18 +683,19 @@ export async function createLife(figure: Figure): Promise<Life> {
 
     // The eyes get there at once and in jumps, the head a while after and only part of the way.
     if ((glance.in -= dt) < 0) Object.assign(glance, { in: between(0.35, 2.2), x: between(-0.022, 0.022), y: between(-0.014, 0.014) })
+    const { with: heeds, thought, word, nod: nods } = manner
     const held = FACES.reduce((sum, name) => ({ shut: sum.shut + HELD[name].shut * much[name], pitch: sum.pitch + HELD[name].pitch * much[name], roll: sum.roll + (HELD[name].roll ?? 0) * much[name] }), { shut: 0, pitch: 0, roll: 0 })
     const slow = 1 - Math.exp(-dt * 2.6)
-    head.x += (yaw * 0.42 + Math.sin(clock * 0.31) * 0.016 + Math.sin(clock * 0.83 + 1) * 0.006 - head.x) * slow
-    head.y += (pitch * 0.4 - held.pitch + Math.sin(clock * 0.43 + 2) * 0.01 - head.y) * slow
-    head.roll += (held.roll + Math.sin(clock * 0.37 + 4) * 0.012 - head.roll) * slow
-    euler.set(finite(-head.y), finite(head.x), finite(head.roll))
+    head.x += (yaw * 0.42 + Math.sin(clock * 0.31) * 0.016 + Math.sin(clock * 0.83 + 1) * (0.006 + 0.05 * word) + 0.07 * thought - head.x) * slow
+    head.y += (pitch * 0.4 - held.pitch + Math.sin(clock * 0.43 + 2) * 0.01 + 0.035 * thought - 0.025 * heeds - head.y) * slow
+    head.roll += (held.roll + Math.sin(clock * 0.37 + 4) * (0.012 + 0.03 * word) + 0.035 * heeds - 0.02 * thought - head.roll) * slow
+    euler.set(finite(nods - head.y), finite(head.x), finite(head.roll))
     nod.makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
     // The rest of the way is for the eyes, which are in the head: where the place is for them, as that stands now.
     const [side, height] = way(aim.copy(at).applyMatrix4(turn.copy(nod).invert()).sub(EYES_AT))
     const far = aim.length()
-    const x = THREE.MathUtils.clamp(side * cares + glance.x, -0.42, 0.42)
-    const y = raised(THREE.MathUtils.lerp(AHEAD, height, cares) + glance.y)
+    const x = THREE.MathUtils.clamp(side * cares + glance.x * (1 - 0.5 * heeds) + 0.17 * thought, -0.42, 0.42)
+    const y = raised(THREE.MathUtils.lerp(AHEAD, height, cares) + glance.y + 0.13 * thought)
     const jump = Math.hypot(x - eyes.x, y - eyes.y)
     const quick = 1 - Math.exp(-dt * 38)
     eyes.x += (x - eyes.x) * quick
@@ -661,10 +724,10 @@ export async function createLife(figure: Figure): Promise<Life> {
     MOVE.breath.value = finite(breath < 0.4 ? ease(breath / 0.4) : breath < 0.88 ? 1 - ease((breath - 0.4) / 0.48) : 0, 0)
 
     const half = 4 * shut * (1 - shut)
-    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, ...lidded(1 - shut), brows: lift.value, ...much }
+    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, ...lidded(1 - shut), brows: lift.value + 2.4 * nods + 0.14 * thought + 0.08 * heeds, ...much, ...lips }
     shape(weights)
     if (changed) {
-      within(much)
+      within()
       figure.stirred()
     }
     return changed
@@ -675,7 +738,7 @@ export async function createLife(figure: Figure): Promise<Life> {
     Object.assign(eyes, { x: 0, y: raised(way(aim.copy(at).sub(EYES_AT))[1]) })
     aimed(aim.length())
     shape({ ...lidded(1), ...much })
-    within(much)
+    within()
     figure.stirred()
   }
 

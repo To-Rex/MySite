@@ -275,6 +275,21 @@ export const uz: Dictionary = {
     redo: 'Tanlanganlarini qaytarish',
     hide: 'Yopish',
     show: 'Qiyofani o‘zgartirish',
+    talk: {
+      start: 'Suhbatlashish',
+      stop: 'Tugatish',
+      note: 'Javobni sun’iy intellekt beradi, ovoz ham sun’iy. Ovozingiz saqlanmaydi; aytganlaringiz javob uchun matn holida AI xizmatiga yuboriladi.',
+      calling: 'Ulanmoqda…',
+      listening: 'Eshityapman, gapiravering',
+      thinking: 'O‘ylayapman…',
+      trouble: {
+        denied: 'Mikrofonga ruxsat berilmadi. Brauzer sozlamasida ruxsat bering.',
+        deaf: 'Mikrofon topilmadi yoki uzildi.',
+        away: 'Hozir ulanib bo‘lmadi. Birozdan so‘ng urinib ko‘ring.',
+        busy: 'Hozir boshqalar bilan gaplashyapman. Birozdan so‘ng urinib ko‘ring.',
+        long: 'Hech kim gapirmagani uchun suhbat tugadi.',
+      },
+    },
     toneNote: 'E’lon qilingan o‘lchovlarning o‘rtachasi: har bir mamlakatda teri rangi har xil odamlar yashaydi.',
     hands: {
       name: 'Qo‘l bilan',

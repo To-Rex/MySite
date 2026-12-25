@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as THREE from 'three'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { FORWARD, LIDS, LOOKED_AT, createFigure, type Figure } from '@/components/three/menFigure'
+import { FORWARD, LIDS, LOOKED_AT, createFigure, unpack, type Figure, type Tables } from '@/components/three/menFigure'
 import { HELD, createLife, type Life } from '@/components/three/menLife'
 import { MOVE } from '@/components/three/menMove'
+import { POSES } from '@/lib/lips'
 import { CHOICES, type Face } from '@/lib/men'
 
 /** The person of /men, out of the real files, looking about: where the eyes point, and what the lashes do meanwhile. */
@@ -178,4 +179,22 @@ it.each(['open', 'laugh', 'tongue'] as const)('keeps its neck in the collar, and
   expect(gone((_, y, z) => y < -12.2 - 0.59 * (z - 4.5))).toBeLessThan(0.02)
   expect(gone((x, y, z) => Math.abs(x) < 2 && y < -7 && z > 9)).toBeGreaterThan(1)
   life.pose('calm', LOOKED_AT)
+})
+
+it('has a mouth to talk with: its own corners, a jaw that takes the lower teeth along, and lips that shut', async () => {
+  const read = (name: string) => unpack<Tables<string>>(Promise.resolve(new Blob([readFileSync(resolve(process.cwd(), `src/assets/men/${name}.bin.gz`))])))
+  const [faces, speech] = await Promise.all([read('faces'), read('speech')])
+  const shapes = Object.fromEntries(POSES.map((pose) => [pose, [new Int16Array(speech.part(pose).buffer), new Int16Array(speech.part(`in_${pose}`).buffer)]] as const))
+  for (const pose of POSES) {
+    expect(shapes[pose]![0].length, pose).toBe(faces.part('smile').length)
+    expect(shapes[pose]![1].length, pose).toBe(faces.part('in_smile').length)
+  }
+  const inside = faces.part('mouth')
+  const teeth = [...faces.part('mouthTone')].flatMap((kind, i) => (i % 4 === 3 && kind === 1 ? [(i - 3) / 4] : []))
+  const down = teeth.map((i) => ({ y: (inside[i * 3 + 1]! / 32767) * 40 - 20, by: shapes.jaw![1][i * 4 + 1]! * 0.002 }))
+  const [lower, upper] = [down.filter(({ y }) => y < -4), down.filter(({ y }) => y > -3.2)]
+  expect(Math.max(...lower.map(({ by }) => by))).toBeLessThan(-0.8)
+  expect(Math.min(...upper.map(({ by }) => by))).toBeGreaterThan(-0.4)
+  // Nobody sees in between lips that are pressed together.
+  expect(Math.max(...teeth.map((i) => shapes.press![1][i * 4 + 3]!)) / 250).toBeLessThan(0.3)
 })

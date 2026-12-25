@@ -6,6 +6,7 @@ import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
 import { chooseMen, menChoice, menFace, onMenChoice, onMenSheet, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
+import { voiceNow } from '@/lib/voice'
 import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
 import { ROOM, keepAdorned } from './menAdorn'
 import { createLife, type Life } from './menLife'
@@ -203,13 +204,13 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
       SHADOWS.due = ALL
     }
     if (life && !posed) {
-      // Whoever moves the mouse is followed with the eyes, and looked in the face again when it rests.
+      // Whoever moves the mouse is followed with the eyes, and looked in the face again when it rests, and all the while the two of them talk.
       const last = pointed.current
       last.for = pointer.nx === last.x && pointer.ny === last.y ? last.for - delta : 2.5
       last.x = pointer.nx
       last.y = pointer.ny
       last.at.copy(camera.position)
-      if (pointer.active && pointer.inside && !pointer.isTouch && last.for > 0) {
+      if (voiceNow().state === 'off' && pointer.active && pointer.inside && !pointer.isTouch && last.for > 0) {
         // What they point to is on the glass between the two of them. Over the face itself, that is still in their eyes.
         const { z } = ON_GLASS.copy(EYES_AT).project(camera)
         last.at.lerp(ON_GLASS.set(last.x, last.y, z).unproject(camera), 0.43)
@@ -321,6 +322,8 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
   const { width, height } = size
   // Not until the picture it comes in place of, taken from straight ahead, is out of sight.
   const time = useRef(-1)
+  /** How far it goes round by itself: hardly, for whoever it talks with. */
+  const swing = useRef(1)
   /** What the views leave room for: on its way to what they have on. */
   const room = useRef<Room>({ ...ROOM, sheet: 0 })
   const sheet = useRef(0)
@@ -411,7 +414,8 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
     orbit.maxPolarAngle = Math.min(Math.PI * 0.6, Math.acos(Math.max(-1, (GROUND.y + 6 - orbit.target.y) / at)))
     if (still || !shown) return
     time.current += delta
-    orbit.setAzimuthalAngle(Math.sin(Math.max(0, time.current) * 0.28) * 0.5)
+    swing.current += ((voiceNow().state === 'off' ? 1 : 0.12) - swing.current) * (1 - Math.exp(-1.6 * delta))
+    orbit.setAzimuthalAngle(Math.sin(Math.max(0, time.current) * 0.28) * 0.5 * swing.current)
   })
   return (
     <OrbitControls

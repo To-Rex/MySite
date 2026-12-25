@@ -1,0 +1,314 @@
+import { useSyncExternalStore } from 'react'
+import { site } from '@/config/site'
+import { Lips, RATE, type Mouth } from '@/lib/lips'
+import { Listening } from '@/lib/listening'
+import micUrl from '@/lib/microphone?worker&url'
+
+/**
+ * Talking with the portrait at `/men` (README → The /men page → Talking): one press begins it, and from then on it is
+ * listened to until the next. What was said goes to the server in `server/voice` when the visitor falls silent, and the
+ * answer is played as it comes; whoever speaks into it has the word at once. Free of three.js: the page has the
+ * button, and the scene asks `mouthNow` what the lips do.
+ */
+
+export type VoiceState = 'off' | 'calling' | 'listening' | 'thinking' | 'speaking'
+/** Why it did not come to a conversation, or no longer is one. */
+export type Trouble = 'denied' | 'deaf' | 'away' | 'busy' | 'long'
+export interface Talk {
+  state: VoiceState
+  trouble: Trouble | null
+  /** What was made out of the visitor's last words, and what is being said to them. */
+  heard: string
+  said: string
+}
+
+const NOTHING: Talk = { state: 'off', trouble: null, heard: '', said: '' }
+let talk = NOTHING
+const listeners = new Set<() => void>()
+function tell(change: Partial<Talk>) {
+  talk = { ...talk, ...change }
+  listeners.forEach((listener) => listener())
+}
+export const voiceNow = () => talk
+export function onVoice(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+export const useVoice = () => useSyncExternalStore(onVoice, voiceNow)
+
+/** Nobody has said a word for so long, in ms: they have gone, and a microphone is not left open for nobody. */
+const GONE = 120_000
+/** What the server is told of the conversation so far. */
+const TURNS = 8
+
+type Turn = { who: 'user' | 'assistant'; text: string }
+type Line = { heard?: string; say?: string; pcm?: string; end?: true }
+/** A sentence, and where on the clock each piece of its sound is. */
+interface Sentence {
+  text: string
+  lips: Lips
+  pieces: { at: number; from: number; long: number }[]
+  told: boolean
+}
+
+let now: Conversation | null = null
+
+class Conversation {
+  private context = new AudioContext({ latencyHint: 'interactive' })
+  private out = this.context.createGain()
+  private stream: MediaStream | null = null
+  private listening = new Listening(this.context.sampleRate)
+  private asked: AbortController | null = null
+  /** What the server was asked last, for as long as nothing has been answered: whoever speaks on was not done. */
+  private pending: { sound: Float32Array; past: Turn[] } | null = null
+  private past: Turn[] = []
+  private sentences: Sentence[] = []
+  private playing = new Set<AudioBufferSourceNode>()
+  private next = 0
+  /** The last samples that were played, for the next piece to go on from. */
+  private tail: [number, number, number] = [0, 0, 0]
+  private spoke = performance.now()
+  private timer = 0
+  private lock: WakeLockSentinel | null = null
+  private over = false
+
+  async begin() {
+    // On an iPhone, sound that is played while a microphone is open is as quiet as a call otherwise.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession
+    if (session) session.type = 'play-and-record'
+    this.out.connect(this.context.destination)
+    const resumed = this.context.resume()
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+    } catch (error) {
+      return this.end((error as Error).name === 'NotAllowedError' ? 'denied' : 'deaf')
+    }
+    if (this.over) return this.hush()
+    try {
+      await Promise.all([resumed, this.context.audioWorklet.addModule(micUrl)])
+    } catch {
+      return this.end('deaf')
+    }
+    if (this.over) return this.hush()
+    const microphone = new AudioWorkletNode(this.context, 'microphone', { numberOfInputs: 1, numberOfOutputs: 0 })
+    microphone.port.onmessage = ({ data }: MessageEvent<Float32Array>) => this.hear(data)
+    this.context.createMediaStreamSource(this.stream).connect(microphone)
+    // Unplugged, or taken back in the browser's own bar.
+    for (const track of this.stream.getTracks()) track.onended = () => this.end('deaf')
+    this.lock = await navigator.wakeLock?.request('screen').catch(() => null)
+    if (this.over) return this.hush()
+    this.timer = window.setInterval(() => this.tick(), 100)
+    document.addEventListener('visibilitychange', this.left)
+    void this.ask(null)
+  }
+
+  /** How far the sound is that is heard now, on the clock it is played by. */
+  private heardAt = () => this.context.currentTime - (this.context.outputLatency || this.context.baseLatency || 0)
+
+  private find(at: number) {
+    for (const sentence of this.sentences) {
+      const piece = sentence.pieces.find((piece) => at >= piece.at && at < piece.at + piece.long)
+      if (piece) return { sentence, seconds: piece.from + at - piece.at }
+    }
+    return null
+  }
+
+  mouth(): { mouth: Mouth; loud: number } | null {
+    // Lips are ahead of the sound they make.
+    const found = this.find(this.heardAt() + 0.03)
+    return found && { mouth: found.sentence.lips.at(found.seconds), loud: found.sentence.lips.loudness(found.seconds) }
+  }
+
+  private hear(sound: Float32Array) {
+    if (this.over) return
+    const found = this.find(this.context.currentTime)
+    const event = this.listening.hear(sound, found ? found.sentence.lips.loudness(found.seconds) : 0)
+    if (!event) return
+    this.spoke = performance.now()
+    if (event === 'begun') {
+      if (talk.state === 'listening') return
+      if (this.pending) {
+        this.listening.giveBack(this.pending.sound)
+        this.past = this.pending.past
+      }
+      this.quieten()
+      tell({ state: 'listening' })
+    } else void this.ask(this.listening.take())
+  }
+
+  /** Stops what is said and asked. */
+  private quieten() {
+    this.asked?.abort()
+    this.asked = this.pending = null
+    const { currentTime } = this.context
+    this.out.gain.setTargetAtTime(0, currentTime, 0.02)
+    const [out, playing] = [this.out, this.playing]
+    setTimeout(() => {
+      playing.forEach((source) => source.stop())
+      out.disconnect()
+    }, 150)
+    this.out = this.context.createGain()
+    this.out.connect(this.context.destination)
+    this.playing = new Set()
+    this.sentences = []
+    this.next = 0
+  }
+
+  private async ask(sound: Float32Array<ArrayBuffer> | null) {
+    this.asked?.abort()
+    const asked = (this.asked = new AbortController())
+    const { past } = this
+    this.pending = sound && { sound, past }
+    if (sound) tell({ state: 'thinking' })
+    try {
+      const response = await fetch(`${site.voice}/talk`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(sound ? { pcm: await packed(sound, this.context.sampleRate), past: past.slice(-TURNS) } : { hello: true }),
+        signal: asked.signal,
+      })
+      if (!response.ok || !response.body) return this.end(response.status === 503 ? 'busy' : 'away')
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+      let rest = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (asked.signal.aborted) return
+        if (done) break
+        const lines = (rest + value).split('\n')
+        rest = lines.pop()!
+        for (const line of lines) this.take(JSON.parse(line) as Line)
+      }
+      this.sentences.at(-1)?.lips.push(new Float32Array(), true)
+      if (this.asked === asked) this.asked = null
+    } catch {
+      // Hung up on, or cut off. What has come of an answer is still said; without one there is nothing to go on with.
+      if (!asked.signal.aborted && !this.sentences.length) this.end('away')
+    }
+  }
+
+  private take({ heard, say, pcm }: Line) {
+    if (heard) {
+      this.past = [...this.past, { who: 'user', text: heard }]
+      tell({ heard, said: '' })
+    }
+    if (say) {
+      this.sentences.at(-1)?.lips.push(new Float32Array(), true)
+      this.sentences.push({ text: say, lips: new Lips(say), pieces: [], told: false })
+    }
+    if (pcm) this.play(pcm)
+  }
+
+  private play(pcm: string) {
+    const bytes = Uint8Array.from(atob(pcm), (c) => c.charCodeAt(0))
+    const sound = Float32Array.from(new Int16Array(bytes.buffer), (v) => v / 32768)
+    const sentence = this.sentences.at(-1)
+    if (!sentence || !sound.length) return
+    sentence.lips.push(sound)
+    // The browser would draw each piece out by itself, and it would click where they meet.
+    const { sampleRate, currentTime } = this.context
+    const { samples, tail } = drawnOut(sound, this.tail, RATE / sampleRate)
+    this.tail = tail
+    const buffer = this.context.createBuffer(1, samples.length, sampleRate)
+    buffer.copyToChannel(samples, 0)
+    const source = this.context.createBufferSource()
+    source.buffer = buffer
+    source.connect(this.out)
+    // A little in hand, so that one piece that is late is not heard.
+    if (this.next < currentTime + 0.02) this.next = Math.ceil((currentTime + 0.18) * sampleRate) / sampleRate
+    source.start(this.next)
+    const last = sentence.pieces.at(-1)
+    sentence.pieces.push({ at: this.next, from: last ? last.from + last.long : 0, long: buffer.duration })
+    this.next += buffer.duration
+    this.playing.add(source)
+    source.onended = () => void this.playing.delete(source)
+  }
+
+  /** What has happened since: a sentence that is heard now was said. */
+  private tick() {
+    const at = this.heardAt()
+    for (const sentence of this.sentences) {
+      if (sentence.told || !sentence.pieces.length || sentence.pieces[0]!.at > at) continue
+      sentence.told = true
+      this.pending = null
+      const last = this.past.at(-1)
+      this.past = last?.who === 'assistant' ? [...this.past.slice(0, -1), { who: 'assistant', text: `${last.text} ${sentence.text}` }] : [...this.past, { who: 'assistant', text: sentence.text }]
+      tell({ state: 'speaking', said: sentence.text })
+    }
+    const busy = this.asked || this.next > at
+    if (busy) this.spoke = performance.now()
+    else if (talk.state !== 'listening') {
+      this.pending = null
+      this.sentences = []
+      tell({ state: 'listening' })
+    }
+    if (performance.now() - this.spoke > GONE) this.end('long')
+  }
+
+  /** Nobody is listened to by a page they do not see. */
+  private left = () => {
+    if (document.hidden) this.end(null)
+  }
+
+  /** Lets go of everything the browser lent. */
+  private hush() {
+    document.removeEventListener('visibilitychange', this.left)
+    this.asked?.abort()
+    clearInterval(this.timer)
+    this.stream?.getTracks().forEach((track) => track.stop())
+    void this.lock?.release().catch(() => {})
+    if (this.context.state !== 'closed') void this.context.close()
+  }
+
+  end(trouble: Trouble | null) {
+    if (this.over) return
+    this.over = true
+    this.hush()
+    if (now === this) now = null
+    tell({ ...NOTHING, trouble })
+  }
+}
+
+/** What was said, as the server listens to it: 16 000 samples a second of 16 bits, in letters. */
+async function packed(sound: Float32Array<ArrayBuffer>, rate: number) {
+  const offline = new OfflineAudioContext(1, Math.ceil((sound.length / rate) * 16_000), 16_000)
+  const buffer = offline.createBuffer(1, sound.length, rate)
+  buffer.copyToChannel(sound, 0)
+  const source = offline.createBufferSource()
+  source.buffer = buffer
+  source.connect(offline.destination)
+  source.start()
+  const samples = (await offline.startRendering()).getChannelData(0)
+  const bytes = new Uint8Array(Int16Array.from(samples, (x) => Math.max(-1, Math.min(1, x)) * 32767).buffer)
+  let letters = ''
+  for (let i = 0; i < bytes.length; i += 32_768) letters += String.fromCharCode(...bytes.subarray(i, i + 32_768))
+  return btoa(letters)
+}
+
+/** The same sound with as many samples as the loudspeaker takes, each on a curve through the four about it: `step` is how far apart they are, and `tail` the three before. */
+export function drawnOut(sound: Float32Array, tail: [number, number, number], step: number): { samples: Float32Array<ArrayBuffer>; tail: [number, number, number] } {
+  const all = [...tail, ...sound]
+  const samples = new Float32Array(Math.round(sound.length / step))
+  for (let i = 0; i < samples.length; i++) {
+    const at = i * step
+    const k = Math.min(sound.length - 1, Math.floor(at))
+    const f = at - k
+    const [a, b, c, d] = [all[k]!, all[k + 1]!, all[k + 2]!, all[k + 3]!]
+    samples[i] = b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+  }
+  return { samples, tail: all.slice(-3) as [number, number, number] }
+}
+
+/** Whether there is anything here to talk with: a page that is not safe has no microphone. */
+export const canTalk = () => (navigator.mediaDevices as MediaDevices | undefined) !== undefined && 'AudioWorkletNode' in window
+
+export function startTalk() {
+  if (now) return
+  tell({ ...NOTHING, state: 'calling' })
+  now = new Conversation()
+  void now.begin()
+}
+
+export const stopTalk = () => now?.end(null)
+
+/** What the mouth does at this instant, and how loud it is; nothing while nothing is said. */
+export const mouthNow = () => now?.mouth() ?? null

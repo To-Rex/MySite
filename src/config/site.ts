@@ -28,6 +28,8 @@ export const site = {
     instagram: '@torex.dev',
     telegram: '@torex_dev',
   },
+  /** What hears, thinks and speaks for the portrait at /men (`server/voice`): `scripts/generate-headers.mjs` lets the page reach it. */
+  voice: 'https://ovoz-vf43zx.169-58-230-136.sslip.io',
   /** Brand accent used in structured data / OG (kept in sync with CSS tokens). */
   themeColor: { dark: '#070708', light: '#f7f5f1' },
 } as const

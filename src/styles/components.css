@@ -737,7 +737,9 @@ html:has(.men-stage) {
     z-index: 10;
     bottom: 0.2rem;
     left: calc(var(--gutter) + 0.5rem);
+    max-width: calc(var(--kinds) - 0.5rem);
     font-size: 0.6rem;
+    line-height: 1.2;
   }
 }
 @media (orientation: landscape) and (min-height: 620px) {
@@ -788,6 +790,137 @@ html:has(.men-stage) {
     display: inline-block;
     padding-block: 0.25rem;
   }
+}
+
+/* Talks with the portrait: one button, and what is being said over it. Over the chest where the window is tall or low, under the name where it is wide. */
+.men-talk {
+  position: relative;
+  z-index: 21;
+  width: fit-content;
+}
+.men-talk-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding-inline: 0.9rem 1.1rem;
+  border-radius: 1.4rem;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+/* It is listened to: a ring goes out from the button for as long as it is. */
+.men-talk-button::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 2.75rem;
+  border-radius: 1.4rem;
+  box-shadow: 0 0 0 2px var(--fg);
+  opacity: 0;
+}
+.men-talk[data-state='listening'] .men-talk-button::before {
+  animation: men-heeds 1.8s var(--ease-out) infinite;
+}
+@keyframes men-heeds {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+    scale: 1.12 1.4;
+  }
+}
+.men-says {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 1.2rem;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.men-says i {
+  font-style: normal;
+  color: var(--fg-2);
+}
+.men-says small {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.68rem;
+  color: var(--fg-2);
+}
+@media (orientation: portrait), (max-height: 619.98px) {
+  .men-talk {
+    position: fixed;
+    inset-inline: 0;
+    margin-inline: auto;
+  }
+  .men-says {
+    position: fixed;
+    width: max-content;
+  }
+}
+@media (orientation: portrait) {
+  .men-talk {
+    bottom: calc(var(--sheet) + 0.6rem);
+  }
+  .men-says {
+    top: 1rem;
+    left: 50%;
+    max-width: calc(100vw - 9rem);
+    translate: -50%;
+    text-align: center;
+  }
+}
+@media (orientation: landscape) and (max-height: 619.98px) {
+  /* Between the two columns and the button that puts them away. */
+  .men-talk {
+    right: calc(var(--gutter) + var(--pictures) + 3.5rem);
+    bottom: 0.75rem;
+    left: calc(var(--gutter) + var(--kinds) + 0.25rem);
+  }
+  /* In place of the name: under it is the face. */
+  .men-says {
+    top: max(1rem, env(safe-area-inset-top));
+    right: calc(var(--gutter) + 18rem);
+    left: calc(var(--gutter) + 6.75rem);
+    width: fit-content;
+  }
+  @media (max-width: 36.5rem) {
+    .men-says {
+      right: calc(var(--gutter) + 6.75rem);
+    }
+  }
+  .men-words:has(.men-says) h1 {
+    opacity: 0;
+  }
+  .men-talk ~ .men-hint {
+    top: 4rem;
+    right: calc(var(--gutter) + var(--pictures) + 0.5rem);
+    bottom: auto;
+  }
+}
+@media (orientation: landscape) and (min-height: 620px) {
+  .men-talk {
+    margin-top: 1.25rem;
+  }
+  .men-says {
+    position: absolute;
+    top: calc(100% + 0.6rem);
+    left: 0;
+    width: max-content;
+    max-width: 17rem;
+  }
+}
+/* They are where the words are said. */
+.men-talk:not([data-state='off']) ~ .men-hint {
+  visibility: hidden;
 }
 
 /* What can be changed, and the pictures of what to: a sheet under the portrait where the window is tall, a column beside

@@ -1,0 +1,117 @@
+import { expect, test, type Page } from '@playwright/test'
+import { watch } from './site'
+
+/** Talking with the portrait: a server that is not there, and a microphone that hears what the test says into it. */
+
+const stage = '.men-stage[data-ready=true]'
+interface Asked {
+  hello?: true
+  pcm?: string
+  past?: { who: string; text: string }[]
+}
+
+/** So long of a voice, as the server would send it: in quarters of a second. */
+const voice = (seconds: number) =>
+  Array.from({ length: Math.round(seconds * 4) }, () => ({ pcm: Buffer.from(Int16Array.from({ length: 6000 }, (_, i) => 6000 * Math.sin(i * 0.05)).buffer).toString('base64') }))
+
+async function withServer(page: Page, answer: (asked: Asked) => object[] | number) {
+  const asked: Asked[] = []
+  await page.route('**/talk', async (route) => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const body = route.request().postDataJSON() as Asked
+    asked.push(body)
+    const lines = answer(body)
+    return typeof lines === 'number' ? route.fulfill({ status: lines, headers, body: '{}' }) : route.fulfill({ headers, contentType: 'application/x-ndjson', body: lines.map((line) => JSON.stringify(line) + '\n').join('') })
+  })
+  return asked
+}
+
+/** A microphone in a quiet room; `say` speaks into it. */
+async function withMicrophone(page: Page) {
+  await page.addInitScript(() => {
+    let mouth: GainNode
+    navigator.mediaDevices.getUserMedia = () => {
+      const room = new AudioContext()
+      const voice = new OscillatorNode(room, { frequency: 220 })
+      mouth = new GainNode(room, { gain: 0.0005 })
+      const out = room.createMediaStreamDestination()
+      voice.connect(mouth).connect(out)
+      voice.start()
+      Object.assign(window, { track: out.stream.getTracks()[0] })
+      return Promise.resolve(out.stream)
+    }
+    Object.assign(window, {
+      say: (seconds: number) => {
+        const now = mouth.context.currentTime
+        mouth.gain.setValueAtTime(0.3, now + 0.05)
+        mouth.gain.setValueAtTime(0.0005, now + 0.05 + seconds)
+      },
+    })
+  })
+}
+const say = (page: Page, seconds: number) => page.evaluate((s) => (window as unknown as { say: (s: number) => void }).say(s), seconds)
+const listens = (page: Page) => page.evaluate(() => (window as unknown as { track: MediaStreamTrack }).track.readyState === 'live')
+
+const talk = (page: Page) => page.locator('.men-talk')
+const begin = (page: Page) => page.getByRole('button', { name: 'Talk to me' }).click()
+
+test('one press begins a conversation, and everything after it is said', async ({ page }) => {
+  test.slow()
+  const problems = watch(page)
+  await withMicrophone(page)
+  const asked = await withServer(page, ({ hello }) =>
+    hello ? [{ say: 'Salom!' }, ...voice(0.75), { end: true }] : [{ heard: 'Nima qilasiz?' }, { say: 'Ilova yarataman.' }, ...voice(1), { say: 'Siz-chi?' }, ...voice(0.5), { end: true }],
+  )
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  expect(asked).toEqual([])
+  await begin(page)
+  await expect(talk(page)).toHaveAttribute('data-state', 'speaking', { timeout: 30_000 })
+  await expect(talk(page)).toHaveAttribute('data-state', 'listening', { timeout: 30_000 })
+  expect(asked).toEqual([{ hello: true }])
+  // Where their words go is to be read before they say any.
+  await expect(talk(page).getByText(/Your voice is not stored/)).toBeVisible()
+
+  await say(page, 1.5)
+  await expect(talk(page).getByText('Ilova yarataman.')).toBeVisible({ timeout: 30_000 })
+  await expect(talk(page)).toHaveAttribute('data-state', 'listening', { timeout: 30_000 })
+  await expect(talk(page).getByText(/Your voice is not stored/)).toHaveCount(0)
+  // What was said, with a little of the quiet before and after it: 16 000 samples a second of two bytes.
+  const seconds = Buffer.from(asked[1]!.pcm!, 'base64').length / 32_000
+  expect(seconds).toBeGreaterThan(1.5)
+  expect(seconds).toBeLessThan(4)
+  expect(asked[1]!.past).toEqual([{ who: 'assistant', text: 'Salom!' }])
+
+  await say(page, 1)
+  await expect.poll(() => asked.length, { timeout: 30_000 }).toBe(3)
+  expect(asked[2]!.past).toEqual([{ who: 'assistant', text: 'Salom!' }, { who: 'user', text: 'Nima qilasiz?' }, { who: 'assistant', text: 'Ilova yarataman. Siz-chi?' }])
+
+  // And the same button ends it: nobody listens any more.
+  expect(await listens(page)).toBe(true)
+  await page.getByRole('button', { name: 'End' }).click()
+  await expect(talk(page)).toHaveAttribute('data-state', 'off')
+  expect(await listens(page)).toBe(false)
+  await expect(page.getByRole('button', { name: 'Talk to me' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('says why there is no conversation, and lets go of the microphone', async ({ page }) => {
+  test.slow()
+  await withMicrophone(page)
+  let status = 503
+  await withServer(page, () => status)
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  const said = talk(page).getByRole('status')
+  await begin(page)
+  await expect(said).toHaveText(/talking with others/, { timeout: 30_000 })
+  expect(await listens(page)).toBe(false)
+  status = 500
+  await begin(page)
+  await expect(said).toHaveText(/No connection/, { timeout: 30_000 })
+  await page.evaluate(() => void (navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'))))
+  await begin(page)
+  await expect(said).toHaveText(/not allowed/)
+  await expect(talk(page)).toHaveAttribute('data-state', 'off')
+})

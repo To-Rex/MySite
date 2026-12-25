@@ -22,7 +22,8 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 - **It says that it is a machine**, in its greeting and whenever it is asked.
 - **Nothing is kept.** The sound is dropped once it is words, the conversation is sent along by the page each time,
   addresses are only counted in memory, and the log has neither.
-  The words do go to the service that thinks of the answer, which keeps them for thirty days: the page says so.
+  The words do go to the service that thinks of the answer, and the page says so. How long they are kept there is up
+  to it: thirty days with the model below.
 - **It cannot be talked into a bill.** Only the pages in `ORIGINS` are answered, `ANSWERS_AN_HOUR` to one address and
   `ANSWERS_A_DAY` to everybody; after that, and when the key is missing or the service fails, it says so in words
   that were made beforehand and cost nothing. A page of another site cannot pass for this one, but a program can:

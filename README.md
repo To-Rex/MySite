@@ -1907,7 +1907,7 @@ energy where it should, but whether it is frightening is for someone to listen t
 
 `/men` is a portrait: the head and shoulders of the person the site is about,
 made from forty-one of their own photographs, which a visitor can turn and come
-close to. It blinks, breathes, looks at whoever is looking, makes the faces they choose, and can be touched: a hat, the hair, an arm. It is reached by typing the address. Nothing on the site links to it,
+close to. It blinks, breathes, looks at whoever is looking, makes the faces they choose, can be touched (a hat, the hair, an arm) and talked with. It is reached by typing the address. Nothing on the site links to it,
 it says `noindex`, and it is in neither the sitemap nor `robots.txt` (naming it
 there would be telling everybody). That hides it from search, not from people:
 whoever has the address can open it.
@@ -1918,7 +1918,7 @@ carry the other. Netlify answers `/men` with `dist/men.html`, and
 `tests/e2e/serve.mjs` does the same. In development it is at `/men.html`.
 `MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
 lamps, `menFigure.ts` the person, `menLife.ts` and `menMove.ts` what makes them live, `menAdorn.ts` what they have on, `menTouch.ts` what hands do with that; `MenWardrobe.tsx` is the buttons
-and `lib/men.ts` what they choose.
+and `lib/men.ts` what they choose; `MenTalk.tsx` and `lib/voice.ts` are the conversation.
 
 **Nobody waits for it.** `men.html` opens with a picture of the portrait, taken from the
 scene itself (`npm run stills -- men`, with nothing behind it, so that it lies on the paper roll of
@@ -2061,6 +2061,19 @@ with reduced motion it is done at once, and a hand that waves is only held up. "
 `alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
 Long hair costs a card twice what short hair does, so after a new choice the picture may give up pixels for frames, and gets them back when it can (`PerformanceMonitor` in `MenScene.tsx`).
 
+**Talking.** One button begins a conversation and ends it; nothing in between is pressed. The visitor speaks, and when they stop they are answered, aloud, with lips that say it.
+What hears, thinks and speaks is a small server of its own (`server/voice/README.md`), for no browser can do that in Uzbek; the page has the ears and the face.
+
+- `lib/voice.ts` is the conversation: `calling`, `listening`, `thinking`, `speaking`. An answer comes in pieces and is played from the first of them on. The pieces are drawn out to the loudspeaker's rate here (`drawnOut`), each going on from the last: left to the browser they click where they meet.
+- `lib/listening.ts` tells by loudness alone when somebody has begun and when they are done. The room is the quietest of the last three seconds, and six tenths of a second is a pause. Whoever goes on after that had only taken a breath: what was asked is dropped, and the whole of it asked again (`giveBack`).
+  Whoever speaks while it speaks has the word, a quarter of a second in. So that it does not interrupt itself, it learns from its own first words how much of its voice comes back into the microphone, and for that long cannot be broken in on. Of an answer that was cut off it remembers what was heard.
+- `lib/lips.ts` moves the mouth. The words are known, so nothing has to be recognised: their sounds are laid along the audio, a step each hundredth of a second, whichever way fits best (a left-to-right Viterbi, done anew with every piece). What each sound is like was learnt from this very voice (`LEARNT`, by `tools/lips/learn.ts`):
+  another voice wants it learnt again. Sixteen kinds of sound are six shapes of the mouth, made on this face by `tools/portrait/speech.py`; m, b and p really do shut it. `speech.bin.gz` is sent for by the first conversation, and is no part of the wait.
+- `converse` in `menLife.ts` is the rest of it: it looks at whoever speaks, nods when they are done, looks up and aside while it thinks, and its head and brows go with what it stresses. The face that was chosen stays as far as one can talk with it (`TALKING`). The camera hardly sways meanwhile.
+- With reduced motion, and where the processor draws, the portrait stays as it is and only the voice is there. What is said is written under the button in every case.
+- It is said that an AI answers, in a synthetic voice that is not the person's, and where the words go: on the page until the visitor has first spoken, in the greeting, and whenever it is asked. It knows what the site says, and says of anything else that it does not know.
+- The microphone is let go of when the conversation ends, when the page is hidden, and after two minutes in which nobody spoke. `scripts/generate-headers.mjs` lets this site, and nobody framed in it, ask for one.
+
 **Skin by country.** A country is one number: how much light the skin of the inner arm gives back at 685 nm, the mean of what was measured on people there, most of it from
 [Jablonski and Chaplin 2000](https://doi.org/10.1006/jhev.2000.0403), averaged with foreheads from [ISSA](https://doi.org/10.1038/s41597-025-04857-5) where that has the country; Mexico was measured as a melanin index ([Ruiz-Linares and others 2014](https://doi.org/10.1371/journal.pgen.1004572)), brought to that scale by way of [Candille and others 2012](https://doi.org/10.1371/journal.pone.0048294).
 `toneOf` in `lib/men.ts` makes three multipliers of it for the person's own skin, whose pores, moles and flush stay what they are: blue goes with melanin faster than green, and green than red, as it does between real foreheads.
@@ -2116,7 +2129,7 @@ pixels each way, a fifth of the hair and no shadows.
 
 **The camera** sways until somebody takes hold of it, and from then on goes only where they take it. With reduced
 motion a frame is drawn only when something has changed. The portrait is a likeness: its faces are the person's
-own, and it says nothing they did not. What can be done with it is what a hat, hair and an arm allow.
+own. What it says is a machine's, not theirs, and it tells whoever asks. What can be done with it is what a hat, hair and an arm allow.
 
 ### Canvases and the pointer
 
@@ -2254,7 +2267,7 @@ split by *what has to exist* for a check to be possible.
 | --- | --- | --- | --- |
 | Unit | `npm test` | the source | content and links, translations and every line of them turning into every other language letter by letter — and word against word, as a heading does, with the lines it is given on the way — the mesher and every creature, the SEO head, the focus trap, the scroll curves and the universe's flight, the counts and the graph's wave, the long walk's script, land, figures and gaits, the architecture rules |
 | Build | `npm run test:dist` | `dist/` | the CSP and its hashes, what loads up front and how big it is, what the minifier did to the CSS |
-| Browser | `npm run test:e2e` | `dist/` in Chrome | the page under the production CSP, languages and themes, a change of language shown letter by letter and ending as the page a visit in that language gets, a heading walked there in the words it rose in with its lines moving one way only, the dialog and the menu from the keyboard, the trail, the sky with its sun and moon, the projects row and the marquee as the page scrolls, the GitHub numbers counting to their values and the graph drawing in, the 404 page behind a real 404, the valley's sound (the full showing only where there is a GPU: on CI's software renderer it is over before the test can act) |
+| Browser | `npm run test:e2e` | `dist/` in Chrome | the page under the production CSP, languages and themes, a change of language shown letter by letter and ending as the page a visit in that language gets, a heading walked there in the words it rose in with its lines moving one way only, the dialog and the menu from the keyboard, the trail, the sky with its sun and moon, the projects row and the marquee as the page scrolls, the GitHub numbers counting to their values and the graph drawing in, the 404 page behind a real 404, a conversation with the portrait and a server that is not there, the valley's sound (the full showing only where there is a GPU: on CI's software renderer it is over before the test can act) |
 
 **The architecture rules are tests.** `tests/unit/architecture.test.ts` follows
 static imports from `main.tsx` and `not-found.tsx` and fails if three.js is reachable without
@@ -2351,6 +2364,8 @@ delete the override.
   note the domain must exist in the registry first: a site can deploy perfectly
   and still be unreachable, which looks identical to a broken build.
 - Static output — any static host works (`dist/`).
+- The voice of `/men` is the one thing that is not static: `server/voice/`, in a container of its own, at the address
+  in `site.voice` (`src/config/site.ts`), from where the CSP takes it too. When it is away the page says so, and everything else works.
 - `public/google65ed419aea3368d9.html` is the Google Search Console ownership
   proof for `torexdev.uz`. Vite copies everything in `public/` to the root of
   `dist/`, so it is served at `/google65ed419aea3368d9.html`, which is where
