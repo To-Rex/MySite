@@ -21,8 +21,7 @@ COPY --from=ears /ears ears
 COPY --from=voice /voice /voice
 COPY app.py test_app.py persona.txt facts.txt ./
 RUN python -m unittest -q test_app
-RUN useradd --system voice
-USER voice
+USER nobody
 ENV PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1
 EXPOSE 8080
 HEALTHCHECK --start-period=60s CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health', timeout=4)"
