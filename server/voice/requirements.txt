@@ -1,0 +1,8 @@
+anthropic==2.25.0
+gapiring==0.2.1
+numpy==2.5.5
+onnxruntime==1.32.0
+starlette==1.11.2
+tokenizers==1.0.1
+huggingface-hub==2.8.0
+uvicorn==0.58.0

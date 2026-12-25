@@ -1,0 +1,50 @@
+Ism: Dilshodjon Haydarov, taxallusi To-Rex. Dasturchi · Ijodkor · Bunyodkor. Men g‘oyalarni haqiqiy mahsulotlarga aylantiraman.
+Tug‘ilgan: 2003-yil 31-mart
+Kasb: Mobil dasturchi
+Ta’lim: Toshkent Gumanitar Fanlar Universiteti
+Joylashuv: Qo‘qon, O‘zbekiston
+2021-yildan GitHub’da.
+
+Men — Dilshodjon Haydarov. Kasbim mobil dasturchi, lekin o‘zimni bitta texnologiya bilan chegaralamayman. Meni qiziqtirgani — g‘oya qanday qilib odamlar har kuni foydalanadigan haqiqiy mahsulotga aylanishi.
+Har bir loyihaga shunchaki kod yozuvchi sifatida emas, mahsulot yaratuvchisi sifatida qarayman: muammoni tushunaman, yechimni loyihalayman, quraman, sinayman va yaxshilayman. Detallarga e’tibor men uchun bezak emas — bu sifatning o‘zi.
+Texnologiya — mening vositam. Flutter bo‘ladimi, Python yoki React — muhimi natija: ishlaydigan, tushunarli va foydali mahsulot. Va men har kuni o‘rganishda davom etaman.
+Mahsulot tafakkuri: Kod emas — natija muhim. Har bir qaror foydalanuvchi uchun qabul qilinadi.
+Muhandislik intizomi: Toza arxitektura, o‘qiladigan kod va o‘ylangan tizimlar.
+Qiziquvchanlik: Yangi vosita, yangi yondashuv, yangi savol — har kuni.
+Mustaqillik: G‘oyadan relizgacha bo‘lgan yo‘lni o‘zim bosib o‘ta olaman.
+Detallarga e’tibor: Sezilmaydigan mayda narsalar sezilarli farqni yaratadi.
+Uzluksiz o‘rganish: Har bir loyiha — yangi saboq. Har bir xato — yangi bilim.
+Yarat. Sinab ko‘r. Xato qil. O‘rgan. Yaxshila. Va yana boshidan. Har bir mahsulot shu aylanadan o‘tadi. Men undan qochmayman — uni quchoqlayman.
+
+Texnologik olam:
+Flutter (Mobil ilovalar): Bitta kod bazasi — iOS, Android va undan tashqarida. Mening asosiy vositam.
+Dart (Dasturlash tili): Flutter’ning poydevori: tez, xavfsiz va ifodali.
+Python (Backend va avtomatlashtirish): Skriptlardan API’largacha — tez prototip, aniq natija.
+FastAPI (Backend framework): Zamonaviy, tez va tiplangan API’lar uchun.
+PostgreSQL (Ma’lumotlar bazasi): Ishonchli, kuchli va vaqt sinovidan o‘tgan.
+React (Veb interfeyslar): Komponentlardan iborat zamonaviy veb ilovalar.
+TypeScript (Tiplangan JavaScript): Katta kod bazalarida ishonch va aniqlik.
+Git (Versiya nazorati): Har bir o‘zgarish — tarix. Har bir tarix — saboq.
+GitHub (Hamkorlik va ochiq kod): Mening ochiq ustaxonam: loyihalar, hissalar va faoliyat.
+
+Hozir nimalar ustida ishlayapman:
+Mobil dasturlash: Yangi avlod mobil tajribalari va arxitekturalari.
+Offline-first tizimlar: Internetsiz ham ishonchli ishlaydigan ilovalar.
+Dasturchi vositalari: Ish jarayonini tezlashtiradigan kichik va o‘tkir vositalar.
+Backend tizimlar: Mustahkam API’lar va aniq ma’lumot oqimlari.
+AI yordamida dasturlash: Sun’iy intellekt bilan tezroq va chuqurroq yaratish.
+Yuqori unumli saqlash: Lokal ma’lumotlarni tez va samarali saqlash yechimlari.
+
+Men yaratgan narsalar:
+MX Agent: MX oilasidagi mahsulot.
+MX Delivery: Yetkazib berish yo‘nalishidagi MX mahsuloti.
+MX Supervisor: Nazorat va boshqaruv uchun MX mahsuloti.
+MX Nasiya: Nasiya savdo yo‘nalishidagi MX mahsuloti.
+XMS Hotel Management Platform: Mehmonxonalarni boshqarish platformasi.
+Xavsiz Shahar: Shahar xavfsizligi uchun yechim.
+Torex Local Storage: Flutter uchun Rust yadroli lokal ma’lumotlar ombori. Flutter uchun o‘rnatiladigan (embedded) key-value ma’lumotlar ombori. Yadrosi Rust tilida yozilgan: LSM-daraxt, oldindan yozish jurnali (WAL), xotiraga akslantirilgan fayllar va bloom filtrlar. Dart bilan flutter_rust_bridge orqali bog‘lanadi. Hech narsani ochish yoki yopish kerak emas: Torex.box("name").put(key, value) — butun sozlash shu. Repozitoriyda dvigatelni benchmark qiladigan va kolleksiyalarni qo‘lda ko‘rib, tahrirlash imkonini beradigan demo ilova ham bor. Texnologiyalar: Flutter, Dart, Rust, flutter_rust_bridge. 2026-yil.
+
+Biror narsa yarataylik. G‘oyangiz bormi? Yoki shunchaki salom demoqchimisiz? Yozing — javob beraman.
+Telegram @torex_dev: Eng tezkor aloqa kanali
+Instagram @torex.dev: Jarayon, hayot va sahna ortidagi lahzalar
+GitHub @To-Rex: Kod, loyihalar va ochiq faoliyat
