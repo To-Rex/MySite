@@ -87,6 +87,14 @@ test('one press begins a conversation, and everything after it is said', async (
   await expect.poll(() => asked.length, { timeout: 30_000 }).toBe(3)
   expect(asked[2]!.past).toEqual([{ who: 'assistant', text: 'Salom!' }, { who: 'user', text: 'Nima qilasiz?' }, { who: 'assistant', text: 'Ilova yarataman. Siz-chi?' }])
 
+  // From so near that the name makes way for the face, the button does not.
+  const { width, height } = page.viewportSize()!
+  await page.mouse.move(width / 2, height * 0.4)
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -240)
+  await expect(page.locator('.men-words')).toHaveAttribute('data-frame', 'close', { timeout: 30_000 })
+  await expect(page.locator('.men-words h1')).toHaveCSS('opacity', '0')
+  expect(await page.getByRole('button', { name: 'End' }).evaluate((e) => { let o = 1; for (let at: Element | null = e; at; at = at.parentElement) o *= +getComputedStyle(at).opacity; return o })).toBe(1)
+
   // And the same button ends it: nobody listens any more.
   expect(await listens(page)).toBe(true)
   await page.getByRole('button', { name: 'End' }).click()

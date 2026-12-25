@@ -277,7 +277,7 @@ export const de: Dictionary = {
     talk: {
       start: 'Mit mir reden',
       stop: 'Beenden',
-      note: 'Es antwortet eine KI, mit künstlicher Stimme und auf Usbekisch. Ihre Stimme wird nicht gespeichert; Ihre Worte gehen für die Antwort als Text an einen KI-Dienst.',
+      note: 'Es antwortet eine KI mit künstlicher Stimme. Ihre Stimme wird nicht gespeichert; Ihre Worte gehen als Text an einen KI-Dienst.',
       calling: 'Verbinden…',
       listening: 'Ich höre zu (auf Usbekisch)',
       thinking: 'Ich denke nach…',

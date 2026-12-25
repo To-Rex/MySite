@@ -576,10 +576,12 @@ html:has(.men-stage) {
    and the words run up its edges; in a low one there is room for a name at the top. */
 .men-words {
   pointer-events: none;
+}
+.men-words > * {
   transition: opacity 0.5s;
 }
-/* From nearer than that the face is behind them. */
-.men-words[data-frame='close'] {
+/* From nearer than that the face is behind them; but a conversation can be ended from anywhere. */
+.men-words[data-frame='close'] > :not(.men-talk) {
   opacity: 0;
 }
 .men-words[data-frame='close'] a {
@@ -897,6 +899,13 @@ html:has(.men-stage) {
       right: calc(var(--gutter) + 6.75rem);
     }
   }
+  /* The note is long, and stays until they have spoken: between the columns, for it would lie on their buttons. */
+  .men-says:has(small) {
+    left: calc(var(--gutter) + var(--kinds) + 0.25rem);
+    @media (max-width: 36.5rem) {
+      right: calc(var(--gutter) + var(--pictures) + 0.5rem);
+    }
+  }
   .men-words:has(.men-says) h1 {
     opacity: 0;
   }
@@ -909,6 +918,10 @@ html:has(.men-stage) {
 @media (orientation: landscape) and (min-height: 620px) {
   .men-talk {
     margin-top: 1.25rem;
+  }
+  /* It is said where the credit is. */
+  .men-talk:has(.men-says) ~ .men-credit {
+    visibility: hidden;
   }
   .men-says {
     position: absolute;

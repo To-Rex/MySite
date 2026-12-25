@@ -277,7 +277,7 @@ export const en: Dictionary = {
     talk: {
       start: 'Talk to me',
       stop: 'End',
-      note: 'An AI answers, in a synthetic voice and in Uzbek. Your voice is not stored; your words go to an AI service as text, for the answer.',
+      note: 'An AI answers, in a synthetic voice. Your voice is not stored; your words go to an AI service as text.',
       calling: 'Connecting…',
       listening: 'Listening, go ahead (in Uzbek)',
       thinking: 'Thinking…',
