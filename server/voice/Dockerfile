@@ -11,7 +11,7 @@ RUN cd /src && cargo rustc --release --features c-api --crate-type cdylib \
 FROM python:3.13-slim-bookworm AS voice
 RUN pip install --no-cache-dir huggingface-hub==2.8.0
 ARG GAPIRING=6d66dbee4024c3a04b0ef7c74f035ff06251d758
-RUN hf download islomov/gapi-uz-gapiring-v2 --revision $GAPIRING --include 'large/*_int8.onnx' 'large/bundle.json' 'large/tokenizer.json' 'large/voices/m1.npy' --local-dir /voice && rm -rf /voice/.cache
+RUN hf download islomov/gapi-uz-gapiring-v2 --revision $GAPIRING --include 'large/*_int8.onnx' --include large/bundle.json --include large/tokenizer.json --include large/voices/m1.npy --local-dir /voice && rm -rf /voice/.cache
 
 FROM python:3.13-slim-bookworm
 WORKDIR /app
