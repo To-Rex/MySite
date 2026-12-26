@@ -291,7 +291,7 @@ export const uz: Dictionary = {
     talk: {
       start: 'Suhbatlashish',
       stop: 'Tugatish',
-      note: 'Javobni sun’iy intellekt beradi, ovoz ham sun’iy. Ovozingiz saqlanmaydi; aytganlaringiz matn holida AI xizmatiga yuboriladi.',
+      note: 'Javobni sun’iy intellekt beradi, ovoz ham sun’iy. Ovozingiz saqlanmaydi; aytganlaringiz matn holida AI xizmatiga yuboriladi, u kerak bo‘lsa internetdan qidiradi.',
       calling: 'Ulanmoqda…',
       listening: 'Eshityapman, gapiravering',
       thinking: 'O‘ylayapman…',

@@ -6,6 +6,8 @@ import { watch } from './site'
 const stage = '.men-stage[data-ready=true]'
 interface Asked {
   hello?: true
+  again?: true
+  silent?: true
   pcm?: string
   past?: { who: string; text: string }[]
 }
@@ -14,14 +16,15 @@ interface Asked {
 const voice = (seconds: number) =>
   Array.from({ length: Math.round(seconds * 4) }, () => ({ pcm: Buffer.from(Int16Array.from({ length: 6000 }, (_, i) => 6000 * Math.sin(i * 0.05)).buffer).toString('base64') }))
 
-async function withServer(page: Page, answer: (asked: Asked) => object[] | number) {
+/** What it is asked, and what it answers. That it is to go on by itself is nobody's question: a machine that draws slowly is asked for it in between. */
+async function withServer(page: Page, answer: (asked: Asked) => object[] | number, silent: object[] = [{ heard: '' }, { end: true }]) {
   const asked: Asked[] = []
   await page.route('**/talk', async (route) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     const body = route.request().postDataJSON() as Asked
-    asked.push(body)
-    const lines = answer(body)
+    if (!body.silent || silent.length > 2) asked.push(body)
+    const lines = body.silent ? silent : answer(body)
     if (lines === 0) return route.abort('connectionclosed')
     return typeof lines === 'number' ? route.fulfill({ status: lines, headers, body: '{}' }) : route.fulfill({ headers, contentType: 'application/x-ndjson', body: lines.map((line) => JSON.stringify(line) + '\n').join('') })
   })
@@ -71,7 +74,7 @@ test('one press begins a conversation, and everything after it is said', async (
   await begin(page)
   await expect(talk(page)).toHaveAttribute('data-state', 'speaking', { timeout: 30_000 })
   await expect(talk(page)).toHaveAttribute('data-state', 'listening', { timeout: 30_000 })
-  expect(asked).toEqual([{ hello: true }])
+  expect(asked).toEqual([{ hello: true, past: [] }])
   // Where their words go is to be read before they say any.
   await expect(talk(page).getByText(/Your voice is not stored/)).toBeVisible()
 
@@ -129,4 +132,34 @@ test('says why there is no conversation, and lets go of the microphone', async (
   await begin(page)
   await expect(said).toHaveText(/not allowed/)
   await expect(talk(page)).toHaveAttribute('data-state', 'off')
+})
+
+test('goes on by itself when nobody speaks, and takes up again what was ended', async ({ page }) => {
+  test.slow()
+  await withMicrophone(page)
+  const asked = await withServer(page, () => [{ say: 'Salom!' }, ...voice(1), { end: true }], [{ heard: '' }, { say: 'Bir gap esimga tushdi.' }, ...voice(4), { end: true }])
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  await begin(page)
+  await expect(talk(page).getByText('Bir gap esimga tushdi.')).toBeVisible({ timeout: 60_000 })
+  await page.getByRole('button', { name: 'End' }).click()
+  await begin(page)
+  await expect.poll(() => asked.length, { timeout: 30_000 }).toBe(3)
+  const hello = { who: 'assistant', text: 'Salom!' }
+  expect(asked).toEqual([{ hello: true, past: [] }, { silent: true, past: [hello] }, { again: true, past: [{ who: 'assistant', text: 'Salom! Bir gap esimga tushdi.' }] }])
+})
+
+test('goes on after a cough', async ({ page }) => {
+  test.slow()
+  await withMicrophone(page)
+  const asked = await withServer(page, ({ pcm }) => (pcm ? [{ heard: '' }, { end: true }] : [{ say: 'Salom!' }, ...voice(8), { end: true }]), [{ heard: '' }, { say: 'Xullas, davom etaman.' }, ...voice(2), { end: true }])
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  await begin(page)
+  await expect(talk(page)).toHaveAttribute('data-state', 'speaking', { timeout: 30_000 })
+  // For its first words nobody can break in.
+  await page.waitForTimeout(1500)
+  await say(page, 0.8)
+  await expect(talk(page).getByText('Xullas, davom etaman.')).toBeVisible({ timeout: 30_000 })
+  expect(asked.map((body) => Object.keys(body)[0])).toEqual(['hello', 'pcm', 'silent'])
 })

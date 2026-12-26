@@ -15,7 +15,10 @@ QUESTION = {"pcm": base64.b64encode(np.zeros(1600, "<i2").tobytes()).decode(), "
 
 
 class Voice:
-    def stream(self, text, **_):
+    said = []
+
+    def stream(self, text, manner=None, **_):
+        self.said.append((manner, text))
         yield np.full(4, 0.5, np.float32)
         yield np.full(4, 2.0, np.float32)
 
@@ -33,7 +36,7 @@ class Conversation(unittest.TestCase):
         app.allowance = app.Allowance(2)
         app.known.clear()
         self.addCleanup(setattr, app, "thinks", app.thinks)
-        app.thinks = lambda turns: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
+        app.thinks = lambda turns, silent: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
         self.site = TestClient(app.app)  # not entered: its models are not woken
 
     def ask(self, body=QUESTION, headers=SITE):
@@ -52,7 +55,21 @@ class Conversation(unittest.TestCase):
 
     def test_greets_without_thinking_or_counting(self):
         for _ in range(5):
-            self.assertIn("sun'iy intellekt", " ".join(self.said({"hello": True})))
+            self.assertIn("sun'iy intellekt", " ".join(self.said({"hello": True, "past": []})))
+            self.assertIn("davom", " ".join(self.said({"again": True, "past": [{"who": "user", "text": "Salom"}]})))
+
+    def test_goes_on_by_itself_when_nobody_speaks(self):
+        thought = []
+        app.thinks = lambda turns, silent: thought.append((turns, silent)) or (part for part in ["Bir narsa esimga tushdi, aytib beraymi."])
+        parts = self.ask({"silent": True, "past": [{"who": "assistant", "text": "Salom!"}]})[1]
+        self.assertEqual(parts[:2], [{"heard": ""}, {"say": "Bir narsa esimga tushdi, aytib beraymi."}])
+        self.assertEqual(thought, [([{"role": "assistant", "content": "Salom!"}, {"role": "user", "content": "…"}], True)])
+
+    def test_says_each_sentence_in_its_mood(self):
+        app.thinks = lambda turns, silent: (part for part in ["<ser", "ious> Bu jiddiy gap, hazil emas. Shuni ", "ham unutmang, iltimos. <fun> Voy, qoyil-e [lau", "gh]! Endi mening navbatim keldi. </fun> <b>"])
+        app.tts.said.clear()
+        self.assertEqual(self.said(), ["Bu jiddiy gap, hazil emas.", "Shuni ham unutmang, iltimos.", "Voy, qoyil-e! Endi mening navbatim keldi."])
+        self.assertEqual(app.tts.said[:3], [("serious", "Bu jiddiy gap, hazil emas."), ("serious", "Shuni ham unutmang, iltimos."), ("cheerful", "Voy, qoyil-e [laugh]! Endi mening navbatim keldi.")])
 
     def test_does_not_answer_a_cough(self):
         app.ears.heard = ""
@@ -63,12 +80,15 @@ class Conversation(unittest.TestCase):
         self.assertIn("dam olay", " ".join(self.said()))
 
     def test_says_when_it_cannot_think(self):
-        def broken(_):
+        def broken(*_):
             yield "Men mobil dasturchiman. "
             raise openai.APIConnectionError(request=httpx2.Request("POST", "http://x"))
 
         app.thinks = broken
         self.assertEqual(self.said()[0], "Men mobil dasturchiman.")
+        self.assertIn("Kechirasiz", " ".join(self.said()))
+        app.allowance = app.Allowance(2)
+        app.thinks = lambda *_: (part for part in ["<warm> "])
         self.assertIn("Kechirasiz", " ".join(self.said()))
         app.mind = None
         self.assertIn("o'rganmadim", " ".join(self.said()))
@@ -78,7 +98,7 @@ class Conversation(unittest.TestCase):
         self.assertEqual(self.ask(headers={})[0].status_code, 403)
         for body in ({}, [], {"pcm": "?"}, {"pcm": "AA=="}, {"pcm": 1}):
             self.assertEqual(self.ask(body)[0].status_code, 400, body)
-        self.assertEqual(self.ask({"pcm": "A" * 3_000_000})[0].status_code, 413)
+        self.assertEqual(self.ask({"pcm": "A" * 5_000_000})[0].status_code, 413)
 
     def test_waits_until_it_is_awake_and_lets_go_of_its_throat(self):
         for _ in range(app.AT_ONCE * 3):
@@ -88,31 +108,114 @@ class Conversation(unittest.TestCase):
 
     def test_remembers_only_a_conversation(self):
         past = [{"who": "assistant", "text": "a"}, {"who": "system", "text": "b"}, {"who": "user", "text": "c" * 9999}, 7, {"who": "user"}]
-        self.assertEqual(app.remembered(past), [{"role": "user", "content": "c" * app.LETTERS}])
+        self.assertEqual(app.remembered(past), [{"role": "assistant", "content": "a"}, {"role": "user", "content": "c" * app.LETTERS}])
         self.assertEqual(app.remembered("x"), [])
 
 
 class Thinking(unittest.TestCase):
-    def test_asks_the_service_and_reads_its_answer_as_it_comes(self):
-        asked = []
+    """What the service is told, and what comes of its answers."""
+
+    def setUp(self):
+        for name in ("mind", "search"):
+            self.addCleanup(setattr, app, name, getattr(app, name))
+        app.skies["Kokand"] = 0, "Qo'qon: 12 daraja, ochiq"
+        self.asked, self.answers = [], []
 
         def service(request):
-            asked.append(json.loads(request.content))
-            parts = [{"choices": [{"index": 0, "delta": {"content": text}}]} for text in ("Men mobil ", None, "dasturchiman.")] + [{"choices": [], "usage": None}]
+            self.asked.append(json.loads(request.content))
+            parts = [{"choices": [{"index": 0, "delta": delta}]} for delta in self.answers.pop(0)] + [{"choices": [], "usage": None}]
             return httpx2.Response(200, headers={"content-type": "text/event-stream"}, text="".join(f"data: {json.dumps(part)}\n\n" for part in parts) + "data: [DONE]\n\n")
 
-        was, app.mind = app.mind, openai.OpenAI(base_url="http://x", api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(service)))
-        self.addCleanup(setattr, app, "mind", was)
-        was_sky, app.weather_now = app.weather_now, lambda: "12 daraja, ochiq"
-        self.addCleanup(setattr, app, "weather_now", was_sky)
-        self.assertEqual("".join(app.thinks([{"role": "user", "content": "Kimsiz?"}])), "Men mobil dasturchiman.")
-        self.assertEqual([turn["role"] for turn in asked[0]["messages"]], ["system", "user"])
-        self.assertEqual(asked[0]["reasoning_effort"], "none")
-        self.assertIn("12 daraja, ochiq", asked[0]["messages"][0]["content"])
+        app.mind = openai.OpenAI(base_url="http://x", api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(service)))
+
+    def call(self, name, arguments):
+        """As it comes: its beginning, and then its arguments in pieces."""
+        return [{"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": name, "arguments": ""}}]}, *({"tool_calls": [{"index": 0, "function": {"arguments": part}}]} for part in (arguments[:5], arguments[5:]))]
+
+    def test_asks_the_service_and_reads_its_answer_as_it_comes(self):
+        self.answers = [[{"content": text} for text in ("Men mobil ", None, "dasturchiman.")]]
+        self.assertEqual("".join(app.thinks([{"role": "assistant", "content": "Salom!"}, {"role": "user", "content": "Kimsiz?"}])), "Men mobil dasturchiman.")
+        asked = self.asked[0]
+        # What changes stands after all that does not.
+        self.assertEqual([turn["role"] for turn in asked["messages"]], ["system", "assistant", "user", "system"])
+        self.assertEqual(asked["messages"][0]["content"], app.PERSONA)
+        self.assertIn("Qo'qon: 12 daraja, ochiq", asked["messages"][-1]["content"])
+        self.assertEqual(asked["reasoning_effort"], "none")
+
+    def test_looks_things_up_and_says_so_meanwhile(self):
+        app.search = lambda query: f"https://example.com 2026-12-26\nBugun {query} 12 100"
+        self.answers = [self.call("search", '{"query": "dollar kursi"}'), [{"content": "Bugun 12 100 so'm ekan."}]]
+        said = list(app.sentences(app.thinks([{"role": "user", "content": "Dollar qancha?"}])))
+        self.assertEqual(said, [app.WAIT[0], "Bugun 12 100 so'm ekan."])
+        *_, called, found = self.asked[1]["messages"]
+        self.assertEqual((called["tool_calls"][0]["function"]["name"], found["tool_call_id"]), ("search", "c1"))
+        self.assertIn("dollar kursi 12 100", found["content"])
+
+    def test_looks_up_what_it_only_wrote_down(self):
+        app.search = lambda query: f"Topildi: {query}"
+        for written in (["<fu", "n> Qani. <sea", 'rch" query>solyarka narxi 2026-yil</que', "ry></search>"], ['<|x|invoke name="search"><|x|parameter name="query">solyarka narxi 2026-yil</|x|parameter>']):
+            self.answers = [[{"content": part} for part in written], [{"content": "<warm>O'n ming so'm ekan."}]]
+            said = "".join(app.thinks([{"role": "user", "content": "Solyarka?"}]))
+            self.assertNotIn("search", said)
+            self.assertTrue(said.endswith("<warm>O'n ming so'm ekan."))
+            self.assertEqual(self.asked[-1]["messages"][-1]["content"], "Topildi: solyarka narxi 2026-yil")
+
+    def test_does_not_look_for_ever(self):
+        app.search = lambda query: ""
+        self.answers = [self.call("search", "{"), self.call("search", '{"query": "x"}'), [{"content": "Hech narsa topolmadim."}]]
+        self.assertTrue("".join(app.thinks([{"role": "user", "content": "?"}])).endswith("Hech narsa topolmadim."))
+        self.assertEqual([asked["tool_choice"] for asked in self.asked], ["auto", "auto", "none"])
+        self.assertIn("Nothing was found", self.asked[2]["messages"][-1]["content"])
+
+    def test_asks_nothing_right_after_a_question(self):
+        def told(*said):
+            return app.aside([{"role": "assistant", "content": text} for text in said] + [{"role": "user", "content": "Ha?"}], False)
+
+        self.assertIn("no question in it", told("Qayerdansiz?", "Zo'r joy ekan."))
+        self.assertNotIn("no question in it", told("Qayerdansiz?", "Zo'r joy ekan.", "Bir kuni boraman."))
 
     def test_knows_the_owner_and_his_special_rules(self):
-        for fact in ("Mashrabxon", "Farhodjon", "Aidan Rayxona", "Valloxi, tanimayman", "Xojamga yetqazib qo'yaman", "uxlaydi"):
+        for fact in ("Mashrabxon", "Farhodjon", "jiyani Sardorning xotini", "Vallohi, umuman tanimayman", "qizlar bilan umuman gaplashmaganman", "Xojamga yetqazib qo'yaman", "uxlaydi"):
             self.assertIn(fact, app.PERSONA)
+
+
+class Searching(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(setattr, app, "fetched", app.fetched)
+        app.skies.clear()
+
+    def test_asks_the_second_when_the_first_has_nothing(self):
+        asked = []
+
+        def fetched(url, body, headers):
+            asked.append(url)
+            if len(asked) == 1:
+                raise TimeoutError
+            return {"results": [{"url": "https://kun.uz/1", "content": "Yangilik " * 200}]}
+
+        app.fetched = fetched
+        found = app.search("yangiliklar")
+        self.assertEqual(asked, [url for url, *_ in app.SEARCHES])
+        self.assertTrue(found.startswith("https://kun.uz/1 \nYangilik"))
+        self.assertLess(len(found), 1000)
+        app.fetched = lambda *_: {"results": []}
+        self.assertEqual(app.search("yangiliklar"), "")
+
+    def test_knows_the_weather_and_asks_for_it_once(self):
+        asked = []
+
+        def fetched(url):
+            asked.append(url)
+            if "geocoding" in url:
+                return {"results": [{"name": "Samarkand", "latitude": 39.65, "longitude": 66.96}]}
+            return {"current": {"temperature_2m": -0.4, "weather_code": 71}, "daily": {"weather_code": [71, 3, 0], "temperature_2m_min": [-6.2, -4, -3], "temperature_2m_max": [1.2, 4, 7]}}
+
+        app.fetched = fetched
+        for _ in range(2):
+            self.assertEqual(app.weather("Samarkand"), "Samarkand: hozir 0 daraja, qor; bugun: -6 dan 1 gacha, qor; ertaga: -4 dan 4 gacha, bulutli; indinga: -3 dan 7 gacha, ochiq")
+        self.assertEqual(len(asked), 2)
+        app.fetched = lambda url: {}
+        self.assertEqual(app.looked_up("weather", '{"place": "Nowhere"}'), "Nothing was found. Say so, and do not guess.")
 
 
 class Babbling(unittest.TestCase):

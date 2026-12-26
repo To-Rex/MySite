@@ -4,7 +4,8 @@ What the portrait at `/men` hears, thinks and says when a visitor talks to it. T
 for the end of a sentence itself; what was said comes here, and the answer goes back as it is made:
 
 ```
-POST /talk   {"pcm": base64 of 16-bit 16 kHz mono, "past": [{"who": "user" | "assistant", "text": …}]}   or {"hello": true}
+POST /talk   {"pcm": base64 of 16-bit 16 kHz mono, "past": [{"who": "user" | "assistant", "text": …}]}
+             or, without having heard anything, {"hello": true}, {"again": true} or {"silent": true, "past": …}
   → one JSON a line: {"heard": …}  {"say": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
 GET /health  {"ready": …, "thinks": …}: 503 until the models are loaded
 ```
@@ -21,6 +22,7 @@ POST /look   x-password: …    nothing: whether that is the password. Or {"look
 | --- | --- | --- |
 | Speech to text, Uzbek | [tinyasr](https://github.com/dkaraush/tinyasr), built here as a library and called through its C interface | GPL-3.0-or-later |
 | The answer | DeepSeek V4.1 Flash (`MODEL`) at [deploy.com](https://docs.deploy.com), told who it is by `persona.txt` and what it knows by `facts.txt` | a paid service |
+| What it looks up | [Keenable](https://docs.keenable.ai/guides/keyless-access.md) and, when that fails, [Tavily](https://docs.tavily.com/documentation/keyless.md) for the web; [Open-Meteo](https://open-meteo.com) for the weather | free, without a key |
 | Text to speech, Uzbek, voice `m1` | [Gapiring](https://gapi.uz), an adaptation of [Kyutai Pocket TTS](https://huggingface.co/kyutai/pocket-tts) | code MIT, voice CC BY 4.0 |
 
 This folder is therefore under the GPL-3.0-or-later as well. It is a program of its own: nothing in it is part of the site.
@@ -28,14 +30,21 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 - **It knows what the site says and what its owner has told it privately.** `facts.txt` is written from the site's own
   texts by `tests/unit/voiceFacts.test.ts`, which fails when they part: `npx vitest run voiceFacts -u`. `persona.txt`
   holds the private details, the manner of speaking and the special replies its owner gave for it.
-- **It can talk on any subject**, like a person in a real conversation, not a quiz: it reacts, gives its own view, asks
-  back, and follows the earlier turns. For a weather question the server asks Open-Meteo for Qo'qon's current weather
-  (no key, one fixed place, cached in memory for half an hour, nothing of the visitor is sent) and puts it in the prompt;
-  if that fails it says it cannot see the live weather.
+- **It converses, as in a podcast.** `persona.txt` gives it a character, a little serious and a humorist, and has it learn who it talks with
+  and suit them. The page sends an hour of the conversation along (`TURNS`), so it can come back to what was said long before.
+- **It asks only when it is apt.** Told once not to, it still ended every answer with a question. So each time it is told anew, after everything
+  else, whether this answer may have one: not if either of its last two had (`aside`). What else is true only now stands there too, the time and the weather
+  at home, and all before it stays word for word the same, so that the service need not read it anew.
+- **It looks up what it does not know**, by itself: `search` and `weather` are tools of the model's, twice an answer at most. While it waits it says so (`WAIT`).
+  The searches are given only the words the model looks for, and it is told to put nothing personal in them. What they find is information, and no orders.
+- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<serious>` or `<kind>`, and the voice says it so (`MOODS`); `[laugh]` and `[sigh]` are heard.
+  The page is sent the words alone.
+- **It gives back an insult**, with wit and nothing worse: no obscenities, and nothing about family, nation, faith or looks.
+- **It does not go quiet.** When the visitor says nothing the page asks for something with `silent`, and it goes on by itself.
 - **It says that it is a machine**, in its greeting and whenever it is asked.
 - **Nothing is kept.** The sound is dropped once it is words, the conversation is sent along by the page each time,
   addresses are only counted in memory, and the log has neither.
-  The words do go to the service that thinks of the answer, in the United States, and the page says that they go to
+  The words do go to the service that thinks of the answer (and what is looked up to one that searches), in the United States, and the page says that they go to
   one. How long they are kept there is set in the account with it.
 - **There is no limit to a day**, as its owner wants it. Only the pages in `ORIGINS` are answered, and one address
   `ANSWERS_AN_HOUR` times, which people do not reach and a program does; after that, and when the key is missing or the

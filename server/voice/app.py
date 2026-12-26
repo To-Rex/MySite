@@ -1,9 +1,11 @@
 """The voice of the portrait at /men: hears a question in Uzbek, thinks of a short answer and says it as it thinks. And its look, as its owner keeps it for everybody. See README.md."""
 import asyncio, base64, ctypes, gzip, hashlib, hmac, io, json, os, re, shutil, threading, time, urllib.request
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 import numpy as np
 import openai
@@ -23,8 +25,8 @@ MODEL = os.environ.get("MODEL", "deepseek-ai/deepseek-v4.1-flash-1214")
 AN_HOUR = int(os.environ.get("ANSWERS_AN_HOUR", "600"))  # for one address, which can be a whole mobile network: more than people ask, less than a program
 AT_ONCE = 3  # voices speaking at the same time: each takes a thread of a machine other sites live on
 HEARD_AT = 16_000  # samples a second that are listened to; what is said has 24 000
-LONGEST = 20 * HEARD_AT  # samples in one question
-TURNS, LETTERS = 8, 600  # what is remembered of a conversation, which the page sends along each time: nothing is kept here
+LONGEST = 47 * HEARD_AT  # samples in one turn: a little more than the page takes (src/lib/listening.ts)
+TURNS, LETTERS = 120, 1200  # what is remembered of a conversation, an hour of it, which the page sends along each time: nothing is kept here
 LOOKS = Path(os.environ.get("LOOKS", "/looks"))  # a volume: the look outlives the container
 PASSWORD = os.environ.get("LOOK_PASSWORD", "")
 LEAST = 8  # letters in a password: with a shorter one nothing is kept
@@ -35,41 +37,97 @@ KEPT = 5  # looks: a page that was opened before the last one still asks for its
 
 SAYS = {
     "hello": "Assalomu alaykum! Men Dilshodjonning sun'iy intellektdagi nusxasiman. Bemalol gapiravering, eshitaman.",
+    "again": "Yana shu yerdaman. Kelgan joyimizdan davom etaveramiz.",
     "enough": "Juda ko'p gaplashdik, biroz dam olay. Keyinroq yana gaplashamiz!",
     "lost": "Kechirasiz, fikrim bo'linib qoldi. Yana bir marta ayta olasizmi?",
     "mute": "Sizni eshitdim, lekin hali javob berishni o'rganmadim. Tez orada gaplashamiz!",
 }
 PERSONA = (HERE / "persona.txt").read_text().replace("{facts}", (HERE / "facts.txt").read_text())
 # Names the ears would otherwise write down as the nearest Uzbek word.
-NAMES = "To-Rex, Dilshodjon Haydarov, Mansurjon, Mashrabxon, Murodjon, Farhodjon, Sardor, Aidan, Rayxona, Asel, Irodabonu, Flutter, Dart, Python, FastAPI, PostgreSQL, React, TypeScript, Rust, GitHub, Telegram, Instagram, MX Agent, MX Nasiya, XMS Hotel"
+NAMES = "To-Rex, Dilshodjon Haydarov, Mansurjon, Mashrabxon, Murodjon, Farhodjon, Sardor, Aidan, Rayxon, Rayxona, Asel, Iroda, Irodabonu, Flutter, Dart, Python, FastAPI, PostgreSQL, React, TypeScript, Rust, GitHub, Telegram, Instagram, MX Agent, MX Nasiya, XMS Hotel"
 
-# Qo'qon, bir joy: ob-havo hech qanday shaxsiy ma'lumotsiz olinadi va yarim soat xotirada turadi.
-WEATHER_URL = "https://api.open-meteo.com/v1/forecast?latitude=40.5286&longitude=70.9425&current=temperature_2m,weather_code&timezone=Asia%2FTashkent"
+# What it can look up while it talks. None of them asks for a key, and none is told anything but what is looked for.
 WEATHER = {
     0: "ochiq", 1: "asosan ochiq", 2: "qisman bulutli", 3: "bulutli", 45: "tuman", 48: "muzlagan tuman",
     51: "mayda yomg'ir", 53: "mayda yomg'ir", 55: "mayda yomg'ir", 61: "yomg'ir", 63: "yomg'ir", 65: "kuchli yomg'ir",
     71: "qor", 73: "qor", 75: "kuchli qor", 80: "yomg'ir", 81: "yomg'ir", 82: "kuchli yomg'ir", 95: "momaqaldiroq", 96: "momaqaldiroq", 99: "momaqaldiroq",
 }  # fmt: skip
-weather_seen = {"at": 0.0, "text": ""}
-weather_lock = threading.Lock()
+SEARCHES = (  # shortcut: without a key they allow one address so many searches an hour, get a free key (https://docs.keenable.ai) when visitors hear too often that nothing was found
+    ("https://api.keenable.ai/v1/search/public", {"max_results": 5, "snippet_max_length": 700}, {"X-Keenable-Title": "voice-assistant"}),
+    ("https://api.tavily.com/search", {"max_results": 5}, {"X-Tavily-Access-Mode": "keyless"}),
+)
+TOOLS = [
+    {"type": "function", "function": {"name": name, "description": does, "parameters": {"type": "object", "properties": {what: {"type": "string", "description": how}}, "required": [what]}}}
+    for name, does, what, how in (
+        ("search", "What the web says now: news, prices, exchange rates, sport, events, people, places, facts to be checked.", "query",
+         "A sentence that says what is looked for, in Uzbek for what is of Uzbekistan and otherwise in English, with the year or date if it matters. Nothing personal the visitor has told you."),
+        ("weather", "The weather of a place now and in the next days.", "place", "The town, by its English name."),
+    )
+]  # fmt: skip
+ASKS = {"search": "query", "weather": "place"}
+WAIT = ("Bir soniya, internetdan qarab ko'ray.", "Shoshmang, hozir aniqlab beraman.", "Qani, bir ko'raylik-chi, nima yozishibdi.", "Bir daqiqa, buni tekshirib olay.")
+TASHKENT = timezone(timedelta(hours=5))
+DAYS = ("dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba")
+hands = ThreadPoolExecutor(8)
+skies: dict[str, tuple[float, str]] = {}
 
 
-def weather_now() -> str:
-    """Hozirgi ob-havo, yarim soatda bir yangilanadi; olinmasa bo'sh."""
-    now = time.time()
-    with weather_lock:
-        if now - weather_seen["at"] < 1800:
-            return weather_seen["text"]
+def fetched(url: str, body: dict | None = None, headers: dict | None = None, timeout=4.0):
+    request = urllib.request.Request(url, json.dumps(body).encode() if body else None, {"Content-Type": "application/json", "User-Agent": "voice-assistant/1.0", **(headers or {})})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def weather(place: str) -> str:
+    """The weather there, in words, half an hour old at the most; nothing if it is not known."""
+    seen, text = skies.get(place, (0.0, ""))
+    if time.time() - seen < 1800:
+        return text
     try:
-        with urllib.request.urlopen(WEATHER_URL, timeout=2) as response:
-            current = json.load(response)["current"]
-        kind = WEATHER.get(int(current["weather_code"]), "ob-havo")
-        text = f"{round(current['temperature_2m'])} daraja, {kind}"
-    except Exception:
+        # The owner's own town is where they live, whatever others are called alike.
+        at = {"latitude": 40.5286, "longitude": 70.9425, "name": "Qo'qon"} if place == "Kokand" else fetched(f"https://geocoding-api.open-meteo.com/v1/search?count=1&name={quote(place)}")["results"][0]
+        found = fetched(f"https://api.open-meteo.com/v1/forecast?latitude={at['latitude']}&longitude={at['longitude']}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=3&timezone=auto")
+        now, days = found["current"], found["daily"]
+        text = f"{at['name']}: hozir {round(now['temperature_2m'])} daraja, {WEATHER.get(now['weather_code'], '')}; " + "; ".join(
+            f"{day}: {round(low)} dan {round(high)} gacha, {WEATHER.get(code, '')}"
+            for day, code, low, high in zip(("bugun", "ertaga", "indinga"), days["weather_code"], days["temperature_2m_min"], days["temperature_2m_max"], strict=False)
+        )
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
         text = ""
-    with weather_lock:
-        weather_seen.update(at=now, text=text)
+    if len(skies) > 200:
+        skies.clear()
+    skies[place] = time.time(), text
     return text
+
+
+def watch_the_sky():
+    """Over the owner's own town, so that nobody waits for it."""
+    while True:
+        weather("Kokand")
+        time.sleep(1800)
+
+
+def search(query: str) -> str:
+    """What the web says of it, in pieces of its pages; the second is asked when the first has nothing or is late."""
+    for url, how, headers in SEARCHES:
+        try:
+            pages = fetched(url, {"query": query[:300], **how}, headers)["results"]
+            if pages:
+                return "\n\n".join(f"{page['url']} {(page.get('published_at') or '')[:10]}\n{(page.get('snippet') or page.get('content') or '')[:900]}" for page in pages)
+        except (OSError, ValueError, KeyError, TypeError) as error:  # what was looked for is not in it, and is not to be
+            print("no search:", type(error).__name__, getattr(error, "code", ""), flush=True)
+    return ""
+
+
+def looked_up(name: str, arguments: str) -> str:
+    """What came of it when the mind wanted to know something."""
+    try:
+        asked = json.loads(arguments)
+        found = search(str(asked["query"])) if name == "search" else weather(str(asked["place"]))
+    except (ValueError, KeyError, TypeError):
+        found = ""
+    return found or "Nothing was found. Say so, and do not guess."
+
 
 # tinyasr writes the alphabet that is to come; everything after it, the present one.
 ALPHABET = str.maketrans({"ş": "sh", "ç": "ch", "ğ": "g'", "ŏ": "o'", "ō": "o'", "õ": "o'", "ö": "o'", "Ş": "Sh", "Ç": "Ch", "Ğ": "G'", "Ŏ": "O'", "Ō": "O'", "Õ": "O'", "Ö": "O'"})
@@ -92,7 +150,7 @@ class Ears:
         self.models = lib.tinyasr_load_file(str(folder / "uz.tzf").encode(), str(folder / "silero_vad.onnx").encode(), self.why, 512)
         if not self.models:
             raise RuntimeError(self.why.value.decode())
-        lib.tinyasr_set_threads(self.models, 1)
+        lib.tinyasr_set_threads(self.models, 4)
 
     def hear(self, sound: np.ndarray) -> str:
         """The words in it; none if there is no speech."""
@@ -134,7 +192,7 @@ class Allowance:
             self.given[who] -= 1
 
 
-END = re.compile(r"(?<=[^\W\d][.!?…])[\"»”)]*\s+|\n+")
+END = re.compile(r"(?<=(?:[^\W\d]|\])[.!?…])[\"»”)]*\s+|\n+")
 SHORT = 22  # letters. Of a text that short the voice makes too much: it says it twice, or babbles on. A longer one it always says as it is.
 
 
@@ -146,42 +204,99 @@ def sentences(texts):
         for sentence in map(plain, whole):
             said = f"{said} {sentence}".strip()
             # A short one is said together with what comes after it.
-            if len(said) >= SHORT:
+            if len(shown(said)) >= SHORT:
                 yield said
                 said = ""
     if last := f"{said} {plain(rest)}".strip():
         yield last
 
 
+# How a sentence can be said, and what can be heard in it that is no word. All of one role: another sounds like somebody else.
+MOODS = {"warm": "warm", "fun": "cheerful", "serious": "serious", "kind": "empathetic"}
+MOOD = re.compile(f"<({'|'.join(MOODS)})>")
+HEARD = re.compile(r"\s*\[(?:laugh|sigh)\]")
+UNSAID = re.compile(rf"({MOOD.pattern}|{HEARD.pattern})|</?\w+>|[*_#`<>\[\]|~]")
+# Whatever else begins like a mood, or is not all there yet.
+STRANGE = re.compile(f"<(?!/?(?:{'|'.join(MOODS)})>)")
+
+
 def plain(text: str) -> str:
-    """Nothing a voice cannot say."""
-    return " ".join(re.sub(r"[*_#`<>\[\]|~]", " ", text).split())
+    """Nothing a voice cannot say. How it is to be said stays in it."""
+    return " ".join(UNSAID.sub(lambda found: found[1] or " ", text).split())
+
+
+def shown(text: str) -> str:
+    """The words alone."""
+    return " ".join(re.sub(r"\s+([,.!?])", r"\1", HEARD.sub("", MOOD.sub("", text))).split())
 
 
 def remembered(past) -> list[dict]:
-    """What was said before, as the page tells it: only as much as it is meant to be, and starting with the visitor."""
+    """What was said before, as the page tells it: only as much as it is meant to be."""
     turns = []
     for turn in (past if isinstance(past, list) else [])[-TURNS:]:
         if isinstance(turn, dict) and turn.get("who") in ("user", "assistant") and isinstance(turn.get("text"), str) and turn["text"].strip():
             turns.append({"role": turn["who"], "content": turn["text"][:LETTERS]})
-    while turns and turns[0]["role"] != "user":
-        turns.pop(0)
     return turns
 
 
-def thinks(turns: list[dict]):
-    """The answer, as it is written."""
-    now = f"Today is {time.strftime('%d %B %Y')}."
-    if sky := weather_now():
-        now += f" Hozir Qo'qonda ob-havo: {sky}."
-    # Somebody is waiting to hear it: no reasoning first.
-    with mind.chat.completions.create(
-        model=MODEL, max_completion_tokens=500, reasoning_effort="none", temperature=0.6, stream=True,
-        messages=[{"role": "system", "content": f"{PERSONA}\n{now}"}, *turns],
-    ) as stream:  # fmt: skip
-        for part in stream:
-            if part.choices:  # the last one only counts tokens
-                yield part.choices[0].delta.content or ""
+def aside(turns: list[dict], silent: bool) -> str:
+    """What is true only now. It stands after everything else, which stays as it was and need not be read anew by the mind."""
+    now = datetime.now(TASHKENT)
+    told = [f"For you to know: it is {DAYS[now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M} in Tashkent."]
+    if sky := skies.get("Kokand", (0, ""))[1]:
+        told.append(f"The weather where Dilshodjon lives: {sky}.")
+    told.append("Mention neither the hour, the day nor the weather unless the visitor does.")
+    if silent:
+        told.append("The visitor has been silent for a while. Carry the conversation on by yourself, as a good host does: go on with what you were saying if you were cut short, take up something from before, or tell a short story, a curious fact or a thought. Say nothing about the silence, and do not ask whether they are there.")
+    # Told once and for all it goes on asking: every answer ended with a question.
+    if any("?" in turn["content"] for turn in [turn for turn in turns if turn["role"] == "assistant"][-2:]):
+        told.append("You have asked something just now. This answer has no question in it at all, unless they ask you for one: end with a statement.")
+    else:
+        told.append("End with a question only if you are really curious about what they have just said. A statement is just as good.")
+    told.append("Two to four short sentences, unless they want a story or an explanation. If they insult you, only give it back: no peace offered, no other subject proposed. Begin with a mood: <warm>, <fun>, <serious> or <kind>.")
+    return " ".join(told)
+
+
+def thinks(turns: list[dict], silent=False):
+    """The answer, as it is written. What it wants to know it looks up meanwhile, and says so."""
+    messages = [{"role": "system", "content": PERSONA}, *turns, {"role": "system", "content": aside(turns, silent)}]
+    for last in (False, False, True):
+        said, held, calls = "", "", {}
+        # Somebody is waiting to hear it: no reasoning first.
+        with mind.chat.completions.create(
+            model=MODEL, max_completion_tokens=700, reasoning_effort="none", temperature=0.7, stream=True,
+            messages=messages, tools=TOOLS, tool_choice="none" if last else "auto",
+        ) as stream:  # fmt: skip
+            for part in stream:
+                if not part.choices:  # the last one only counts tokens
+                    continue
+                delta = part.choices[0].delta
+                if delta.content:
+                    held += delta.content
+                    strange = STRANGE.search(held)
+                    sure = held[: strange.start()] if strange else held
+                    held = held[len(sure) :]
+                    said += sure
+                    yield sure
+                for piece in delta.tool_calls or []:
+                    call = calls.setdefault(piece.index, {"id": "", "name": "", "arguments": ""})
+                    call["id"] += piece.id or ""
+                    call["name"] += piece.function.name or ""
+                    call["arguments"] += piece.function.arguments or ""
+        # Now and then it writes down that it wants to look something up, instead of calling for it: that is not for the visitor's ears.
+        if not calls and (name := re.search("|".join(ASKS), held)):
+            calls[0] = {"id": "written", "name": name[0], "arguments": json.dumps({ASKS[name[0]]: max(re.split(r"[^\w\s'’‘,.-]+", held), key=len).strip()})}
+        if not calls or last:
+            return
+        found = [hands.submit(looked_up, call["name"], call["arguments"]) for call in calls.values()]
+        # Nobody is left waiting in silence; of too little to be said by itself nothing would be heard yet.
+        if len(shown(plain(said))) < SHORT and len(messages) == len(turns) + 2:
+            wait = " " + WAIT[len(turns) // 2 % len(WAIT)]
+            said += wait
+            yield wait
+        yield "\n"
+        messages.append({"role": "assistant", "content": said, "tool_calls": [{"id": call["id"], "type": "function", "function": {"name": call["name"], "arguments": call["arguments"]}} for call in calls.values()]})
+        messages += [{"role": "tool", "tool_call_id": call["id"], "content": it.result()} for call, it in zip(calls.values(), found, strict=True)]
 
 
 ears = tts = None
@@ -196,10 +311,10 @@ def line(**what) -> bytes:
     return json.dumps(what, ensure_ascii=False).encode() + b"\n"
 
 
-def spoken(text: str, voice, seed=0):
+def spoken(text: str, voice, manner="warm", seed=0):
     """The sound of it, and None in place of the rest if there is more than it can take to say."""
-    left = 24_000 * (len(text) / 12 + 1)
-    with closing(voice.stream(text, voice="m1", role="assistant", manner="warm", seed=seed)) as sound:
+    left = 24_000 * (len(shown(text)) / 12 + 1 + 2 * len(HEARD.findall(text)))
+    with closing(voice.stream(text, voice="m1", role="assistant", manner=manner, seed=seed)) as sound:
         for chunk in sound:
             left -= len(chunk)
             if left < 0:
@@ -208,15 +323,16 @@ def spoken(text: str, voice, seed=0):
             yield chunk
 
 
-def voiced(text: str, voice=None):
+def voiced(text: str, voice=None, manner="warm"):
     """A sentence, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
     voice = voice or tts
-    yield line(say=text)
-    sound = spoken(text, voice)
-    if len(text) < SHORT:
+    yield line(say=shown(text))
+    text = MOOD.sub("", text).strip()
+    sound = spoken(text, voice, manner)
+    if len(shown(text)) < SHORT:
         # Listened to before it is let out: the next throw of the dice is mostly a better one.
         for seed in range(5):
-            sound = list(spoken(text, voice, seed))
+            sound = list(spoken(text, voice, manner, seed))
             if sound[-1] is not None:
                 break
     for chunk in sound:
@@ -231,25 +347,33 @@ def by_heart(what: str, voice=None) -> list[bytes]:
     return known[what]
 
 
-def answer(sound: np.ndarray | None, past: list[dict], who: str):
-    if sound is None:
-        yield from by_heart("hello")
+def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "hello"):
+    """Without a sound it is one of the things it says by heart that is asked for, or that it goes on by itself: `silent`."""
+    if sound is None and asked != "silent":
+        yield from by_heart(asked)
     else:
-        heard = ears.hear(sound)
+        heard = "" if sound is None else ears.hear(sound)
         yield line(heard=heard)
-        if not heard:
+        if not heard and sound is not None:
             pass
         elif not mind:
             yield from by_heart("mute")
         elif not allowance.take(who):
             yield from by_heart("enough")
         else:
+            manner, lost = "warm", True
             try:
-                with closing(thinks([*past, {"role": "user", "content": heard[:LETTERS]}])) as thought:
+                with closing(thinks([*past, {"role": "user", "content": heard[:LETTERS] or "…"}], sound is None)) as thought:
                     for sentence in sentences(thought):
-                        yield from voiced(sentence)
+                        if mood := MOOD.search(sentence):
+                            manner = MOODS[mood[1]]
+                        if shown(sentence):
+                            yield from voiced(sentence, manner=manner)
+                            lost = sentence in WAIT
             except openai.APIError as error:  # what the visitor said is not in it, and is not to be
                 print("no answer:", type(error).__name__, getattr(error, "status_code", ""), flush=True)
+                lost = True
+            if lost:
                 yield from by_heart("lost")
     yield line(end=True)
 
@@ -277,7 +401,9 @@ async def talk(request: Request):
     try:
         asked = json.loads(body)
         sound = None
-        if not asked.get("hello"):
+        # Begun, taken up again after a while, or gone on with because the visitor is silent: there is nothing to hear.
+        why = next((it for it in ("hello", "again", "silent") if asked.get(it)), "")
+        if not why:
             sound = np.frombuffer(base64.b64decode(asked["pcm"], validate=True), "<i2")[:LONGEST].astype(np.float32) / 32768
         past = remembered(asked.get("past"))
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -286,7 +412,7 @@ async def talk(request: Request):
         return JSONResponse({"error": "waking"}, 503)
     if not await run_in_threadpool(throat.acquire, timeout=4):
         return JSONResponse({"error": "busy"}, 503)
-    return Spoken(answer(sound, past, address(request)))
+    return Spoken(answer(sound, past, address(request), why))
 
 
 class Spoken(StreamingResponse):
@@ -409,6 +535,7 @@ def wake():
 async def life(_: Starlette):
     # The site asks /health meanwhile, and is told to wait.
     threading.Thread(target=wake, daemon=True).start()
+    threading.Thread(target=watch_the_sky, daemon=True).start()
     yield
 
 

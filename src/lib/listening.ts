@@ -9,7 +9,7 @@ const SHORTEST = 0.14
 const PAUSE = 0.6
 /** What is kept from before a voice was made out, for the first sound of a word is often a quiet one. */
 const BEFORE = 0.35
-export const LONGEST = 18
+export const LONGEST = 45
 /** Over the portrait's own voice, what is left of it in the microphone is not the visitor's: it takes more, and longer. */
 const OVER = 0.25
 
@@ -30,7 +30,8 @@ export class Listening {
   /** How long the portrait has spoken. */
   private said = 0
   private kept: Float32Array[] = []
-  private speaking = false
+  /** Whether the visitor is speaking now. */
+  speaking = false
   private voiced = 0
   private silent = 0
   private length = 0

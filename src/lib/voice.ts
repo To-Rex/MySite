@@ -38,8 +38,10 @@ export const useVoice = () => useSyncExternalStore(onVoice, voiceNow)
 
 /** Nobody has said a word for so long, in ms: they have gone, and a microphone is not left open for nobody. */
 const GONE = 120_000
-/** What the server is told of the conversation so far. */
-const TURNS = 8
+/** After so long a silence, in ms, the portrait goes on by itself: a first time, and once more before it waits. */
+const SILENCE = [15_000, 30_000]
+/** What the server is told of the conversation so far: an hour of it. */
+const TURNS = 120
 
 type Turn = { who: 'user' | 'assistant'; text: string }
 type Line = { heard?: string; say?: string; pcm?: string; end?: true }
@@ -52,6 +54,8 @@ interface Sentence {
 }
 
 let now: Conversation | null = null
+/** What was said until now, for as long as the page is open: whoever ends it and begins again goes on with it. */
+let before: Turn[] = []
 
 class Conversation {
   private context = new AudioContext({ latencyHint: 'interactive' })
@@ -61,7 +65,10 @@ class Conversation {
   private asked: AbortController | null = null
   /** What the server was asked last, for as long as nothing has been answered: whoever speaks on was not done. */
   private pending: { sound: Float32Array; past: Turn[] } | null = null
-  private past: Turn[] = []
+  private past = before
+  /** How often it has gone on by itself since the visitor last said something, and whether it was cut short by what is heard now. */
+  private alone = 0
+  private cut = false
   private sentences: Sentence[] = []
   private playing = new Set<AudioBufferSourceNode>()
   private next = 0
@@ -99,7 +106,7 @@ class Conversation {
     if (this.over) return this.hush()
     this.timer = window.setInterval(() => this.tick(), 100)
     document.addEventListener('visibilitychange', this.left)
-    void this.ask(null)
+    void this.ask(this.past.length ? 'again' : 'hello')
   }
 
   /** How far the sound is that is heard now, on the clock it is played by. */
@@ -126,7 +133,7 @@ class Conversation {
     if (!event) return
     this.spoke = performance.now()
     if (event === 'begun') {
-      if (talk.state === 'listening') return
+      this.cut = talk.state === 'speaking'
       if (this.pending) {
         this.listening.giveBack(this.pending.sound)
         this.past = this.pending.past
@@ -154,14 +161,16 @@ class Conversation {
     this.next = 0
   }
 
-  private async ask(sound: Float32Array<ArrayBuffer> | null) {
+  /** Asks for the answer to what was said, or for what is said without having heard anything: a greeting, or whatever comes to its mind. */
+  private async ask(what: Float32Array<ArrayBuffer> | 'hello' | 'again' | 'silent') {
     this.asked?.abort()
     const asked = (this.asked = new AbortController())
     const { past } = this
+    const sound = typeof what === 'string' ? null : what
     this.pending = sound && { sound, past }
     if (sound) tell({ state: 'thinking' })
     try {
-      const body = JSON.stringify(sound ? { pcm: await packed(sound, this.context.sampleRate), past: past.slice(-TURNS) } : { hello: true })
+      const body = JSON.stringify({ ...(typeof what === 'string' ? { [what]: true } : { pcm: await packed(what, this.context.sampleRate) }), past: past.slice(-TURNS) })
       const post = () => fetch(`${site.voice}/talk`, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: asked.signal })
       // That a connection has gone stale, or the network has changed, shows when it is used: the second try gets a new one.
       const response = await post().catch(post)
@@ -178,14 +187,22 @@ class Conversation {
       }
       this.sentences.at(-1)?.lips.push(new Float32Array(), true)
       if (this.asked === asked) this.asked = null
+      // It was a cough, or a door, that it stopped for.
+      if (sound && this.past === past && this.cut) this.goOn()
     } catch {
       // Hung up on, or cut off. What has come of an answer is still said; without one there is nothing to go on with.
       if (!asked.signal.aborted && !this.sentences.length) this.end('away')
     }
   }
 
+  private goOn() {
+    this.cut = false
+    if (this.alone++ < SILENCE.length) void this.ask('silent')
+  }
+
   private take({ heard, say, pcm }: Line) {
     if (heard) {
+      this.alone = 0
       this.past = [...this.past, { who: 'user', text: heard }]
       tell({ heard, said: '' })
     }
@@ -232,14 +249,16 @@ class Conversation {
       this.past = last?.who === 'assistant' ? [...this.past.slice(0, -1), { who: 'assistant', text: `${last.text} ${sentence.text}` }] : [...this.past, { who: 'assistant', text: sentence.text }]
       tell({ state: 'speaking', said: sentence.text })
     }
-    const busy = this.asked || this.next > at
+    const busy = this.asked || this.next > at || this.listening.speaking
     if (busy) this.spoke = performance.now()
     else if (talk.state !== 'listening') {
       this.pending = null
       this.sentences = []
       tell({ state: 'listening' })
     }
-    if (performance.now() - this.spoke > GONE) this.end('long')
+    const silence = performance.now() - this.spoke
+    if (silence > GONE) this.end('long')
+    else if (silence > (SILENCE[this.alone] ?? Infinity)) this.goOn()
   }
 
   /** Nobody is listened to by a page they do not see. */
@@ -260,6 +279,7 @@ class Conversation {
   end(trouble: Trouble | null) {
     if (this.over) return
     this.over = true
+    before = this.past
     this.hush()
     if (now === this) now = null
     tell({ ...NOTHING, trouble })
