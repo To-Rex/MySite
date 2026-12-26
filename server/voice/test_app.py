@@ -103,9 +103,16 @@ class Thinking(unittest.TestCase):
 
         was, app.mind = app.mind, openai.OpenAI(base_url="http://x", api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(service)))
         self.addCleanup(setattr, app, "mind", was)
+        was_sky, app.weather_now = app.weather_now, lambda: "12 daraja, ochiq"
+        self.addCleanup(setattr, app, "weather_now", was_sky)
         self.assertEqual("".join(app.thinks([{"role": "user", "content": "Kimsiz?"}])), "Men mobil dasturchiman.")
         self.assertEqual([turn["role"] for turn in asked[0]["messages"]], ["system", "user"])
         self.assertEqual(asked[0]["reasoning_effort"], "none")
+        self.assertIn("12 daraja, ochiq", asked[0]["messages"][0]["content"])
+
+    def test_knows_the_owner_and_his_special_rules(self):
+        for fact in ("Mashrabxon", "Farhodjon", "Aidan Rayxona", "Valloxi, tanimayman", "Xojamga yetqazib qo'yaman", "uxlaydi"):
+            self.assertIn(fact, app.PERSONA)
 
 
 class Babbling(unittest.TestCase):

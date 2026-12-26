@@ -25,8 +25,13 @@ POST /look   x-password: …    nothing: whether that is the password. Or {"look
 
 This folder is therefore under the GPL-3.0-or-later as well. It is a program of its own: nothing in it is part of the site.
 
-- **It knows what the site says and no more.** `facts.txt` is written from the site's own texts by
-  `tests/unit/voiceFacts.test.ts`, which fails when they part: `npx vitest run voiceFacts -u`.
+- **It knows what the site says and what its owner has told it privately.** `facts.txt` is written from the site's own
+  texts by `tests/unit/voiceFacts.test.ts`, which fails when they part: `npx vitest run voiceFacts -u`. `persona.txt`
+  holds the private details, the manner of speaking and the special replies its owner gave for it.
+- **It can talk on any subject**, like a person in a real conversation, not a quiz: it reacts, gives its own view, asks
+  back, and follows the earlier turns. For a weather question the server asks Open-Meteo for Qo'qon's current weather
+  (no key, one fixed place, cached in memory for half an hour, nothing of the visitor is sent) and puts it in the prompt;
+  if that fails it says it cannot see the live weather.
 - **It says that it is a machine**, in its greeting and whenever it is asked.
 - **Nothing is kept.** The sound is dropped once it is words, the conversation is sent along by the page each time,
   addresses are only counted in memory, and the log has neither.

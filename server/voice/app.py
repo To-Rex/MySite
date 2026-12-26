@@ -1,5 +1,5 @@
 """The voice of the portrait at /men: hears a question in Uzbek, thinks of a short answer and says it as it thinks. And its look, as its owner keeps it for everybody. See README.md."""
-import asyncio, base64, ctypes, gzip, hashlib, hmac, io, json, os, re, shutil, threading, time
+import asyncio, base64, ctypes, gzip, hashlib, hmac, io, json, os, re, shutil, threading, time, urllib.request
 from collections import Counter
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
@@ -41,7 +41,35 @@ SAYS = {
 }
 PERSONA = (HERE / "persona.txt").read_text().replace("{facts}", (HERE / "facts.txt").read_text())
 # Names the ears would otherwise write down as the nearest Uzbek word.
-NAMES = "To-Rex, Dilshodjon Haydarov, Flutter, Dart, Python, FastAPI, PostgreSQL, React, TypeScript, Rust, GitHub, Telegram, Instagram, MX Agent, MX Nasiya, XMS Hotel"
+NAMES = "To-Rex, Dilshodjon Haydarov, Mansurjon, Mashrabxon, Murodjon, Farhodjon, Sardor, Aidan, Rayxona, Asel, Irodabonu, Flutter, Dart, Python, FastAPI, PostgreSQL, React, TypeScript, Rust, GitHub, Telegram, Instagram, MX Agent, MX Nasiya, XMS Hotel"
+
+# Qo'qon, bir joy: ob-havo hech qanday shaxsiy ma'lumotsiz olinadi va yarim soat xotirada turadi.
+WEATHER_URL = "https://api.open-meteo.com/v1/forecast?latitude=40.5286&longitude=70.9425&current=temperature_2m,weather_code&timezone=Asia%2FTashkent"
+WEATHER = {
+    0: "ochiq", 1: "asosan ochiq", 2: "qisman bulutli", 3: "bulutli", 45: "tuman", 48: "muzlagan tuman",
+    51: "mayda yomg'ir", 53: "mayda yomg'ir", 55: "mayda yomg'ir", 61: "yomg'ir", 63: "yomg'ir", 65: "kuchli yomg'ir",
+    71: "qor", 73: "qor", 75: "kuchli qor", 80: "yomg'ir", 81: "yomg'ir", 82: "kuchli yomg'ir", 95: "momaqaldiroq", 96: "momaqaldiroq", 99: "momaqaldiroq",
+}  # fmt: skip
+weather_seen = {"at": 0.0, "text": ""}
+weather_lock = threading.Lock()
+
+
+def weather_now() -> str:
+    """Hozirgi ob-havo, yarim soatda bir yangilanadi; olinmasa bo'sh."""
+    now = time.time()
+    with weather_lock:
+        if now - weather_seen["at"] < 1800:
+            return weather_seen["text"]
+    try:
+        with urllib.request.urlopen(WEATHER_URL, timeout=2) as response:
+            current = json.load(response)["current"]
+        kind = WEATHER.get(int(current["weather_code"]), "ob-havo")
+        text = f"{round(current['temperature_2m'])} daraja, {kind}"
+    except Exception:
+        text = ""
+    with weather_lock:
+        weather_seen.update(at=now, text=text)
+    return text
 
 # tinyasr writes the alphabet that is to come; everything after it, the present one.
 ALPHABET = str.maketrans({"ş": "sh", "ç": "ch", "ğ": "g'", "ŏ": "o'", "ō": "o'", "õ": "o'", "ö": "o'", "Ş": "Sh", "Ç": "Ch", "Ğ": "G'", "Ŏ": "O'", "Ō": "O'", "Õ": "O'", "Ö": "O'"})
@@ -143,10 +171,13 @@ def remembered(past) -> list[dict]:
 
 def thinks(turns: list[dict]):
     """The answer, as it is written."""
+    now = f"Today is {time.strftime('%d %B %Y')}."
+    if sky := weather_now():
+        now += f" Hozir Qo'qonda ob-havo: {sky}."
     # Somebody is waiting to hear it: no reasoning first.
     with mind.chat.completions.create(
-        model=MODEL, max_completion_tokens=500, reasoning_effort="none", temperature=0.4, stream=True,
-        messages=[{"role": "system", "content": f"{PERSONA}\nToday is {time.strftime('%d %B %Y')}."}, *turns],
+        model=MODEL, max_completion_tokens=500, reasoning_effort="none", temperature=0.6, stream=True,
+        messages=[{"role": "system", "content": f"{PERSONA}\n{now}"}, *turns],
     ) as stream:  # fmt: skip
         for part in stream:
             if part.choices:  # the last one only counts tokens
