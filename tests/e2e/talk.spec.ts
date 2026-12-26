@@ -95,7 +95,8 @@ test('one press begins a conversation, and everything after it is said', async (
   // From so near that the name makes way for the face, the button does not.
   const { width, height } = page.viewportSize()!
   await page.mouse.move(width / 2, height * 0.4)
-  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -240)
+  // Few and long turns: where the processor draws, each takes as long as a frame of a talking face, seven seconds on CI.
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -960)
   await expect(page.locator('.men-words')).toHaveAttribute('data-frame', 'close', { timeout: 30_000 })
   await expect(page.locator('.men-words h1')).toHaveCSS('opacity', '0')
   expect(await page.getByRole('button', { name: 'End' }).evaluate((e) => { let o = 1; for (let at: Element | null = e; at; at = at.parentElement) o *= +getComputedStyle(at).opacity; return o })).toBe(1)
@@ -136,6 +137,8 @@ test('says why there is no conversation, and lets go of the microphone', async (
 
 test('goes on by itself when nobody speaks, and takes up again what was ended', async ({ page }) => {
   test.slow()
+  // It is not looked at here, and a face that moves is much to draw.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await withMicrophone(page)
   const asked = await withServer(page, () => [{ say: 'Salom!' }, ...voice(1), { end: true }], [{ heard: '' }, { say: 'Bir gap esimga tushdi.' }, ...voice(4), { end: true }])
   await page.goto('/men?lang=en')
@@ -151,6 +154,8 @@ test('goes on by itself when nobody speaks, and takes up again what was ended', 
 
 test('goes on after a cough', async ({ page }) => {
   test.slow()
+  // It is not looked at here, and a face that moves is much to draw.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await withMicrophone(page)
   const asked = await withServer(page, ({ pcm }) => (pcm ? [{ heard: '' }, { end: true }] : [{ say: 'Salom!' }, ...voice(8), { end: true }]), [{ heard: '' }, { say: 'Xullas, davom etaman.' }, ...voice(2), { end: true }])
   await page.goto('/men?lang=en')
@@ -160,6 +165,6 @@ test('goes on after a cough', async ({ page }) => {
   // For its first words nobody can break in.
   await page.waitForTimeout(1500)
   await say(page, 0.8)
-  await expect(talk(page).getByText('Xullas, davom etaman.')).toBeVisible({ timeout: 30_000 })
+  await expect(talk(page).getByText('Xullas, davom etaman.')).toBeVisible({ timeout: 60_000 })
   expect(asked.map((body) => Object.keys(body)[0])).toEqual(['hello', 'pcm', 'silent'])
 })
