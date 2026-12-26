@@ -280,6 +280,19 @@ describe.each(CHOICES.clothes)('what is worn: %s', (name) => {
     })
     for (const side of [1, -1]) expect(Math.abs(Math.min(...cloth.filter((p) => p[0] * side > 0).map((p) => p[1] - x * Math.abs(p[0]) - z * p[2])) - c)).toBeLessThan(5)
   })
+
+  it('has a back like a back: the shoulder blades as far out as the seat, and neither the spine nor its small caved in', () => {
+    const cloth = file.parts.flatMap((piece, i) => {
+      const along = file.part(`${i}Arm`)
+      return piece.name === 'skin' ? [] : cm(file, i).filter((_, k) => along[k]! / 21845 < 0.3)
+    })
+    const far = (x: number, y: number) => cloth.reduce((least, p) => (Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - y) < 2 ? Math.min(least, p[2]) : least), 0)
+    const beside = (y: number) => (far(8, y) + far(-8, y)) / 2
+    const [blades, small, seat] = [beside(-28), beside(-51), beside(-68)]
+    expect(blades - seat).toBeLessThan(1.5)
+    expect(small - (blades + seat) / 2).toBeLessThan(3.5)
+    for (const y of [-20, -24, -28, -32]) expect(far(0, y) - beside(y)).toBeLessThan(1.6)
+  })
 })
 
 describe('the arms', () => {

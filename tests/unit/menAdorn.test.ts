@@ -159,6 +159,13 @@ it('lays long hair on the shoulders, and over what is worn there', () => {
   expect(under / (line.length / 3)).toBeLessThan(0.02)
 })
 
+it('lets long hair fall behind a back that goes far out, and not fly off it', () => {
+  const back = Array.from({ length: 41 * 31 }, (_, i) => [(i % 41) - 20, -9, Math.floor(i / 41) - 20]).flat()
+  barber.cover(new Float32Array(back))
+  const { at: line } = barber.hair('long', 0.05).groom
+  expect(line.reduce((least, v, i) => (i % 3 === 2 ? Math.min(least, v) : least), 0)).toBeGreaterThan(-24)
+})
+
 it('shades the scalp under cut hair, and neither the face nor the ears', () => {
   const grown = barber.hair('own', SOME).scalp
   const mean = (where: (p: Vec) => boolean) => {

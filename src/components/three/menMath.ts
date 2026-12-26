@@ -95,21 +95,21 @@ export const beyond = ({ half, top, hem }: Covered, x: number, y: number) => {
   return hypot(Math.max(0, Math.abs(x) - half), Math.max(0, edgeAt(hem, s) - y, y - edgeAt(top, s)))
 }
 
-/** How high what is worn on the shoulders reaches at each place seen from above, for long hair to lie on. */
+/** How high what is worn on the shoulders reaches at each place seen from above, for long hair to lie on. Behind it goes on past any back: hair has to come to its edge, and fall. */
 export class Shoulders {
-  private top = new Float32Array(56 * 32).fill(-60)
+  private top = new Float32Array(56 * 40).fill(-60)
 
   constructor(cloth: Float32Array) {
     const { top } = this
     for (let i = 0; i < cloth.length; i += 3) {
-      const [x, z] = [Math.floor(cloth[i]! + 28), Math.floor(cloth[i + 2]! + 16)]
-      for (let a = Math.max(0, x - 1); a <= Math.min(55, x + 1); a++) for (let b = Math.max(0, z - 1); b <= Math.min(31, z + 1); b++) top[b * 56 + a] = Math.max(top[b * 56 + a]!, cloth[i + 1]!)
+      const [x, z] = [Math.floor(cloth[i]! + 28), Math.floor(cloth[i + 2]! + 24)]
+      for (let a = Math.max(0, x - 1); a <= Math.min(55, x + 1); a++) for (let b = Math.max(0, z - 1); b <= Math.min(39, z + 1); b++) top[b * 56 + a] = Math.max(top[b * 56 + a]!, cloth[i + 1]!)
     }
   }
 
   at(x: number, z: number): number {
     const u = clamp(x + 27.5, 0, 54.99)
-    const v = clamp(z + 15.5, 0, 30.99)
+    const v = clamp(z + 23.5, 0, 38.99)
     const [i, j] = [Math.floor(u), Math.floor(v)]
     const at = (a: number, b: number) => this.top[b * 56 + a]!
     return lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j)

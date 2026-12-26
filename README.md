@@ -2015,7 +2015,8 @@ The jumper has no picture: its stitches are drawn. The part of it seen from near
 dressed, and is the same triangles as in the whole of it: when the rest comes nothing is seen to change.
 Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
 the clothes there is nothing, in the files either, but the arms.
-How they stand is taken from the photographs: the chest under the chin and the shoulders down (`tools/portrait/arms/stance.py`).
+How they stand is taken from the photographs: the chest under the chin and the shoulders down (`tools/portrait/arms/stance.py`). No photograph shows the back, so its curve is an ordinary one for 175 cm, that of the sculpt the arms are from:
+the shoulder blades as far out as the seat and the small of the back in between, less deep under clothes, which are drawn across it.
 
 The arms are one file for all outfits (`wear/arms.bin.gz`, 290 kB with its pictures), from a sculpt in the public domain and not from this person's, in the colour of their skin (`tools/portrait/arms/`).
 They are sent for once the first outfit is here, so that nobody waits longer for a face; long sleeves are put on without them, short ones are not. Each outfit says where its sleeves end (`cuff`, a slope),

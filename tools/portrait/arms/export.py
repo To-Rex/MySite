@@ -1,6 +1,6 @@
 # Both arms as the page reads them: wear/arms.bin.gz and its two pictures; and the outfits without the hands they had.
 import sys,os,gzip,struct,json,re; HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.append(HERE+'/..')
-from layout import *; import table as tab,pack; from stance import stance,turned,cuffs
+from layout import *; import table as tab,pack; from stance import stance,lie,turned,cuffs
 from scipy.spatial import cKDTree
 MEN=HERE+'/../../../src/assets/men/'; OUT=MEN+'wear/'; OLD='old/'
 exec(re.search(r'def open_to.*?return see[^\n]*\n',open(HERE+'/../wear/dress.py').read(),re.S).group(0))
@@ -80,7 +80,7 @@ def bare():
     for f in sorted(os.listdir(OLD)):
         if not f.endswith('.bin.gz') or f=='head.bin.gz': continue
         b=gzip.open(OLD+f).read(); n=struct.unpack('<I',b[:4])[0]; h=json.loads(b[4:4+n]); _,A=tab.read(OLD+f); hand=hands(h,A); blob=b''; arrays={}; parts=[]
-        ps=[i for i in range(len(h['parts'])) if i!=hand]; V=[tab.places(h,A,i) for i in ps]; n_=np.cumsum([0]+[len(v) for v in V]); W=np.concatenate([A[f'{i}Arm'][:,0]/21845 if h['parts'][i]['name']!='skin' else 0*A[f'{i}Arm'][:,0] for i in ps]); FF=np.concatenate([A[f'{i}Index']+n_[k] for k,i in enumerate(ps)]); VV=np.concatenate(V); cuff,ends=brim(VV,W); wide,most=roomy(VV,W,FF,ARMS,JOINTS,ends); cuff,_=brim(wide,W); stood=stance(wide,W); cuff=cuffs(cuff); low=np.array(h['low']); under_=((stood-low).min(0)).clip(None,0); step=4*h['span']/65535; low=low-np.ceil(-under_/step)*step; h['low']=low.round(7).tolist(); assert ((stood-low)/h['span']).max()<=1; NN=turned(np.concatenate([tab.normals(A,f'{i}Normal') for i in ps]),VV,stood,FF)
+        ps=[i for i in range(len(h['parts'])) if i!=hand]; V=[tab.places(h,A,i) for i in ps]; n_=np.cumsum([0]+[len(v) for v in V]); W=np.concatenate([A[f'{i}Arm'][:,0]/21845 if h['parts'][i]['name']!='skin' else 0*A[f'{i}Arm'][:,0] for i in ps]); FF=np.concatenate([A[f'{i}Index']+n_[k] for k,i in enumerate(ps)]); VV=np.concatenate(V); cuff,ends=brim(VV,W); wide,most=roomy(VV,W,FF,ARMS,JOINTS,ends); cuff,_=brim(wide,W); stood=stance(wide,W,lie(wide,W)); cuff=cuffs(cuff); low=np.array(h['low']); under_=((stood-low).min(0)).clip(None,0); step=4*h['span']/65535; low=low-np.ceil(-under_/step)*step; h['low']=low.round(7).tolist(); assert ((stood-low)/h['span']).max()<=1; NN=turned(np.concatenate([tab.normals(A,f'{i}Normal') for i in ps]),VV,stood,FF)
         for i,p in enumerate(h['parts']):
             if i==hand: continue
             for k,s in h['arrays'].items():
@@ -92,12 +92,12 @@ def bare():
                 if m[2]=='Normal': k_=ps.index(i); raw=pack.rows(pack.octa(NN[n_[k_]:n_[k_+1]]),s.get('shift',0))
                 s['at']=len(blob); blob+=raw; arrays[f'{len(parts)}{m[2]}']=s
             parts.append(p)
-        h['parts'],h['arrays'],h['cuff']=parts,arrays,cuff; j=json.dumps(h,separators=(',',':')).encode(); z=gzip.compress(struct.pack('<I',len(j))+j+blob,9,mtime=0); open(OUT+f,'wb').write(z); print(f,os.path.getsize(OLD+f),'->',len(z),'cuff',h['cuff'],'let out by up to',round(float(most),2))
+        h['parts'],h['arrays'],h['cuff']=parts,arrays,cuff; j=json.dumps(h,separators=(',',':')).encode(); z=gzip.compress(struct.pack('<I',len(j))+j+blob,9,mtime=0); open(OUT+f,'wb').write(z); print(f,os.path.getsize(OLD+f),'->',len(z),'small of the back',round(lie(wide,W)[1],1),'cuff',h['cuff'],'let out by up to',round(float(most),2))
     im=Image.open(OLD+'skin.webp').convert('RGB'); im.crop((0,512,1024,768)).save(OUT+'skin.webp',quality=90,method=6); print('skin.webp',os.path.getsize(OUT+'skin.webp'))
 def bust():
     """What there is of the jumper until it has come, in the head's own file: moved with the rest. To its head, eyes and hair not a byte is done."""
     f=MEN+'head.bin.gz'; b=gzip.open(OLD+'head.bin.gz').read(); n=struct.unpack('<I',b[:4])[0]; h=json.loads(b[4:4+n]); _,A=tab.read(OLD+'head.bin.gz'); body=b[4+n:]; low=np.array(h['low']); step=4*h['span']/65535
-    P=low+A['bodyPosition']/65535*h['span']; F=A['bodyIndex']; _,W=tab.read(OLD+'jumper.bin.gz'); hw=next(i for i,p in enumerate(_['parts']) if p['name']=='wool'); d,j=cKDTree(tab.places(_,W,hw)).query(P); print('the bust is the jumper to',d.max().round(3)); a=W[f'{hw}Arm'][j,0]/21845; Q=stance(P,a); N=turned(tab.normals(A,'bodyNormal'),P,Q,F); mine=low-[0,np.ceil((low[1]-Q[:,1].min())/step)*step,0]
+    P=low+A['bodyPosition']/65535*h['span']; F=A['bodyIndex']; _,W=tab.read(OLD+'jumper.bin.gz'); hw=next(i for i,p in enumerate(_['parts']) if p['name']=='wool'); d,j=cKDTree(tab.places(_,W,hw)).query(P); print('the bust is the jumper to',d.max().round(3)); a=W[f'{hw}Arm'][j,0]/21845; Q=stance(P,a,lie(tab.places(_,W,hw),W[f'{hw}Arm'][:,0]/21845)); N=turned(tab.normals(A,'bodyNormal'),P,Q,F); mine=low-np.ceil((low-Q.min(0)).clip(0)/step)*step
     new=dict(bodyPosition=np.round((Q-mine)/h['span']*65535),bodyNormal=pack.octa(N)); assert new['bodyPosition'].min()>=0 and new['bodyPosition'].max()<=65535; blob=b''
     for k,s in h['arrays'].items():
         size=s['count']*s.get('stride',1)*(1 if s.get('bytes') else 2); raw=pack.rows(new[k],s.get('shift',0)) if k in new else body[s['at']:s['at']+size]; assert len(raw)==size; s['at']=len(blob); blob+=raw
