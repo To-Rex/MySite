@@ -217,7 +217,7 @@ function chain(under: Under, over: Under, hem: number): THREE.Group {
   const outward = line.map((_, i) => inwards(((i + 0.5) / COUNT - 0.5) * TURN).negate())
   const way = vector(0, 0, 0)
   let step = lengthOf(line) / COUNT
-  const STEPS = 70
+  const STEPS = 160
   for (let time = 0; time < STEPS; time++) {
     let low = 0
     for (const p of line) {

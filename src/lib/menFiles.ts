@@ -13,7 +13,7 @@ import type { Choosable, MenChoice } from '@/lib/men'
  */
 
 /** In bytes. A server that packs an answer does not say how long it is; tests/unit/men.test.tsx weighs the files. */
-export const WEIGHT = { head: 470_646, skin: 286_244 }
+export const WEIGHT = { head: 470_612, skin: 286_244 }
 
 /** How long each file is that the portrait is not shown without, and how much of it is here. */
 const due: Record<string, number> = { ...WEIGHT }

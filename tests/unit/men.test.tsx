@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ARMS } from '@/components/three/menArms'
 import { readHead, readTables, tufts, type Tables } from '@/components/three/menFigure'
 import type { Vec } from '@/components/three/menMath'
 import type { WearFile } from '@/components/three/menWear'
@@ -293,6 +294,28 @@ describe.each(CHOICES.clothes)('what is worn: %s', (name) => {
     expect(small - (blades + seat) / 2).toBeLessThan(3.5)
     for (const y of [-20, -24, -28, -32]) expect(far(0, y) - beside(y)).toBeLessThan(1.6)
   })
+
+  it('has its shoulders where people of 175 cm have theirs, and both alike', () => {
+    // How high the cloth is over the tip of a shoulder. Bare it is 143.4 cm from the floor (ANSUR II), which is at -159.5.
+    const over = (x: number) => {
+      let top = -Infinity
+      file.parts.forEach((piece, i) => {
+        if (piece.name === 'skin') return
+        const [at, index] = [cm(file, i), file.part(`${i}Index`)]
+        for (let k = 0; k < index.length; k++) {
+          const [a, b] = [at[index[k]!]!, at[index[k % 3 === 2 ? k - 2 : k + 1]!]!]
+          if ((a[0] - x) * (b[0] - x) < 0) top = Math.max(top, a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]))
+        }
+      })
+      return top
+    }
+    const [left, right] = [over(20.3), over(-20.3)]
+    for (const height of [left, right]) {
+      expect(height).toBeGreaterThan(-16.1)
+      expect(height).toBeLessThan(-12.5)
+    }
+    expect(Math.abs(left - right)).toBeLessThan(1.3)
+  })
 })
 
 describe('the arms', () => {
@@ -305,6 +328,14 @@ describe('the arms', () => {
       const [low, high] = [Math.min, Math.max].map((most) => most(...arms.filter((p) => p[0] * side > 0).map((p) => p[1])))
       expect(high! - low!).toBeGreaterThan(60)
       expect(low).toBeGreaterThan(-100)
+    }
+  })
+
+  it('have their elbows and wrists as high as people of 175 cm', () => {
+    // 33.4 cm below the tip of the shoulder, and 84.2 from the floor (ANSUR II).
+    for (const k of [0, 4]) {
+      expect(Math.abs(ARMS.armAt.value[k + 2]!.y + 49.5)).toBeLessThan(1.5)
+      expect(Math.abs(ARMS.armAt.value[k + 3]!.y + 75.3)).toBeLessThan(1.5)
     }
   })
 

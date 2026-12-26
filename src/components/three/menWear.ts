@@ -63,6 +63,7 @@ export interface Neck {
 }
 
 interface Wear {
+  name: MenChoice['clothes']
   root: THREE.Group
   collared: boolean
   floor: number
@@ -98,8 +99,10 @@ export function neckOf(name: MenChoice['clothes'], file: WearFile): Neck {
 
 /** Sleeves that end above this leave the elbow bare, and the arms are seen from the first look on. */
 const SHORT = -55
-/** So far the arms go on inside a sleeve: the rest of them is not drawn, and could come through it. A long one has a slit at the wrist to look into. */
-const INSIDE = { short: 2.5, long: 9 }
+/** So far the arms go on inside a sleeve: the rest of them is not drawn, and could come through it. A long one may have a slit at the wrist to look into; a tight one is narrower than the arm, which came out of it in patches of skin. */
+const INSIDE = { short: 2.5, long: 9, tight: 2 }
+/** Cut to thinner arms than these. */
+const TIGHT: readonly MenChoice['clothes'][] = ['double', 'dinner']
 
 /** What a file is of, as it is drawn. */
 async function createPieces(name: string, anisotropy: number, small: boolean) {
@@ -162,13 +165,13 @@ async function createPieces(name: string, anisotropy: number, small: boolean) {
 
 async function createWear(name: MenChoice['clothes'], anisotropy: number, small: boolean): Promise<Wear> {
   const { file, root, dispose } = await createPieces(name, anisotropy, small)
-  return { root, collared: COLLARED.includes(name), floor: file.low[1], cuff: file.cuff!, neck: neckOf(name, file), dispose }
+  return { name, root, collared: COLLARED.includes(name), floor: file.low[1], cuff: file.cuff!, neck: neckOf(name, file), dispose }
 }
 
 interface Arms {
   root: THREE.Group
   /** Has them seen from the fingertips to a little way inside sleeves that end there. */
-  under: (cuff: Vec) => void
+  under: (sleeves: Pick<Wear, 'name' | 'cuff'>) => void
   dispose: () => void
 }
 
@@ -179,10 +182,10 @@ async function createArms(anisotropy: number, small: boolean): Promise<Arms> {
   const at = (k: number, c: number) => file.low[c]! + (places[k * 3 + c]! / 65535) * file.span
   return {
     root,
-    under: (cuff) => {
+    under: ({ name, cuff }) => {
       CUFF.cuff.value.set(...cuff)
       const high = (k: number) => at(k, 1) - cuff[0] - cuff[1] * Math.abs(at(k, 0)) - cuff[2] * at(k, 2)
-      const inside = cuff[0] > SHORT ? INSIDE.short : INSIDE.long
+      const inside = INSIDE[cuff[0] > SHORT ? 'short' : TIGHT.includes(name) ? 'tight' : 'long']
       const seen: number[] = []
       for (let k = 0; k < all.length; k += 3) {
         const [a, b, c] = [all[k]!, all[k + 1]!, all[k + 2]!]
@@ -215,7 +218,7 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
   let coming: Promise<void> | null = null
   const sleeved = () => {
     if (!arms || !on) return
-    arms.under(on.cuff)
+    arms.under(on)
     figure.root.add(arms.root)
   }
   const reach = () => {

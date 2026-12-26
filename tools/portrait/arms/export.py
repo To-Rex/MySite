@@ -75,12 +75,18 @@ def brim(V,W):
     q=np.concatenate([p[p[:,1]<np.median(p[:,1])+2.5] for p in hems(V,W)]); A=np.c_[np.ones(len(q)),np.abs(q[:,0])-23,q[:,2]]; w=np.ones(len(q))
     for _ in range(8): c=np.linalg.lstsq(A*w[:,None],q[:,1]*w,rcond=None)[0]; w=1/np.maximum(np.abs(q[:,1]-A@c),.4)**.5
     c[1:]=c[1:].clip(-.6,.6); c[0]=np.median(q[:,1]-A[:,1:]@c[1:]); return [round(float(c[0]-23*c[1]),2),round(float(c[1]),3),round(float(c[2]),3)],float(c[0])
+def scraps(V,F):
+    """What the coverall's buttons were made fewer triangles into: bits that hang in the air beside it."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    key=np.unique(np.round(V,2),axis=0,return_inverse=True)[1].reshape(-1); f=key[F]; n=key.max()+1; lab=connected_components(coo_matrix((np.ones(2*len(f)),(f[:,:2].T.reshape(-1),f[:,1:].T.reshape(-1))),(n,n)),directed=False)[1][key]; c=np.bincount(lab[F[:,0]],minlength=lab.max()+1)
+    return [k for k in (lab==l for l in np.where((c>0)&(c<=12))[0]) if cKDTree(V[~k]).query(V[k])[0].min()>.5]
 def bare():
     """The outfits, to the last bit as they were, without their hands; and up to where the arms are seen in each."""
     for f in sorted(os.listdir(OLD)):
         if not f.endswith('.bin.gz') or f=='head.bin.gz': continue
         b=gzip.open(OLD+f).read(); n=struct.unpack('<I',b[:4])[0]; h=json.loads(b[4:4+n]); _,A=tab.read(OLD+f); hand=hands(h,A); blob=b''; arrays={}; parts=[]
-        ps=[i for i in range(len(h['parts'])) if i!=hand]; V=[tab.places(h,A,i) for i in ps]; n_=np.cumsum([0]+[len(v) for v in V]); W=np.concatenate([A[f'{i}Arm'][:,0]/21845 if h['parts'][i]['name']!='skin' else 0*A[f'{i}Arm'][:,0] for i in ps]); FF=np.concatenate([A[f'{i}Index']+n_[k] for k,i in enumerate(ps)]); VV=np.concatenate(V); cuff,ends=brim(VV,W); wide,most=roomy(VV,W,FF,ARMS,JOINTS,ends); cuff,_=brim(wide,W); stood=stance(wide,W,lie(wide,W)); cuff=cuffs(cuff); low=np.array(h['low']); under_=((stood-low).min(0)).clip(None,0); step=4*h['span']/65535; low=low-np.ceil(-under_/step)*step; h['low']=low.round(7).tolist(); assert ((stood-low)/h['span']).max()<=1; NN=turned(np.concatenate([tab.normals(A,f'{i}Normal') for i in ps]),VV,stood,FF)
+        ps=[i for i in range(len(h['parts'])) if i!=hand]; V=[tab.places(h,A,i) for i in ps]; n_=np.cumsum([0]+[len(v) for v in V]); W=np.concatenate([A[f'{i}Arm'][:,0]/21845 if h['parts'][i]['name']!='skin' else 0*A[f'{i}Arm'][:,0] for i in ps]); FF=np.concatenate([A[f'{i}Index']+n_[k] for k,i in enumerate(ps)]); VV=np.concatenate(V); cuff,ends=brim(VV,W); wide,most=roomy(VV,W,FF,ARMS,JOINTS,ends); cuff,_=brim(wide,W); how=lie(wide,W); stood=stance(wide,W,how); cuff=cuffs(cuff,how[2]); low=np.array(h['low']); under_=((stood-low).min(0)).clip(None,0); step=4*h['span']/65535; low=low-np.ceil(-under_/step)*step; h['low']=low.round(7).tolist(); assert ((stood-low)/h['span']).max()<=1; NN=turned(np.concatenate([tab.normals(A,f'{i}Normal') for i in ps]),VV,stood,FF)
+        for k in scraps(VV,FF): stood[k]=stood[k].mean(0); print('a scrap of',k.sum(),'corners is put away')
         for i,p in enumerate(h['parts']):
             if i==hand: continue
             for k,s in h['arrays'].items():
@@ -92,7 +98,7 @@ def bare():
                 if m[2]=='Normal': k_=ps.index(i); raw=pack.rows(pack.octa(NN[n_[k_]:n_[k_+1]]),s.get('shift',0))
                 s['at']=len(blob); blob+=raw; arrays[f'{len(parts)}{m[2]}']=s
             parts.append(p)
-        h['parts'],h['arrays'],h['cuff']=parts,arrays,cuff; j=json.dumps(h,separators=(',',':')).encode(); z=gzip.compress(struct.pack('<I',len(j))+j+blob,9,mtime=0); open(OUT+f,'wb').write(z); print(f,os.path.getsize(OLD+f),'->',len(z),'small of the back',round(lie(wide,W)[1],1),'cuff',h['cuff'],'let out by up to',round(float(most),2))
+        h['parts'],h['arrays'],h['cuff']=parts,arrays,cuff; j=json.dumps(h,separators=(',',':')).encode(); z=gzip.compress(struct.pack('<I',len(j))+j+blob,9,mtime=0); open(OUT+f,'wb').write(z); print(f,os.path.getsize(OLD+f),'->',len(z),'small of the back',round(how[1],1),'shoulders up',round(how[2],1),'cuff',h['cuff'],'let out by up to',round(float(most),2))
     im=Image.open(OLD+'skin.webp').convert('RGB'); im.crop((0,512,1024,768)).save(OUT+'skin.webp',quality=90,method=6); print('skin.webp',os.path.getsize(OUT+'skin.webp'))
 def bust():
     """What there is of the jumper until it has come, in the head's own file: moved with the rest. To its head, eyes and hair not a byte is done."""

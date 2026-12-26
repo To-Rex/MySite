@@ -1,4 +1,4 @@
-# Whether an arm comes through its sleeve anywhere, and how deep a hand is in what hangs beside it: `python3 check.py`, of what the page has now. What an outfit has slits at the wrist for shows as skin outside the cloth there (coverall, dinner, double); a coat is touched by the hands.
+# Whether an arm comes through its sleeve anywhere, and how deep a hand is in what hangs beside it: `python3 check.py`, of what the page has now. The slit at the coverall's wrist shows as skin outside the cloth; double and dinner are too tight, and TIGHT in menWear.ts has no arm drawn in there; a coat is touched by the hands.
 import os; from table import *; from scipy.spatial import cKDTree; from stance import stance
 D=os.path.dirname(os.path.abspath(__file__))+'/../../../src/assets/men/wear/'; REST=np.array([[(18.547,-22.096,-2.373),(22.815,-47.203,-3.88),(24.597,-72.658,2.739)],[(-18.547,-22.096,-2.373),(-22.821,-47.236,-3.127),(-24.574,-72.288,4.889)]]); J=stance(REST.reshape(-1,3),np.ones(6)).reshape(2,3,3)
 def fine(V,F,n): B=[(i/n,j/n,1-(i+j)/n) for i in range(n+1) for j in range(n+1-i)]; return np.concatenate([V[F[:,0]]*a+V[F[:,1]]*b+V[F[:,2]]*c for a,b,c in B])

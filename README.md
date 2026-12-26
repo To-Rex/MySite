@@ -2015,12 +2015,13 @@ The jumper has no picture: its stitches are drawn. The part of it seen from near
 dressed, and is the same triangles as in the whole of it: when the rest comes nothing is seen to change.
 Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
 the clothes there is nothing, in the files either, but the arms.
-How they stand is taken from the photographs: the chest under the chin and the shoulders down (`tools/portrait/arms/stance.py`). No photograph shows the back, so its curve is an ordinary one for 175 cm, that of the sculpt the arms are from:
+How they stand (`tools/portrait/arms/stance.py`): the chest is under the chin, as in the photographs, and shoulders, elbows and wrists are as high as on the 623 men of about 175 cm in
+[ANSUR II](https://www.openlab.psu.edu/ansur2/). Set by eye from photographs the shoulders were 1.5 cm too low, and that was seen at once; waist, hips and chest are within what was measured there too. No photograph shows the back, so its curve is an ordinary one for 175 cm, that of the sculpt the arms are from:
 the shoulder blades as far out as the seat and the small of the back in between, less deep under clothes, which are drawn across it.
 
 The arms are one file for all outfits (`wear/arms.bin.gz`, 290 kB with its pictures), from a sculpt in the public domain and not from this person's, in the colour of their skin (`tools/portrait/arms/`).
 They are sent for once the first outfit is here, so that nobody waits longer for a face; long sleeves are put on without them, short ones are not. Each outfit says where its sleeves end (`cuff`, a slope),
-and no more of the arms is drawn than from there down and a little way in (`under` in `menWear.ts`): the rest could come through the cloth. The skin gets darker towards the sleeve, as it does in there.
+and no more of the arms is drawn than from there down and a little way in (`under` in `menWear.ts`): the rest could come through the cloth, as it did in two suits cut to thinner arms (`TIGHT`). The skin gets darker towards the sleeve, as it does in there.
 
 **Hair, beards, hats, glasses and masks** (`menAdorn.ts`) are no files at all. Each is worked out from the head's own file the moment
 somebody asks for it, so it fits this head, and costs nobody anything who does not ask. `Skull` in
