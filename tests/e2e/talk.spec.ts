@@ -22,6 +22,7 @@ async function withServer(page: Page, answer: (asked: Asked) => object[] | numbe
     const body = route.request().postDataJSON() as Asked
     asked.push(body)
     const lines = answer(body)
+    if (lines === 0) return route.abort('connectionclosed')
     return typeof lines === 'number' ? route.fulfill({ status: lines, headers, body: '{}' }) : route.fulfill({ headers, contentType: 'application/x-ndjson', body: lines.map((line) => JSON.stringify(line) + '\n').join('') })
   })
   return asked
@@ -108,15 +109,20 @@ test('one press begins a conversation, and everything after it is said', async (
 test('says why there is no conversation, and lets go of the microphone', async ({ page }) => {
   test.slow()
   await withMicrophone(page)
-  let status = 503
-  await withServer(page, () => status)
+  const answers = [503, 500, 0, [{ say: 'Salom!' }, ...voice(4), { end: true }], 0, 0]
+  await withServer(page, () => answers.shift()!)
   await page.goto('/men?lang=en')
   await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
   const said = talk(page).getByRole('status')
   await begin(page)
   await expect(said).toHaveText(/talking with others/, { timeout: 30_000 })
   expect(await listens(page)).toBe(false)
-  status = 500
+  await begin(page)
+  await expect(said).toHaveText(/No connection/, { timeout: 30_000 })
+  // A connection that drops is tried once more before giving up.
+  await begin(page)
+  await expect(talk(page)).toHaveAttribute('data-state', 'speaking', { timeout: 30_000 })
+  await page.getByRole('button', { name: 'End' }).click()
   await begin(page)
   await expect(said).toHaveText(/No connection/, { timeout: 30_000 })
   await page.evaluate(() => void (navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'))))

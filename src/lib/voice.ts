@@ -161,12 +161,10 @@ class Conversation {
     this.pending = sound && { sound, past }
     if (sound) tell({ state: 'thinking' })
     try {
-      const response = await fetch(`${site.voice}/talk`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(sound ? { pcm: await packed(sound, this.context.sampleRate), past: past.slice(-TURNS) } : { hello: true }),
-        signal: asked.signal,
-      })
+      const body = JSON.stringify(sound ? { pcm: await packed(sound, this.context.sampleRate), past: past.slice(-TURNS) } : { hello: true })
+      const post = () => fetch(`${site.voice}/talk`, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: asked.signal })
+      // That a connection has gone stale, or the network has changed, shows when it is used: the second try gets a new one.
+      const response = await post().catch(post)
       if (!response.ok || !response.body) return this.end(response.status === 503 ? 'busy' : 'away')
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
       let rest = ''
