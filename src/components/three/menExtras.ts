@@ -516,7 +516,8 @@ export function extra(name: Extra, rest: Float32Array, neck: Neck): THREE.Group 
   const under = neck[name] === neck.cloth ? over : new Under(rest, neck[name])
   // In an open collar it is shorter.
   if (name === 'chain') return lying(chain(under, over, neck.open ? -18.5 : -24))
-  // A hood is shut in front.
-  const shut = under !== over && over.off(under.drop(vector(0, -17, 20), vector(0, 0, -1), 0.5)) < 0
+  // A hood is shut in front: there it is met long before what is under it.
+  const met = (it: Under) => it.drop(vector(0, -17, 20), vector(0, 0, -1), 0.5).z
+  const shut = under !== over && met(over) > met(under) + 1
   return lying(scarf(under, over, shut))
 }

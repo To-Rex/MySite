@@ -536,7 +536,7 @@ describe.each([[0, 1], [1, -1]] as const)('arm %i', (side, k) => {
       expect(frames).toBeLessThan(420)
       expect(arm.joints()).toEqual(hanging)
       arm.write()
-      expect(ARMS.armGone.value[side]!.length()).toBe(0)
+      expect(ARMS.armGone.value[side]!.length()).toBeLessThan(1e-9)
     }
   })
 })
@@ -556,19 +556,19 @@ it.each([[0, 150, 0, 60], [0, 105, 30, 55], [1, -105, -30, 55], [1, 150, 30, 55]
   }
 })
 
-describe.each(CHOICES.clothes)('with an arm goes: %s', (name) => {
+describe.each([...CHOICES.clothes, 'arms'] as const)('with an arm goes: %s', (name) => {
   const worn = readTables<WearFile & Tables<never>>(unzip(`wear/${name}.bin.gz`))
 
   it('a hand whole, and nothing of the middle or the legs', () => {
     worn.parts.forEach((piece, i) => {
       const place = worn.part(`${i}Position`)
       const arm = worn.part(`${i}Arm`)
-      expect(armOf(worn.part(`${i}Open`), piece.name === 'wool' ? 2 : 1, worn.part(`${i}Away`), arm).length / 2).toBe(place.length / 3)
+      expect(armOf(worn.part(`${i}Open`), piece.name === 'wool' || name === 'arms' ? 2 : 1, worn.part(`${i}Away`), arm).length / 2).toBe(place.length / 3)
       expect(slopeOf(place, worn.part(`${i}Index`), arm, worn.span).every(Number.isFinite)).toBe(true)
       for (let c = 0; c < arm.length; c++) {
         const [x, y] = [worn.low[0]! + (place[c * 3]! / 65535) * worn.span, worn.low[1]! + (place[c * 3 + 1]! / 65535) * worn.span]
-        if (y < -80 && Math.abs(x) > 19.5 && piece.name === 'skin') expect(arm[c]! / 21845).toBeGreaterThan(2.9)
-        if (Math.abs(x) < 3 || y < -98) expect(arm[c]).toBe(0)
+        if (y < -82 && name === 'arms') expect(arm[c]! / 21845).toBeGreaterThan(2.9)
+        if (Math.abs(x) < 3 || y < -100) expect(arm[c]).toBe(0)
       }
     })
   })

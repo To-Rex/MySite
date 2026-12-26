@@ -2,15 +2,16 @@ import * as THREE from 'three'
 import { CLOTHS, menChoice, onMenChoice, setMenWaiting, type MenChoice } from '@/lib/men'
 import { menWearFile } from '@/lib/menFiles'
 import { cloth, type Stuff } from './menCloth'
-import { COLLAR, DYED, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
+import { COLLAR, CUFF, DYED, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
 import type { Vec } from './menMath'
 import { armOf, slopeOf } from './menArms'
 import { alive, armShade } from './menMove'
 
 /**
- * What the person of `/men` has on, from the collar to the shoes, with the
- * hands and what an open collar shows. Each outfit is a file of its own, asked
- * for when it is wanted, and cut and hung by `tools/portrait/wear/`.
+ * What the person of `/men` has on, from the collar to the shoes, with what an
+ * open collar shows; and the arms, which are the same under all of it. Each
+ * outfit is a file of its own, asked for when it is wanted, and cut and hung by
+ * `tools/portrait/wear/`; so are the arms, by `tools/portrait/arms/`.
  */
 
 interface Piece extends Stuff {
@@ -25,6 +26,8 @@ export interface WearFile extends Tables<Table> {
   low: Vec
   span: number
   parts: Piece[]
+  /** Where its sleeves end (`CUFF` in menFigure.ts). The arms have none. */
+  cuff?: Vec
 }
 
 /** The two that stand close round the neck. */
@@ -63,6 +66,7 @@ interface Wear {
   root: THREE.Group
   collared: boolean
   floor: number
+  cuff: Vec
   neck: Neck
   dispose: () => void
 }
@@ -92,7 +96,13 @@ export function neckOf(name: MenChoice['clothes'], file: WearFile): Neck {
   return { cloth, scarf: TUCKED.includes(name) ? inside : cloth, chain: open ? Float32Array.from(bare) : name === 'hoodie' ? cloth : inside, open }
 }
 
-async function createWear(name: MenChoice['clothes'], anisotropy: number, small: boolean): Promise<Wear> {
+/** Sleeves that end above this leave the elbow bare, and the arms are seen from the first look on. */
+const SHORT = -55
+/** So far the arms go on inside a sleeve: the rest of them is not drawn, and could come through it. A long one has a slit at the wrist to look into. */
+const INSIDE = { short: 2.5, long: 9 }
+
+/** What a file is of, as it is drawn. */
+async function createPieces(name: string, anisotropy: number, small: boolean) {
   const file = await unpack<WearFile>(menWearFile(`${name}.bin.gz`))
   const pictures: THREE.Texture[] = []
   const picture = async (of: string, colour: boolean) => {
@@ -105,8 +115,9 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
   const root = new THREE.Group()
   await Promise.all(
     file.parts.map(async (piece, i) => {
-      const [map, normalMap] = await Promise.all([piece.name === 'skin' ? picture('skin.webp', true) : piece.map ? picture(piece.map, true) : null, piece.normal ? picture(piece.normal, false) : null])
-      const material = piece.name === 'wool' ? alive(wool(piece.cm ?? 100, false), 'wool', false, true) : piece.name === 'skin' ? alive(skinMaterial(map!, false), 'hands', false, true) : alive(cloth(piece, map, normalMap), 'cloth', false, true)
+      const [map, normalMap] = await Promise.all([piece.map || piece.name === 'skin' ? picture(piece.map ?? 'skin.webp', true) : null, piece.normal ? picture(piece.normal, false) : null])
+      const arms = piece.name === 'skin' && !!piece.normal
+      const material = piece.name === 'wool' ? alive(wool(piece.cm ?? 100, false), 'wool', false, true) : piece.name === 'skin' ? alive(skinMaterial(map!, arms ? 'arms' : 'neck', normalMap), arms ? 'arms' : 'neck', false, true) : alive(cloth(piece, map, normalMap), 'cloth', false, true)
       const geometry = new THREE.BufferGeometry()
       const places = file.part(`${i}Position`)
       const index = file.part(`${i}Index`)
@@ -114,7 +125,7 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
       geometry.setAttribute('normal', new THREE.BufferAttribute(directions(file.part(`${i}Normal`)), 4, true))
       geometry.setAttribute('uv', new THREE.BufferAttribute(file.part(`${i}Uv`), 2, true))
       const open = file.part(`${i}Open`)
-      const every = piece.name === 'wool' ? 2 : 1
+      const every = piece.name === 'wool' || arms ? 2 : 1
       geometry.setAttribute('open', new THREE.BufferAttribute(open, every, true))
       geometry.setIndex(new THREE.BufferAttribute(index, 1))
       const arm = file.part(`${i}Arm`)
@@ -132,10 +143,8 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
     }),
   )
   return {
+    file,
     root,
-    collared: COLLARED.includes(name),
-    floor: file.low[1],
-    neck: neckOf(name, file),
     dispose: () => {
       for (const texture of pictures) {
         ;(texture.image as ImageBitmap).close()
@@ -148,6 +157,42 @@ async function createWear(name: MenChoice['clothes'], anisotropy: number, small:
         object.customDepthMaterial?.dispose()
       })
     },
+  }
+}
+
+async function createWear(name: MenChoice['clothes'], anisotropy: number, small: boolean): Promise<Wear> {
+  const { file, root, dispose } = await createPieces(name, anisotropy, small)
+  return { root, collared: COLLARED.includes(name), floor: file.low[1], cuff: file.cuff!, neck: neckOf(name, file), dispose }
+}
+
+interface Arms {
+  root: THREE.Group
+  /** Has them seen from the fingertips to a little way inside sleeves that end there. */
+  under: (cuff: Vec) => void
+  dispose: () => void
+}
+
+async function createArms(anisotropy: number, small: boolean): Promise<Arms> {
+  const { file, root, dispose } = await createPieces('arms', anisotropy, small)
+  const [places, all] = [file.part('0Position'), file.part('0Index').slice()]
+  const { geometry } = root.children[0] as THREE.Mesh
+  const at = (k: number, c: number) => file.low[c]! + (places[k * 3 + c]! / 65535) * file.span
+  return {
+    root,
+    under: (cuff) => {
+      CUFF.cuff.value.set(...cuff)
+      const high = (k: number) => at(k, 1) - cuff[0] - cuff[1] * Math.abs(at(k, 0)) - cuff[2] * at(k, 2)
+      const inside = cuff[0] > SHORT ? INSIDE.short : INSIDE.long
+      const seen: number[] = []
+      for (let k = 0; k < all.length; k += 3) {
+        const [a, b, c] = [all[k]!, all[k + 1]!, all[k + 2]!]
+        if (Math.min(high(a), high(b), high(c)) < inside) seen.push(a, b, c)
+      }
+      geometry.index!.array.set(seen)
+      geometry.index!.needsUpdate = true
+      geometry.setDrawRange(0, seen.length)
+    },
+    dispose,
   }
 }
 
@@ -165,6 +210,33 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
   let wanted: MenChoice['clothes'] | null = null
   let worn: MenChoice['clothes'] | null = null
   let last = 0
+  /** The arms, sent for once there is something to show them with, and kept: they are the same under everything. */
+  let arms: Arms | null = null
+  let coming: Promise<void> | null = null
+  const sleeved = () => {
+    if (!arms || !on) return
+    arms.under(on.cuff)
+    figure.root.add(arms.root)
+  }
+  const reach = () => {
+    if (coming) return coming
+    setMenWaiting('arms', true)
+    coming = createArms(anisotropy, small)
+      .then(async (made) => {
+        await compile(made.root, () => gone)
+        if (gone) return made.dispose()
+        arms = made
+        sleeved()
+        changed()
+      })
+      .catch((error: unknown) => {
+        // As with an outfit: tried again with whatever is chosen next.
+        console.warn(error)
+        coming = null
+      })
+      .finally(() => !gone && setMenWaiting('arms', false))
+    return coming
+  }
   const colour = () => {
     const { cloth: of } = menChoice()
     DYED.dyed.value = of === 'own' ? 0 : 1
@@ -182,8 +254,15 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
     const late = () => gone || last !== mine
     try {
       const next = await createWear(name, anisotropy, small)
+      const limbs = reach()
       if (!late()) await compile(next.root, late)
+      // In long sleeves only the hands are missing, and nobody has to wait for those.
+      if (next.cuff[0] > SHORT) await limbs
       if (late()) return next.dispose()
+      if (next.cuff[0] > SHORT && !arms) {
+        next.dispose()
+        throw new Error('no arms for short sleeves')
+      }
       figure.bust.visible = false
       if (on) figure.root.remove(on.root)
       on?.dispose()
@@ -191,6 +270,7 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
       worn = name
       colour()
       figure.root.add(next.root)
+      sleeved()
       COLLAR.collar.value = next.collared ? 1 : 0
       GROUND.y = next.floor
       cover(next.neck)
@@ -208,6 +288,8 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
     gone = true
     stop()
     setMenWaiting('clothes', false)
+    setMenWaiting('arms', false)
     on?.dispose()
+    arms?.dispose()
   }
 }

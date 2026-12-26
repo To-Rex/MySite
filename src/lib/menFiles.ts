@@ -13,7 +13,7 @@ import type { Choosable, MenChoice } from '@/lib/men'
  */
 
 /** In bytes. A server that packs an answer does not say how long it is; tests/unit/men.test.tsx weighs the files. */
-export const WEIGHT = { head: 470_032, skin: 286_244 }
+export const WEIGHT = { head: 470_489, skin: 286_244 }
 
 /** How long each file is that the portrait is not shown without, and how much of it is here. */
 const due: Record<string, number> = { ...WEIGHT }
@@ -89,8 +89,8 @@ export const menLidsFile = () => later(lidsUrl)
 /** What the mouth does when it talks: asked for when a conversation begins. */
 export const menSpeechFile = () => later(speechUrl)
 
-/** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. */
-const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url', import: 'default' })
+/** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. A small one put into the code would be stopped by the CSP. */
+const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url&no-inline', import: 'default' })
 const wearUrl = (name: string) => wear[`../assets/men/wear/${name}`] ?? name
 export const menWearFile = (name: string) => later(wearUrl(name))
 

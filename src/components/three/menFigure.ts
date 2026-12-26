@@ -44,6 +44,8 @@ export interface Tables<Name extends string> {
 
 export interface HeadFile extends Tables<Part> {
   low: Vec
+  /** The same for the jumper, which stands lower (tools/portrait/arms/stance.py). */
+  bodyLow: Vec
   span: number
   eyes: Eye[]
   /** How many centimetres of knitting the jumper's `uv` runs over. */
@@ -165,13 +167,21 @@ export const CROPPED = { cropped: { value: 0.8 }, bared: { value: 0 } }
 /** What the skin's own colour is multiplied by; what the hair leaves on it where it is cut short, and where more of it lies; and how much lighter the brows are than in the photographs. */
 export const TONE = { tone: { value: new THREE.Vector3(1, 1, 1) }, stubble: { value: new THREE.Color() }, thicket: { value: new THREE.Color() }, bearded: { value: new THREE.Color() }, browed: { value: new THREE.Color(0, 0, 0) } }
 
-/** `face` is for the head, whose skin folds and has a collar round it; without, it is for the hands. */
-export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({ map, roughness: 0.52, ior: 1.4, envMapIntensity: 0.75 })
+/** Where the sleeves end: how high at the middle of the body, and how much higher for each centimetre to a side and to the front. Above that the arms are in their shade. */
+export const CUFF = { cuff: { value: new THREE.Vector3() } }
+
+/**
+ * `of` is the head, whose skin folds and has a collar round it; the foot of the
+ * neck; or the arms, whose relief is a picture of its own: x and y of the
+ * normal, and how much a place shines, which is what tells a nail from skin.
+ */
+export function skinMaterial(map: THREE.Texture, of: 'face' | 'neck' | 'arms', normalMap: THREE.Texture | null = null): THREE.MeshPhysicalMaterial {
+  const [face, arms] = [of === 'face', of === 'arms']
+  const material = new THREE.MeshPhysicalMaterial({ map, normalMap, roughness: 0.52, ior: 1.4, envMapIntensity: 0.75 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, FOLDS, LIDS, COLLAR, CROPPED, TONE)
+    Object.assign(shader.uniforms, FOLDS, LIDS, COLLAR, CROPPED, TONE, CUFF)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float collar;\nattribute ${face ? 'vec3 look;\nattribute vec3 laid;\nattribute vec4 grown' : 'float open'};\nvarying vec3 vLook;\nvarying float vGrown, vShorn, vBeard;${face ? '\nvarying float vBrow;\nvarying vec3 vLaid;' : '\nvarying float vPalm;'}`)
+      .replace('#include <common>', `#include <common>\nuniform float collar;\nuniform vec3 cuff;\nattribute ${face ? 'vec3 look;\nattribute vec3 laid;\nattribute vec4 grown' : arms ? 'vec2 open' : 'float open'};\nvarying vec3 vLook;\nvarying float vGrown, vShorn, vBeard;${face ? '\nvarying float vBrow;\nvarying vec3 vLaid;' : arms ? '\nvarying vec2 vOpen;' : ''}`)
       .replace(
         '#include <begin_vertex>',
         face
@@ -184,12 +194,17 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         vBeard = grown.z;
         vBrow = grown.w;
         vLaid = laid;`
-          : /* glsl */ `#include <begin_vertex>
-        vLook = vec3(open, 0.0, 0.15);
-        vGrown = vShorn = vBeard = 0.0;
-        // The inside of a hand is lighter than the back of it, in everybody the more the darker they are.
+          : arms
+            ? /* glsl */ `#include <begin_vertex>
+        // x: how open to the room a place is, y: how much of the inside of a hand it is, or of a nail.
         vec3 rest = (modelMatrix * vec4(position, 1.0)).xyz;
-        vPalm = smoothstep(0.1, 0.6, -sign(rest.x) * normal.x) * (1.0 - smoothstep(-75.0, -72.0, rest.y));`,
+        vOpen = open;
+        vOpen.x *= mix(1.0, 0.2, smoothstep(-2.0, 1.5, rest.y - dot(cuff, vec3(1.0, abs(rest.x), rest.z))));
+        vLook = vec3(vOpen.x, 0.0, 0.0);
+        vGrown = vShorn = vBeard = 0.0;`
+            : /* glsl */ `#include <begin_vertex>
+        vLook = vec3(open, 0.0, 0.15);
+        vGrown = vShorn = vBeard = 0.0;`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -198,7 +213,7 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
         // x: how open to the room a place is, y: how thin (the ears), z: how oily.
         varying vec3 vLook;
         // How much of what is seen there is hair, and how much of that has been left by whoever cut it.
-        varying float vGrown, vShorn, vBeard;${face ? '\nvarying float vBrow;\n// Where in the picture of the shut lids, and how much of it is seen once they are.\nvarying vec3 vLaid;\nuniform sampler2D lids;\nuniform float shut;' : '\nvarying float vPalm;'}
+        varying float vGrown, vShorn, vBeard;${face ? '\nvarying float vBrow;\n// Where in the picture of the shut lids, and how much of it is seen once they are.\nvarying vec3 vLaid;\nuniform sampler2D lids;\nuniform float shut;' : arms ? '\nvarying vec2 vOpen;' : ''}
         uniform float cropped, bared;
         uniform vec3 tone, stubble, thicket, bearded, browed;
         uniform sampler2D folds;
@@ -207,7 +222,8 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
       .replace(
         '#include <map_fragment>',
         !face
-          ? '#include <map_fragment>\ndiffuseColor.rgb *= pow(tone, vec3(1.0 - 0.6 * vPalm));'
+          ? // The inside of a hand is lighter than the back of it, in everybody the more the darker they are.
+            `#include <map_fragment>\ndiffuseColor.rgb *= ${arms ? 'pow(tone, vec3(1.0 - 0.6 * vOpen.y))' : 'tone'};${arms ? '\nvec3 made = texture2D(normalMap, vNormalMapUv).xyz;' : ''}`
           : /* glsl */ `#include <map_fragment>
         float drawn = vLaid.z * smoothstep(0.1, 0.75, shut);
         if (drawn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(lids, vLaid.xy).rgb, drawn);
@@ -245,7 +261,12 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
       )
       .replace(
         '#include <normal_fragment_maps>',
-        /* glsl */ `
+        arms
+          ? /* glsl */ `
+        vec3 smoothNormal = normal;
+        vec2 leans = made.xy * 2.0 - 1.0;
+        normal = normalize(tbn * vec3(leans, sqrt(max(0.05, 1.0 - dot(leans, leans)))));`
+          : /* glsl */ `
         vec3 smoothNormal = normal;
         {
           vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
@@ -275,7 +296,7 @@ export function skinMaterial(map: THREE.Texture, face: boolean): THREE.MeshPhysi
           return normalize(abs(fDet) * surf_norm - vGrad);
         }`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.6, 0.36, vLook.z) + relief(vMapUv) * -0.5, 0.48, bared * vGrown);')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = ${arms ? 'mix(0.68, 0.3, made.z)' : 'mix(mix(0.6, 0.36, vLook.z) + relief(vMapUv) * -0.5, 0.48, bared * vGrown)'};`)
       // Light goes into skin and comes out beside where it went in, the red of it furthest: past the edge of the
       // shade the red is still lit, and the relief is seen in what shines, hardly in what glows.
       .replace(
@@ -688,13 +709,13 @@ async function assemble({ tier, painted, read, barber, seen, cut }: ReturnType<t
     const mesh = new THREE.Mesh(geometry, material)
     // The file's 16 bits run over one cube around everything.
     mesh.scale.setScalar(file.span)
-    mesh.position.set(...file.low)
+    mesh.position.set(...(name === 'body' ? file.bodyLow : file.low))
     mesh.castShadow = true
     mesh.receiveShadow = true
     root.add(mesh)
     return mesh
   }
-  const head = solid('head', alive(skinMaterial(skin, true), 'skin', true))
+  const head = solid('head', alive(skinMaterial(skin, 'face'), 'skin', true))
   still(head.geometry)
   head.customDepthMaterial = fleshShade()
   const bust = solid('body', alive(wool(file.cm, true), 'bust'))

@@ -2002,7 +2002,7 @@ about sinks as it goes back (`levelAt`), so that the head stays in the window un
 have two reaches, the head's and everybody's, and change over at 1.1 m. Under the shoes is a floor that is
 nothing but shade, so that it lies on the page's own background.
 
-There are eighteen outfits (`src/assets/men/wear/`), each a file of tables like the head's and a few pictures, 160 to 800 kB, asked for
+There are eighteen outfits (`src/assets/men/wear/`), each a file of tables like the head's and a few pictures, 120 to 760 kB, asked for
 one at a time (`menWear.ts`). The garments are models of the MakeHuman community, CC0 and CC BY, credited in
 `public/men-licence.txt`; `tools/portrait/wear/` fits them, lets the cloth hang and works out the light between the folds.
 Nobody there has a hoodie, a down jacket, a chapan or an overcoat worth having, so those are made: the first two out of a jumper (`made_crew.py`), the others from nothing
@@ -2014,7 +2014,12 @@ outfit can be dyed (`CLOTHS`): one number on the card, `DYED`, for all the stuff
 The jumper has no picture: its stitches are drawn. The part of it seen from near is in the head's own file, so the page opens
 dressed, and is the same triangles as in the whole of it: when the rest comes nothing is seen to change.
 Nobody measured the person below the chin. The build is an ordinary one, 175 cm, and it is always clothed: under
-the clothes there is nothing, in the files either.
+the clothes there is nothing, in the files either, but the arms.
+How they stand is taken from the photographs: the chest under the chin and the shoulders down (`tools/portrait/arms/stance.py`).
+
+The arms are one file for all outfits (`wear/arms.bin.gz`, 290 kB with its pictures), from a sculpt in the public domain and not from this person's, in the colour of their skin (`tools/portrait/arms/`).
+They are sent for once the first outfit is here, so that nobody waits longer for a face; long sleeves are put on without them, short ones are not. Each outfit says where its sleeves end (`cuff`, a slope),
+and no more of the arms is drawn than from there down and a little way in (`under` in `menWear.ts`): the rest could come through the cloth. The skin gets darker towards the sleeve, as it does in there.
 
 **Hair, beards, hats, glasses and masks** (`menAdorn.ts`) are no files at all. Each is worked out from the head's own file the moment
 somebody asks for it, so it fits this head, and costs nobody anything who does not ask. `Skull` in

@@ -8,10 +8,10 @@ import { finite } from '@/lib/scroll'
  */
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-/** While the arms hang (tools/portrait/wear/pose.py): collar bone, shoulder, elbow, wrist, knuckle and tip of the middle finger. */
+/** While the arms hang (tools/portrait/wear/pose.py, and moved with the body by tools/portrait/arms/stance.py): collar bone, shoulder, elbow, wrist, knuckle and tip of the middle finger. */
 const HANGING = [
-  [v(2.296, -17.57, -2.02), v(18.547, -22.096, -2.373), v(22.815, -47.203, -3.88), v(24.597, -72.658, 2.739), v(24.372, -83.895, 4.537), v(20.854, -92.752, 5.814)],
-  [v(-2.296, -17.57, -2.02), v(-18.547, -22.096, -2.373), v(-22.821, -47.236, -3.127), v(-24.574, -72.288, 4.889), v(-24.349, -83.525, 6.687), v(-20.831, -92.381, 7.964)],
+  [v(2.296, -17.57, -0.987), v(18.547, -23.886, 0.113), v(22.815, -49.003, -1.38), v(24.597, -74.458, 5.239), v(24.372, -85.695, 7.037), v(20.854, -94.552, 8.314)],
+  [v(-2.296, -17.57, -0.987), v(-18.547, -23.886, 0.113), v(-22.821, -49.036, -0.627), v(-24.574, -74.088, 7.389), v(-24.349, -85.325, 9.187), v(-20.831, -94.181, 10.464)],
 ] as const
 
 /** What the shaders ask: the left arm first, then the right one. */

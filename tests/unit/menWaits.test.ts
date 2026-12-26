@@ -51,6 +51,57 @@ describe('an outfit that does not come', () => {
   })
 })
 
+describe('the arms, that come after what is worn', () => {
+  const settle = () => new Promise((next) => setTimeout(next, 150))
+  let stop = () => {}
+  afterEach(() => {
+    stop()
+    chooseMen({ clothes: 'jumper' })
+  })
+
+  /** Every file from here, but the arms not before they are let go. */
+  const dress = (clothes: 'tshirt' | 'suit') => {
+    let send: (net: boolean) => void = () => {}
+    const held = new Promise<boolean>((done) => (send = done))
+    vi.stubGlobal('createImageBitmap', async () => ({ close: () => {}, width: 1, height: 1 }))
+    vi.stubGlobal('fetch', async (url: string) => {
+      const path = /assets\/men\/[^?]+/.exec(url)![0]
+      if (path.endsWith('arms.bin.gz') && !(await held)) throw new Error('no net')
+      return new Response(readFileSync(resolve(process.cwd(), 'src', path)))
+    })
+    chooseMen({ clothes })
+    const figure = { root: new THREE.Group(), bust: new THREE.Group() } as unknown as Figure
+    stop = keepDressed(figure, { anisotropy: 1, small: true, compile: async () => {}, cover: () => {} }, () => {})
+    return { figure, send }
+  }
+
+  it('are not waited for by long sleeves, and go no farther into them than is seen', async () => {
+    const { figure, send } = dress('suit')
+    await vi.waitFor(() => expect(figure.root.children).toHaveLength(1), 4000)
+    expect(figure.bust.visible).toBe(false)
+    send(true)
+    await vi.waitFor(() => expect(figure.root.children).toHaveLength(2), 4000)
+    const { geometry } = figure.root.children[1]!.children[0] as THREE.Mesh
+    const long = geometry.drawRange.count
+    chooseMen({ clothes: 'tshirt' })
+    await vi.waitFor(() => expect(geometry.drawRange.count).toBeGreaterThan(long * 1.2), 4000)
+    expect(geometry.drawRange.count).toBeLessThanOrEqual(geometry.index!.count)
+    chooseMen({ clothes: 'suit' })
+    await vi.waitFor(() => expect(geometry.drawRange.count).toBe(long), 4000)
+  })
+
+  it('are waited for by short ones, which are not put on without them', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { figure, send } = dress('tshirt')
+    await settle()
+    expect(figure.root.children).toHaveLength(0)
+    send(false)
+    await settle()
+    expect(figure.root.children).toHaveLength(0)
+    expect(figure.bust.visible).toBe(true)
+  })
+})
+
 describe('the barber', () => {
   /** A thread that does with what it is sent whatever the test says. */
   const thread = (answer: (asked: Asked, reply: (data: Answered) => void) => void) => {

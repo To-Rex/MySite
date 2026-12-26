@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readHead, readTables, tufts, type Tables } from '@/components/three/menFigure'
+import type { Vec } from '@/components/three/menMath'
 import type { WearFile } from '@/components/three/menWear'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
@@ -225,6 +226,14 @@ const read = <File extends Tables<never>>(name: string) => {
   return readTables<File>(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
 }
 
+/** Where the corners of a piece are, in centimetres. */
+const cm = (file: WearFile, i: number) => {
+  const at = file.part(`${i}Position`)
+  return Array.from({ length: at.length / 3 }, (_, k) => file.low.map((low, c) => low + (at[k * 3 + c]! / 65535) * file.span) as Vec)
+}
+const armsFile = read<WearFile>('wear/arms.bin.gz')
+const arms = cm(armsFile, 0)
+
 describe.each(CHOICES.clothes)('what is worn: %s', (name) => {
   const file = read<WearFile>(`wear/${name}.bin.gz`)
 
@@ -249,12 +258,45 @@ describe.each(CHOICES.clothes)('what is worn: %s', (name) => {
     expect(high).toBeLessThan(-4.5)
   })
 
-  it('has two hands and its pictures, and is light', () => {
-    expect(file.parts.filter((piece) => piece.name === 'skin').length).toBeGreaterThan(0)
+  it('has its pictures and no hands of its own, and is light', () => {
+    file.parts.forEach((piece, i) => piece.name === 'skin' && expect(Math.min(...cm(file, i).map(([, y]) => y))).toBeGreaterThan(-45))
     const pictures = [...new Set(file.parts.flatMap(({ map, normal }) => [map, normal].filter((it) => it !== undefined)))]
     for (const picture of pictures) expect(existsSync(resolve(process.cwd(), 'src/assets/men/wear', picture)), picture).toBe(true)
     const weight = [`${name}.bin.gz`, 'skin.webp', ...pictures].reduce((sum, it) => sum + asset(`wear/${it}`).length, 0)
-    expect(weight).toBeLessThan(800_000)
+    expect(weight).toBeLessThan(760_000)
+  })
+
+  it('has sleeves with an arm in each, that ends in a hand below them', () => {
+    const [c, x, z] = file.cuff!
+    for (const side of [1, -1]) {
+      const above = arms.filter((p) => p[0] * side > 0).map((p) => p[1] - c - x * Math.abs(p[0]) - z * p[2])
+      expect(Math.min(...above)).toBeLessThan(-11)
+      expect(Math.max(...above)).toBeGreaterThan(9)
+    }
+    // And they reach down to where the arm is bare, on both sides.
+    const cloth = file.parts.flatMap((piece, i) => {
+      const along = file.part(`${i}Arm`)
+      return piece.name === 'skin' ? [] : cm(file, i).filter((_, k) => along[k]! / 21845 > 0.9)
+    })
+    for (const side of [1, -1]) expect(Math.abs(Math.min(...cloth.filter((p) => p[0] * side > 0).map((p) => p[1] - x * Math.abs(p[0]) - z * p[2])) - c)).toBeLessThan(5)
+  })
+})
+
+describe('the arms', () => {
+  it('are two, each whole from inside a short sleeve to the fingertips', () => {
+    expect(armsFile.parts.map(({ name }) => name)).toEqual(['skin'])
+    const index = armsFile.part('0Index')
+    expect(new Set(index).size).toBe(arms.length)
+    for (let k = 0; k < index.length; k += 3) expect(new Set([0, 1, 2].map((c) => Math.sign(arms[index[k + c]!]![0]))).size).toBe(1)
+    for (const side of [1, -1]) {
+      const [low, high] = [Math.min, Math.max].map((most) => most(...arms.filter((p) => p[0] * side > 0).map((p) => p[1])))
+      expect(high! - low!).toBeGreaterThan(60)
+      expect(low).toBeGreaterThan(-100)
+    }
+  })
+
+  it('come after everything else, and are light for that', () => {
+    expect(['arms.bin.gz', 'arms.webp', 'arms-n.webp'].reduce((sum, it) => sum + asset(`wear/${it}`).length, 0)).toBeLessThan(300_000)
   })
 })
 

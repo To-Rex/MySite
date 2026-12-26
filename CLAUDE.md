@@ -5,7 +5,7 @@ React 19 · Vite 7 · TypeScript strict · Tailwind 4 · three.js / R3F / drei �
 Everything 3D is procedural, and so is all the sound, with two exceptions: the long walk's cars are CC BY models
 other people made, or are made here from CC0 and CC BY photographs (`tools/car-models/photo/`). Both are prepared to
 one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic); and the portrait at `/men` is made
-from photographs of its subject (`tools/portrait/`, `src/assets/men/`), in clothes made from CC0 and CC BY models (`tools/portrait/wear/`, credited in `public/men-licence.txt`). It talks,
+from photographs of its subject (`tools/portrait/`, `src/assets/men/`), in clothes made from CC0 and CC BY models (`tools/portrait/wear/`) and with arms from a CC0 sculpt (`tools/portrait/arms/`), credited in `public/men-licence.txt`. It talks,
 in a CC BY voice that a server of its own makes (`server/voice/`, credited in the same file). **Those photographs are private: never commit them,
 nor send them anywhere.** The only other pictures are of the walk and the portrait themselves, shown
 until their scenes are ready (`src/assets/walk/`, `src/assets/men/still-*`) and on `/men`'s buttons (`src/assets/men/choice/`), all remade with `npm run stills`. There are no other model, texture or audio files.

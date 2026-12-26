@@ -42,6 +42,10 @@ CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/): "running shoes 01" by 
 CC BY (its author names no version; https://creativecommons.org/licenses/by/4.0/): "male coveralls 1" by Elvaerwyn. Changed:
 recoloured, its badge and its label taken off.
 
+The arms and hands are from the realistic male body of Human Base Meshes 1.4.1 by Blender Studio
+(https://download.blender.org/demo/asset-bundles/human-base-meshes/), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). They were cut
+off, posed and painted for this page.
+
 ------------------------------------------------------------------------------
 
 The voice is synthetic and not that of the person shown: voice "m1" of Gapiring by Gapi (https://gapi.uz), an adaptation of
