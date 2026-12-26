@@ -2,9 +2,9 @@
 import base64, json, time, unittest
 from pathlib import Path
 
-import anthropic
 import httpx2
 import numpy as np
+import openai
 from starlette.testclient import TestClient
 
 import app
@@ -29,8 +29,9 @@ class Hears:
 class Conversation(unittest.TestCase):
     def setUp(self):
         app.tts, app.ears, app.mind = Voice(), Hears(), object()
-        app.allowance = app.Allowance(2, 3)
+        app.allowance = app.Allowance(2)
         app.known.clear()
+        self.addCleanup(setattr, app, "thinks", app.thinks)
         app.thinks = lambda turns: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
         self.site = TestClient(app.app)  # not entered: its models are not woken
 
@@ -63,7 +64,7 @@ class Conversation(unittest.TestCase):
     def test_says_when_it_cannot_think(self):
         def broken(_):
             yield "Men mobil dasturchiman. "
-            raise anthropic.APIConnectionError(request=httpx2.Request("POST", "http://x"))
+            raise openai.APIConnectionError(request=httpx2.Request("POST", "http://x"))
 
         app.thinks = broken
         self.assertEqual(self.said()[0], "Men mobil dasturchiman.")
@@ -90,6 +91,22 @@ class Conversation(unittest.TestCase):
         self.assertEqual(app.remembered("x"), [])
 
 
+class Thinking(unittest.TestCase):
+    def test_asks_the_service_and_reads_its_answer_as_it_comes(self):
+        asked = []
+
+        def service(request):
+            asked.append(json.loads(request.content))
+            parts = [{"choices": [{"index": 0, "delta": {"content": text}}]} for text in ("Men mobil ", None, "dasturchiman.")] + [{"choices": [], "usage": None}]
+            return httpx2.Response(200, headers={"content-type": "text/event-stream"}, text="".join(f"data: {json.dumps(part)}\n\n" for part in parts) + "data: [DONE]\n\n")
+
+        was, app.mind = app.mind, openai.OpenAI(base_url="http://x", api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(service)))
+        self.addCleanup(setattr, app, "mind", was)
+        self.assertEqual("".join(app.thinks([{"role": "user", "content": "Kimsiz?"}])), "Men mobil dasturchiman.")
+        self.assertEqual([turn["role"] for turn in asked[0]["messages"]], ["system", "user"])
+        self.assertEqual(asked[0]["reasoning_effort"], "none")
+
+
 class Babbling(unittest.TestCase):
     """A voice that does not know when to stop: the first three times, or always."""
 
@@ -114,11 +131,11 @@ class Babbling(unittest.TestCase):
 
 
 class Counting(unittest.TestCase):
-    def test_an_hour_and_a_day(self):
-        now = [86400.0 * 9]
-        some = app.Allowance(2, 3, lambda: now[0])
-        self.assertEqual([some.take(who) for who in "aaabb"], [True, True, False, True, False])
-        now[0] += 86400
+    def test_an_hour(self):
+        now = [3600.0 * 9]
+        some = app.Allowance(2, lambda: now[0])
+        self.assertEqual([some.take(who) for who in "aaabb"], [True, True, False, True, True])
+        now[0] += 3600
         self.assertTrue(some.take("a"))
 
 

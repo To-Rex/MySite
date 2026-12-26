@@ -1,11 +1,11 @@
 """The voice of the portrait at /men: hears a question in Uzbek, thinks of a short answer and says it as it thinks. See README.md."""
 import base64, ctypes, json, os, re, threading, time
-from collections import defaultdict, deque
+from collections import Counter
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 
-import anthropic
 import numpy as np
+import openai
 from gapiring import Gapiring
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -17,9 +17,8 @@ from starlette.routing import Route
 
 HERE = Path(__file__).parent
 ORIGINS = os.environ.get("ORIGINS", "https://torexdev.uz").split(",")
-MODEL = os.environ.get("MODEL", "claude-opus-5-6")
-A_DAY = int(os.environ.get("ANSWERS_A_DAY", "300"))  # for everybody together: what a day can cost at most
-AN_HOUR = int(os.environ.get("ANSWERS_AN_HOUR", "40"))  # for one address
+MODEL = os.environ.get("MODEL", "deepseek-ai/deepseek-v4.1-flash-1214")
+AN_HOUR = int(os.environ.get("ANSWERS_AN_HOUR", "600"))  # for one address, which can be a whole mobile network: more than people ask, less than a program
 AT_ONCE = 3  # voices speaking at the same time: each takes a thread of a machine other sites live on
 HEARD_AT = 16_000  # samples a second that are listened to; what is said has 24 000
 LONGEST = 20 * HEARD_AT  # samples in one question
@@ -27,7 +26,7 @@ TURNS, LETTERS = 8, 600  # what is remembered of a conversation, which the page 
 
 SAYS = {
     "hello": "Assalomu alaykum! Men Dilshodjonning sun'iy intellektdagi nusxasiman. Bemalol gapiravering, eshitaman.",
-    "enough": "Bugun juda ko'p gaplashdim, biroz dam olay. Ertaga yana gaplashamiz!",
+    "enough": "Juda ko'p gaplashdik, biroz dam olay. Keyinroq yana gaplashamiz!",
     "lost": "Kechirasiz, fikrim bo'linib qoldi. Yana bir marta ayta olasizmi?",
     "mute": "Sizni eshitdim, lekin hali javob berishni o'rganmadim. Tez orada gaplashamiz!",
 }
@@ -79,27 +78,19 @@ class Ears:
 
 
 class Allowance:
-    """How many answers may still be given: to one address in an hour, to everybody in a day. In memory only: addresses are not written down."""
+    """How many answers one address may have in an hour. In memory only: addresses are not written down."""
 
-    def __init__(self, an_hour: int, a_day: int, clock=time.time):
-        self.an_hour, self.a_day, self.clock = an_hour, a_day, clock
-        self.given: dict[str, deque] = defaultdict(deque)
-        self.day, self.today, self.lock = 0, 0, threading.Lock()
+    def __init__(self, an_hour: int, clock=time.time):
+        self.an_hour, self.clock = an_hour, clock
+        self.given, self.hour, self.lock = Counter(), 0, threading.Lock()
 
     def take(self, who: str) -> bool:
         with self.lock:
-            now = self.clock()
-            if now // 86400 != self.day:
-                self.day, self.today = now // 86400, 0
+            if (hour := self.clock() // 3600) != self.hour:
+                self.hour = hour
                 self.given.clear()
-            mine = self.given[who]
-            while mine and mine[0] < now - 3600:
-                mine.popleft()
-            if self.today >= self.a_day or len(mine) >= self.an_hour:
-                return False
-            self.today += 1
-            mine.append(now)
-            return True
+            self.given[who] += 1
+            return self.given[who] <= self.an_hour
 
 
 END = re.compile(r"(?<=[^\W\d][.!?…])[\"»”)]*\s+|\n+")
@@ -139,20 +130,20 @@ def remembered(past) -> list[dict]:
 
 def thinks(turns: list[dict]):
     """The answer, as it is written."""
-    # Haiku has no model to fall back on.
-    safe = {} if "haiku" in MODEL else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-    with mind.beta.messages.stream(
-        model=MODEL, max_tokens=2000, output_config={"effort": "low"}, messages=turns,
-        system=[{"type": "text", "text": PERSONA, "cache_control": {"type": "ephemeral"}}], **safe,
+    # Somebody is waiting to hear it: no reasoning first.
+    with mind.chat.completions.create(
+        model=MODEL, max_completion_tokens=500, reasoning_effort="none", temperature=0.4, stream=True,
+        messages=[{"role": "system", "content": f"{PERSONA}\nToday is {time.strftime('%d %B %Y')}."}, *turns],
     ) as stream:  # fmt: skip
-        yield from stream.text_stream
-        if stream.get_final_message().stop_reason == "refusal":
-            yield " Bu haqda gaplasha olmayman."
+        for part in stream:
+            if part.choices:  # the last one only counts tokens
+                yield part.choices[0].delta.content or ""
 
 
 ears = tts = None
-mind = anthropic.Anthropic(timeout=20.0, max_retries=1) if os.environ.get("ANTHROPIC_API_KEY") else None
-allowance = Allowance(AN_HOUR, A_DAY)
+KEY = os.environ.get("DEPLOY_API_KEY")
+mind = openai.OpenAI(base_url="https://api-cdn.deploy.com/api/v1", api_key=KEY, timeout=20.0, max_retries=1) if KEY else None
+allowance = Allowance(AN_HOUR)
 throat = threading.BoundedSemaphore(AT_ONCE)
 known: dict[str, list[bytes]] = {}
 
@@ -213,7 +204,7 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str):
                 with closing(thinks([*past, {"role": "user", "content": heard[:LETTERS]}])) as thought:
                     for sentence in sentences(thought):
                         yield from voiced(sentence)
-            except anthropic.APIError as error:  # what the visitor said is not in it, and is not to be
+            except openai.APIError as error:  # what the visitor said is not in it, and is not to be
                 print("no answer:", type(error).__name__, getattr(error, "status_code", ""), flush=True)
                 yield from by_heart("lost")
     yield line(end=True)
