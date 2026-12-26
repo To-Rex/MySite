@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { chooseMen, menChoice, onMenDeed, setMenTouched, type Done } from '@/lib/men'
+import { keptLook, type Hands } from '@/lib/look'
+import { chooseMen, menBase, menChoice, onMenDeed, setMenTouched, type Done } from '@/lib/men'
 import { finite } from '@/lib/scroll'
 import type { Adorned, Taken } from './menAdorn'
 import { ARMS, Arm, type Hold } from './menArms'
@@ -62,6 +63,10 @@ export interface Touch {
   readonly seen: THREE.Vector3 | null
   /** Other clothes: where they are, three numbers to a place. */
   cover: (cloth: Float32Array) => void
+  /** What hands have done, for it to be kept. */
+  keep: () => Promise<{ hands: Hands; hair: Uint8Array<ArrayBuffer> | null }>
+  /** It is: this is how it was from now on. */
+  stays: () => void
   stop: () => void
 }
 
@@ -111,6 +116,11 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
     if (!thing) {
       thing = place === 'headwear' ? new Hat(object, skull, LIMITS[as as keyof typeof LIMITS]) : place === 'glasses' ? new Specs(object) : new Cloth(object)
       things.set(object, thing)
+      const theirs = place !== 'mask' && as === menBase()[place] && keptLook()?.hands[place]
+      if (theirs) {
+        thing.stays(theirs)
+        if (place === 'headwear') crowned(thing)
+      }
     }
     return thing
   }
@@ -132,7 +142,7 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
   let swept = false
   let gesture: { after: number; to: (after: number) => THREE.Vector3 | null } | null = null
   /** Whether there is anything to put right again. */
-  const tell = () => setMenTouched(swept || loose.length > 0 || gesture !== null)
+  const tell = () => setMenTouched(swept || loose.length > 0 || (gesture !== null) !== (keptLook()?.hands.raised === true) || OFF.some((place) => worn(place)?.rests === false))
   const discard = (it: Loose) => {
     loose.splice(loose.indexOf(it), 1)
     figure.root.remove(it.taken.it.object)
@@ -217,9 +227,9 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
     const { strands, cut } = adorned.hair()
     if (cut === 'bald' || comb?.of === strands || asked === strands) return
     asked = strands
-    const { at, knots } = strands.groom
+    const { at, knots, from } = strands.groom
     void figure.hair.barber
-      .locks(at.slice(), knots, cut)
+      .locks((from?.cut ?? at).slice(), knots, cut)
       .then((locks) => {
         if (asked !== strands || adorned.hair().strands !== strands) return
         strands.lies(at.slice())
@@ -261,26 +271,30 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
     tell()
   }
 
+  /** Whether it is to stay there: one that waves comes down again. */
+  const up = () => gesture !== null && gesture.to(Infinity) !== null
+
   // ---- the buttons
   /** What is on is turned to where it sits next. */
   const next = (thing: Thing | null) => {
     thing?.next()
     return thing !== null
   }
-  /** Gives false where there is nothing to do it to. */
+  /** As it was cut, or as the owner of the portrait has it. */
+  const combs = (theirs: boolean) => {
+    sweep = null
+    swept = hair()?.reset(theirs) === false
+    stirred = unlit = true
+    tell()
+  }
+  /** Give false where there is nothing to do it to. */
   const deeds: Record<Done, (what?: Off) => unknown> = {
     aside: () => {
       sweep = { path: along([[68, 34], [44, 56], [0, 74], [-42, 58], [-72, 26]].map(([a, u]) => over(a! * side, u!))), at: 0, so: 1 }
       side = -side
     },
     ruffle: () => void (sweep = { path: along(Array.from({ length: 9 }, (_, i) => over(i % 2 ? -44 : 44, 57 + 7 * Math.sin(i * 2.1)))), at: 0, so: 1.6 }),
-    comb: () => {
-      sweep = null
-      hair()?.reset()
-      stirred = unlit = true
-      swept = false
-      tell()
-    },
+    comb: () => combs(false),
     tilt: () => next(worn('headwear')),
     slide: () => next(worn('glasses')),
     toss: (place) => {
@@ -302,8 +316,10 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
     },
     tidy: () => {
       ;[...loose].forEach(discard)
-      deeds.comb()
-      deeds.lower()
+      OFF.forEach((place) => worn(place)?.straight())
+      combs(true)
+      if (!keptLook()?.hands.raised) deeds.lower()
+      else if (!gesture) deeds.raise()
     },
   }
   const deaf = onMenDeed((deed, what) => {
@@ -501,6 +517,7 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
     hover = null
     says(null)
   }
+  if (keptLook()?.hands.raised) deeds.raise()
   stage.addEventListener('pointermove', hovers)
   stage.addEventListener('pointerdown', learn, { capture: true })
   stage.addEventListener('pointerleave', leaves)
@@ -625,8 +642,21 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
       }
       ARMS.armsOut.value = out ? 1 : 0
       ARMS.armStale.value = out && !posed ? Math.min(8, Math.max(gone * 4, ARMS.armStale.value * 0.8)) : 0
+      tell()
       // One that is held still, or up, has the shadow it had.
       return moves || gone > 0.002
+    },
+    keep: async () => {
+      const it = hair()
+      // Hair that no hand has been near yet is as it came.
+      const combed = it ? it.kept() : adorned.hair().strands.groom.from ? await keptLook()?.hair : null
+      return { hands: { headwear: worn('headwear')?.sits, glasses: worn('glasses')?.sits, raised: up() }, hair: combed ? new Uint8Array(combed) : null }
+    },
+    stays: () => {
+      OFF.forEach((place) => worn(place)?.stays())
+      hair()?.stays()
+      swept = false
+      tell()
     },
     stop: () => {
       hand.stop()

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { dressed } from '../../netlify/edge-functions/men'
 import { watch } from './site'
 
 /** The portrait, at the address nothing links to. */
@@ -610,4 +611,94 @@ test('its face can be chosen, by keyboard too', async ({ page }) => {
   await page.keyboard.press('ArrowRight')
   await expect(faces.getByRole('radio', { name: 'Laughing' })).toBeChecked()
   await expect.poll(async () => apart(page, calm, await page.screenshot({ clip }))).toBeGreaterThan(4)
+})
+
+test('its owner keeps it as it stands, and that is how everybody meets it', async ({ page }) => {
+  test.slow()
+  const problems = watch(page)
+  let kept: (Record<'hair' | 'wide.webp' | 'tall.webp', string> & { look: object }) | undefined
+  await page.route('https://ovoz-*/look', async (route) => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (route.request().headers()['x-password'] !== 'open%20sesame') return route.fulfill({ status: 403, headers, json: {} })
+    kept = route.request().postDataJSON() ?? undefined
+    await route.fulfill({ status: 200, headers, json: {} })
+  })
+  await stands(page)
+  const choose = async (what: string, which: string) => {
+    await open(page, what)
+    await page.getByRole('group', { name: what, exact: true }).getByRole('radio', { name: which, exact: true }).check({ force: true })
+    await expect(page.locator('.men-choices')).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 })
+  }
+  await choose('Glasses', 'Sunglasses')
+  await choose('Hair', 'Quiff')
+  await expect.poll(holds(page, [-4, 11.5])).toBe('hold')
+  const hair = () => page.screenshot({ clip: place(page, [-8, 14, 8, 8.5], { up: 19.6 }) })
+  const cut = await hair()
+  await drag(page, [-4, 11.5], [5, 12.5])
+  await expect.poll(async () => apart(page, cut, await hair())).toBeGreaterThan(2)
+
+  const save = page.getByRole('button', { name: 'Keep this look' })
+  await save.click()
+  const dialog = page.getByRole('dialog', { name: 'Keep this look' })
+  const password = dialog.getByLabel('Password')
+  await expect(password).toBeFocused()
+  await password.fill('open says me')
+  await password.press('Enter')
+  await expect(dialog.getByRole('status')).toHaveText('That is not the password. Nothing has changed.')
+  expect(kept).toBeUndefined()
+  await password.fill('open sesame')
+  await password.press('Enter')
+  await expect(dialog.getByRole('status')).toHaveText('Kept. Everybody sees the portrait like this now.', { timeout: 60_000 })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(save).toBeFocused()
+  // It is how it was now: there is nothing to undo.
+  await expect(page.getByRole('button', { name: 'Back to how I am' })).toHaveCount(0)
+  const combed = await hair()
+
+  // Somebody else comes.
+  problems.length = 0
+  await page.route('**/look/0123456789ab/*', (route) => {
+    const name = route.request().url().split('/').pop() as 'hair' | 'wide.webp' | 'tall.webp'
+    return route.fulfill({ body: Buffer.from(kept![name], 'base64'), contentType: name === 'hair' ? 'application/gzip' : 'image/png' })
+  })
+  await page.route('**/men?lang=en', async (route) => {
+    const response = await route.fetch()
+    const [first, last] = dressed(await response.text())
+    await route.fulfill({ response, body: first + last({ ...kept!.look, hair: true, version: '0123456789ab' }) })
+  })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/assets\/head\.bin-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/men?lang=en')
+  const still = page.locator('.men-still img')
+  await expect.poll(() => still.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+  expect(await still.evaluate((image: HTMLImageElement) => image.currentSrc)).toContain('/look/0123456789ab/')
+  const clip = place(page, [-8, 12, 8, -8], { up: 19.6, sheet: SHUT })
+  const before = await page.screenshot({ clip })
+  release()
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  await page.locator('.men-hint').evaluate((hint: HTMLElement) => void (hint.style.visibility = 'hidden'))
+  await expect(page.locator(stage)).toHaveCSS('opacity', '1')
+  await expect.poll(async () => apart(page, before, await page.screenshot({ clip }))).toBeLessThan(12)
+  await open(page, 'Glasses')
+  await expect(page.getByRole('radio', { name: 'Sunglasses', exact: true })).toBeChecked()
+  await open(page, 'Hair')
+  await expect(page.getByRole('radio', { name: 'Quiff', exact: true })).toBeChecked()
+  // Lock by lock, and not to the hair: as it was cut it is several times as far from that.
+  const asKept = (await apart(page, combed, cut)) / 2
+  await expect.poll(async () => apart(page, combed, await hair())).toBeLessThan(asKept)
+  // They can have it otherwise, and it comes back to that.
+  const reset = page.getByRole('button', { name: 'Back to how I am' })
+  await expect(reset).toHaveCount(0)
+  await choose('Hair', 'Shaved')
+  await expect.poll(async () => apart(page, combed, await hair())).toBeGreaterThan(5)
+  await reset.click()
+  await expect(page.getByRole('radio', { name: 'Quiff', exact: true })).toBeChecked()
+  await expect.poll(async () => apart(page, combed, await hair())).toBeLessThan(asKept)
+  expect(problems).toEqual([])
 })

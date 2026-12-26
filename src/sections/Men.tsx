@@ -4,6 +4,7 @@ import { isLanguage, useI18n } from '@/i18n/context'
 import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { MenStage, type StageState } from '@/components/three/MenStage'
+import { MenSave } from '@/sections/MenSave'
 import { MenTalk } from '@/sections/MenTalk'
 import { MenWardrobe } from '@/sections/MenWardrobe'
 import type { Frame } from '@/components/three/MenScene'
@@ -91,6 +92,7 @@ export function Men() {
           <a href={home} aria-label={t.notFound.home} data-cursor="link" className="glass inline-flex h-11 w-11 items-center justify-center rounded-full">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-fg font-mono text-[0.7rem] font-bold tracking-[0.08em] text-bg">{site.monogram}</span>
           </a>
+          {stage === 'ready' && <MenSave />}
           <Reset />
         </div>
         <div>

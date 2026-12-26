@@ -1,4 +1,5 @@
 import type { MenChoice } from '@/lib/men'
+import type { Combed } from './menStrands'
 import { MIDDLE, own, type Round, type Shoulders, type Vec } from './menMath'
 
 /**
@@ -100,6 +101,8 @@ const REACH = 4.5
 const AT_ONCE = 1200
 /** So high over the skin the hand goes. */
 const HIGH = 1.2
+/** What is `kept` is so many steps to a centimetre. */
+const FINE = 100
 
 export class Comb {
   /** What is seen: the table the strands are drawn from. */
@@ -109,6 +112,8 @@ export class Comb {
   /** As the barber left it; as hands have; and where that comes to rest, as far as it is worked out. */
   private cut: Float32Array
   private comb: Float32Array
+  /** As the owner of the portrait has it, if that is not as it was cut. */
+  private theirs: Float32Array | null
   readonly goal: Float32Array
   /** Whether it is worked out for all of it. */
   known = true
@@ -140,26 +145,27 @@ export class Comb {
   private next = 0
 
   constructor(
-    groom: { at: Float32Array; knots: number },
+    groom: { at: Float32Array; knots: number; from?: Combed },
     locks: Int32Array,
     private readonly feel: Feel,
     skull: Round,
     private readonly shoulders: Shoulders | null,
   ) {
-    const { at, knots } = groom
+    const { at, knots, from } = groom
     this.seen = at
     this.knots = knots
     this.count = at.length / 3 / knots
     this.far = unfolded(skull)
-    this.cut = at.slice()
-    this.comb = at.slice()
+    const cut = (this.cut = (from?.cut ?? at).slice())
+    this.comb = (from?.comb ?? at).slice()
+    this.theirs = from ? this.comb.slice() : null
     this.goal = at.slice()
     this.before = at.slice()
     this.speed = new Float32Array(at.length)
     // As low as it lies in the cut, and no lower than three quarters of its height above that: a hand does not iron hair flat.
     this.least = new Uint8Array(at.length / 3)
     for (let i = 0; i < this.least.length; i++) {
-      const [x, y, z] = [at[i * 3]! - CX, at[i * 3 + 1]! - CY, at[i * 3 + 2]! - CZ]
+      const [x, y, z] = [cut[i * 3]! - CX, cut[i * 3 + 1]! - CY, cut[i * 3 + 2]! - CZ]
       const high = sqrt(x * x + y * y + z * z) - out(this.far, x, y, z)
       this.least[i] = 100 * max(0, max(min(0.1, high), min(2.2, 0.75 * high)))
     }
@@ -554,12 +560,79 @@ export class Comb {
     }
   }
 
-  /** Combed as it was cut. */
-  reset() {
-    this.comb.set(this.cut)
-    this.goal.set(this.cut)
-    this.stale.fill(0)
+  /**
+   * What hands have done to it, for whoever has as many strands of the same cut or half as many: where each lock begins
+   * and ends as it was cut, and how far every point of it has been taken from there. Two bytes to a number, one kind of
+   * number after another, which packs well.
+   */
+  kept(): Uint8Array<ArrayBuffer> | null {
+    const { knots, cut, comb, middle } = this
+    if (!comb.some((v, p) => v !== cut[p])) return null
+    const [n, last] = [middle.length, (knots - 1) * 3]
+    const numbers = new Int16Array(2 + n * (knots + 1) * 3)
+    numbers.set([knots, n])
+    middle.forEach((strand, lock) => {
+      const o = strand * knots * 3
+      for (let c = 0; c < 3; c++) {
+        numbers[2 + n * c + lock] = cut[o + c]! * FINE
+        numbers[2 + n * (3 + c) + lock] = cut[o + last + c]! * FINE
+      }
+      for (let c = 3; c < last + 3; c++) numbers[2 + n * (3 + c) + lock] = (comb[o + c]! - cut[o + c]!) * FINE
+    })
+    return new Uint8Array(numbers.buffer)
+  }
+
+  /** Does to it what was `kept`: to every lock what was done to the one most like it. Says whether that was of this cut. */
+  again(kept: Uint8Array): boolean {
+    const { knots, cut, comb, members, first, middle, stale, awake } = this
+    const numbers = new Int16Array(kept.slice(0, kept.length & ~1).buffer)
+    const n = numbers[1]!
+    if (numbers[0] !== knots || !(n > 0) || numbers.length !== 2 + n * (knots + 1) * 3) return false
+    const last = (knots - 1) * 3
+    middle.forEach((strand, lock) => {
+      const o = strand * knots * 3
+      let [most, best] = [Infinity, 0]
+      for (let other = 0; other < n; other++) {
+        let off = 0
+        // Where it ends says less: a third of that.
+        for (let c = 0; c < 3; c++) off += (numbers[2 + n * c + other]! / FINE - cut[o + c]!) ** 2 + ((numbers[2 + n * (3 + c) + other]! / FINE - cut[o + last + c]!) / 3) ** 2
+        if (off < most) [most, best] = [off, other]
+      }
+      const by = Float32Array.from({ length: last }, (_, c) => numbers[2 + n * (6 + c) + best]! / FINE)
+      if (!by.some(Boolean)) return
+      for (let q = first[lock]!; q < first[lock + 1]!; q++) {
+        const i = members[q]!
+        const p = i * knots * 3 + 3
+        for (let c = 0; c < last; c++) comb[p + c] = cut[p + c]! + by[c]!
+        this.hold(comb, i, null, 0, 0, 0, null, 0, 0, 0)
+        stale[i] = awake[i] = 1
+      }
+    })
+    return true
+  }
+
+  /** What it was cut as, and as it is combed. */
+  get combed(): Combed {
+    return { cut: this.cut, comb: this.comb }
+  }
+
+  /** From now on the owner has it as it is. */
+  stays() {
+    this.theirs = this.comb.some((v, p) => v !== this.cut[p]) ? this.comb.slice() : null
+  }
+
+  /** Combed as it was cut, or as the owner has it. Says whether those are the same. */
+  reset(theirs = false): boolean {
+    if (theirs && this.theirs) {
+      this.comb.set(this.theirs)
+      this.stale.fill(1)
+    } else {
+      this.comb.set(this.cut)
+      this.goal.set(this.cut)
+      this.stale.fill(0)
+    }
     this.awake.fill(1)
+    return theirs || !this.theirs
   }
 
   /** So much later: a spring that does not swing, exactly, however long that is. `write` is told of every strand that has moved. Says whether any still does. `room`: of how many it may be worked out now where they fall to. */

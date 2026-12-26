@@ -90,13 +90,25 @@ export function toneOf(tone: MenChoice['tone']): [number, number, number] {
   return [Math.exp(y), Math.exp(y > 0 ? 1.25 * y : 1.42 * y + 0.2 * y * y), Math.exp(y > 0 ? 1.58 * y : 1.94 * y + 0.55 * y * y)]
 }
 
-const FIRST = Object.fromEntries(Object.entries(CHOICES).map(([what, all]) => [what, all[0]])) as MenChoice
-let choice = FIRST
+/** Hair and beards that lie on what is worn on the shoulders. */
+export const FALLS = new Set<MenChoice['hair'] | MenChoice['beard']>(['flow', 'mullet', 'long', 'wavy', 'half', 'tail', 'dreads', 'braids', 'ducktail', 'garibaldi', 'natural'])
+
+/** What the page opens with: the first of each, or what its owner has kept for everybody (lib/look.ts). */
+let base = Object.fromEntries(Object.entries(CHOICES).map(([what, all]) => [what, all[0]])) as MenChoice
+let choice = base
 const listeners = new Set<() => void>()
 /** The page, which shows more than what was chosen. Nobody who sees to a choice listens for that: one that failed would wake itself, for ever. */
 const watching = new Set<() => void>()
 
 export const menChoice = () => choice
+export const menBase = () => base
+/** From now on this is how it was, wherever it is looked at from; and it is so. */
+export function setMenBase(next: MenChoice) {
+  base = { ...next, view: base.view }
+  choice = { ...base, view: choice.view }
+  undone = null
+  watching.forEach((tell) => tell())
+}
 /** The face that is made: behind something stiff the tongue stays in. */
 export const menFace = ({ face, mask } = choice): MenChoice['face'] => (face === 'tongue' && (mask === 'respirator' || mask === 'plague') ? 'open' : face)
 
@@ -147,7 +159,7 @@ export function onMenDeed(does: (deed: Done, what?: Handled) => boolean) {
   doers.add(does)
   return () => void doers.delete(does)
 }
-/** Whether hands have left anything otherwise than it was cut or put on. */
+/** Whether hands have left anything otherwise than the page opened with it, or than it was cut or put on since. */
 let touched = false
 export const touchedMen = () => touched
 export function setMenTouched(now: boolean) {
@@ -157,7 +169,7 @@ export function setMenTouched(now: boolean) {
 }
 
 /** But for where they are looked at from; and a colour for no beard is seen by nobody. */
-const chosen = () => (Object.keys(FIRST) as Choosable[]).some((what) => what !== 'view' && choice[what] !== FIRST[what] && !(what === 'tint' && choice.beard === 'none'))
+const chosen = () => (Object.keys(base) as Choosable[]).some((what) => what !== 'view' && choice[what] !== base[what] && !(what === 'tint' && choice.beard === 'none' && base.beard === 'none'))
 /** Whether the person is as the page opened with them, wherever they are looked at from. */
 const asTheyAre = () => !touched && !chosen()
 export const useAsTheyAre = () => useSyncExternalStore(onMenShown, asTheyAre)
@@ -166,8 +178,8 @@ let undone: MenChoice | null = null
 export const wasUndone = () => undone !== null
 /** Undoes all that was chosen; and pressed again, that: it is many choices, and one button among others. What hands have done is not brought back, and undoing only that forgets no choices. */
 export function resetMen() {
-  const next = asTheyAre() ? undone : FIRST
-  if (next !== FIRST) undone = null
+  const next = asTheyAre() ? undone : base
+  if (next !== base) undone = null
   else if (chosen()) undone = choice
   doMen('tidy')
   if (next) chooseMen({ ...next, view: choice.view })
@@ -188,4 +200,16 @@ export function setMenWaiting(who: string, busy: boolean) {
   waiting[busy ? 'add' : 'delete'](who)
   watching.forEach((tell) => tell())
 }
+export const menWaits = (who: string) => waiting.has(who)
 export const useMenWaiting = () => useSyncExternalStore(onMenShown, () => waiting.size > 0)
+/** Resolves once nobody is, or nobody but `one`. */
+export const menSettled = (one?: string) =>
+  new Promise<void>((resolve) => {
+    const look = () => {
+      if ([...waiting].some((who) => who !== one)) return
+      watching.delete(look)
+      resolve()
+    }
+    watching.add(look)
+    look()
+  })

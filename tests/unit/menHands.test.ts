@@ -333,6 +333,36 @@ describe('a cap in the hand', () => {
 })
 
 describe('whether they are as they are', () => {
+  it('is yes for whatever has been kept, and undoing goes back to that', async () => {
+    const { hands, live, on } = stage({ cap: true })
+    const turned = () => new THREE.Quaternion().setFromRotationMatrix(on.headwear!.it.object.matrix)
+    live(1)
+    const level = turned()
+    doMen('tilt')
+    doMen('raise')
+    live(200)
+    const [tilted, up] = [turned(), gone()]
+    expect(tilted.angleTo(level)).toBeGreaterThan(0.05)
+    expect(touchedMen()).toBe(true)
+    const { hands: done, hair } = await hands.keep()
+    expect(hair).toBe(null)
+    expect(done.raised).toBe(true)
+    expect(new THREE.Quaternion(...done.headwear!).angleTo(new THREE.Quaternion())).toBeGreaterThan(0.05)
+    doMen('wave')
+    live(60)
+    // That is over by itself.
+    expect((await hands.keep()).hands.raised).toBe(false)
+    doMen('raise')
+    hands.stays()
+    doMen('tilt')
+    live(200)
+    expect(touchedMen()).toBe(true)
+    resetMen()
+    live(200)
+    expect(turned().angleTo(tilted)).toBeLessThan(0.01)
+    expect(gone().distanceTo(up)).toBeGreaterThan(1)
+  })
+
   it('is no for a cap on the floor and a hand that is up, and yes when all of it is undone', () => {
     const { live } = stage({ cap: true })
     live(1)

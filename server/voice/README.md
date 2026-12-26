@@ -9,6 +9,14 @@ POST /talk   {"pcm": base64 of 16-bit 16 kHz mono, "past": [{"who": "user" | "as
 GET /health  {"ready": …, "thinks": …}: 503 until the models are loaded
 ```
 
+And it keeps the look that the portrait's owner has given it (`src/lib/look.ts`), which `netlify/edge-functions/men.ts` has the page open with:
+
+```
+GET  /look                    what is kept, as the page sent it, with its "version"; 204 when nothing is
+GET  /look/<version>/<name>   hair, wide.webp or tall.webp: they never change
+POST /look   x-password: …    nothing: whether that is the password. Or {"look": …, "hair": base64, "wide.webp": base64 of a PNG, "tall.webp": …}
+```
+
 | Step | With | Licence |
 | --- | --- | --- |
 | Speech to text, Uzbek | [tinyasr](https://github.com/dkaraush/tinyasr), built here as a library and called through its C interface | GPL-3.0-or-later |
@@ -31,6 +39,8 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 - **It does not babble.** Of a text under some twenty letters the voice makes too much: "Assalomu alaykum!" by itself came out three times
   over. Short sentences are said together with the next one, a short one that is alone is made again until it is as long as it should be
   (`voiced`), and `persona.txt` asks for no answers of one word.
+- **The look is its owner's.** Without `LOOK_PASSWORD`, or with one under eight letters, nothing can be kept. Ten wrong ones an hour are
+  heard from one address, and none after those. A look is taken whole or not at all, its pictures are made anew here, and the last five are there still, for pages that are open.
 
 ## Settings
 
@@ -40,6 +50,8 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 | `MODEL` | `deepseek-ai/deepseek-v4.1-flash-1214` |
 | `ORIGINS` | `https://torexdev.uz`; several with commas |
 | `ANSWERS_AN_HOUR` | `600` |
+| `LOOK_PASSWORD` | secret, eight letters or more; without it no look can be kept |
+| `LOOKS` | `/looks`: a volume belongs there, or the look is gone with the container |
 
 ## Running it
 

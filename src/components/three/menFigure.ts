@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { DeviceTier } from '@/hooks/useDeviceTier'
-import { menFiles } from '@/lib/menFiles'
+import { keptLook } from '@/lib/look'
+import { FALLS, menBase, type MenChoice } from '@/lib/men'
+import { menFiles, unzipped } from '@/lib/menFiles'
 import type { Styled } from './menHair'
 import { hire, type Hired } from './menHire'
 import { SHADED, lamps } from './menLight'
@@ -124,11 +126,7 @@ export function tufts(file: HeadFile, name: Tuft): Uint16Array<ArrayBuffer> {
 }
 
 export async function unpack<File extends Tables<never>>(file: Promise<Blob>): Promise<File> {
-  const blob = await file
-  // A server may have unpacked it on the way: gzip gives itself away by its first two bytes.
-  const [first, second] = new Uint8Array(await blob.slice(0, 2).arrayBuffer())
-  if (first !== 0x1f || second !== 0x8b) return readTables<File>(await blob.arrayBuffer())
-  return readTables<File>(await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  return readTables<File>(await unzipped(await file))
 }
 
 /** Decoded off the page's own thread, which has a figure to put together meanwhile. */
@@ -601,8 +599,8 @@ export interface Figure {
   bust: THREE.Mesh
   /** What grows on the skin, and goes where it goes. */
   tufts: Record<'brows' | 'lashes', Grown>
-  /** The hair as it is, whoever does it another way, how to have that drawn, and what part of it is for this card. */
-  hair: { now: Strands; barber: Hired; grow: (styled: Pick<Styled, 'groom' | 'ribbons'>, dye?: Dye, carry?: Float32Array<ArrayBuffer>) => Strands; share: number }
+  /** The hair as it is, whoever does it another way, how to have that drawn, and what part of it is for this card. And what it is, if that is not as it is built. */
+  hair: { now: Strands; barber: Hired; grow: (styled: Pick<Styled, 'groom' | 'ribbons'>, dye?: Dye, carry?: Float32Array<ArrayBuffer>) => Strands; share: number; first?: { cut: MenChoice['hair']; styled: Styled } }
   /** Made for whoever makes hats, the first time one is asked for. */
   skull: () => Skull
   /** Where every corner of the skin is at rest, in centimetres. */
@@ -636,11 +634,14 @@ function begin(tier: keyof typeof HAIR) {
     return { file, skin: { rest: cm(file.part('headPosition')), index: file.part('headIndex'), own: cm(tufts(file, 'hair')) } }
   })
   const barber = hire(read.then(({ skin }) => skin))
-  const seen = Promise.all([barber.looks(), barber.hair('own', HAIR[tier].share)])
+  const { hair } = menBase()
+  const cut = !keptLook() ? undefined : FALLS.has(hair) ? 'bald' : hair
+  const styled = async () => barber.hair(cut ?? 'own', HAIR[tier].share, cut && cut !== 'bald' ? await keptLook()?.hair : null)
+  const seen = Promise.all([barber.looks(), styled()])
   // Without its files there is no portrait, which is said by whoever puts it together.
   seen.catch(() => {})
   painted.catch(() => {})
-  return { tier, painted, read, barber, seen }
+  return { tier, painted, read, barber, seen, cut }
 }
 
 let begun: ReturnType<typeof begin> | null = null
@@ -665,7 +666,7 @@ export async function createFigure(tier: keyof typeof HAIR, anisotropy: number):
   }
 }
 
-async function assemble({ tier, painted, read, barber, seen }: ReturnType<typeof begin>, anisotropy: number): Promise<Figure> {
+async function assemble({ tier, painted, read, barber, seen, cut }: ReturnType<typeof begin>, anisotropy: number): Promise<Figure> {
   const { share, children, bends, width } = HAIR[tier]
   const {
     file,
@@ -726,7 +727,7 @@ async function assemble({ tier, painted, read, barber, seen }: ReturnType<typeof
     const { children: many = 4, bends: smooth = 5, width: thin = HAIR.high.width, ...look } = ribbons
     return new Strands(groom, { spread: 0.16, shine: 0.05, dye, ...look, width: (thin * width) / HAIR.high.width, children: Math.max(1, Math.round(many * children)), bends: Math.max(2, Math.round(smooth * bends)) }, carry)
   }
-  const hair = { barber, now: grow(mine), grow, share }
+  const hair = { barber, now: grow(mine), grow, share, ...(cut && { first: { cut, styled: mine } }) }
   root.add(hair.now.mesh)
   const listeners = new Set<() => void>()
   let skull: Skull | null = null

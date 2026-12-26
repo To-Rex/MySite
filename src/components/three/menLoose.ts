@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Turn } from '@/lib/look'
 import type { MenChoice } from '@/lib/men'
 import { places, type Skull } from './menShape'
 
@@ -28,6 +29,8 @@ export abstract class Thing {
   protected readonly aim = new THREE.Quaternion()
   protected readonly gap = vector()
   protected held = false
+  /** How it is turned when it is let be: as it was made to sit, or as the owner of the portrait has it. */
+  private readonly rest = new THREE.Quaternion()
   /** Where somebody took hold of it, and what `aim` was then. */
   protected readonly point = vector()
   private readonly was = new THREE.Quaternion()
@@ -94,8 +97,7 @@ export abstract class Thing {
   /** From wherever it is, on to the head. */
   on() {
     this.held = false
-    this.presses = 0
-    this.aim.identity()
+    this.straight()
     this.gap.copy(this.at).sub(this.seat(vector()))
   }
 
@@ -104,10 +106,29 @@ export abstract class Thing {
     if (this.poses.length) this.aim.copy(this.poses[this.presses++ % this.poses.length]!)
   }
 
-  /** As it was made to sit. */
+  /** As it sits when it is let be. */
   straight() {
     this.presses = 0
-    this.aim.identity()
+    this.aim.copy(this.rest)
+  }
+
+  get rests() {
+    return this.aim.angleTo(this.rest) < 0.01
+  }
+
+  /** How it is turned from how it was made to sit; nothing, if it is not. */
+  get sits(): Turn | undefined {
+    const { x, y, z, w } = this.aim
+    return Math.abs(w) > 0.99999 ? undefined : [x, y, z, w]
+  }
+
+  /** The owner has it like that: from now on, or since before anybody saw it. */
+  stays(as?: Turn) {
+    if (as) {
+      this.turn.copy(this.aim.fromArray(as).normalize())
+      this.sit()
+    }
+    this.rest.copy(this.aim)
   }
 
   /** One frame on the head. Says whether it moves. */

@@ -150,7 +150,7 @@ describe('the barber of /men', () => {
   it('works free of every package, three.js above all', () => {
     const { files, packages } = closure(join(THREE_DIR, 'menGroom.worker.ts'))
     expect([...packages.keys()]).toEqual([])
-    expect([...files.keys()].map((file) => relative(THREE_DIR, file)).sort()).toEqual(['menBarber.ts', 'menBeard.ts', 'menGroom.worker.ts', 'menHair.ts', 'menMath.ts'])
+    expect([...files.keys()].map((file) => relative(THREE_DIR, file)).sort()).toEqual(['menBarber.ts', 'menBeard.ts', 'menComb.ts', 'menGroom.worker.ts', 'menHair.ts', 'menMath.ts'])
   })
 })
 

@@ -318,6 +318,46 @@ describe('a hand in the hair', () => {
     expect(comb.seen).toEqual(cut)
   })
 
+  it.each(['own', 'quiff', 'long', 'curly', 'dreads'] as const)('is kept, and lies so again on whoever has fewer hairs: %s', (name) => {
+    const { comb, sweep, settled, cut, knots } = combed(name)
+    expect(comb.kept()).toBe(null)
+    sweep()
+    comb.leave()
+    settled()
+    const kept = comb.kept()!
+    expect(kept.length).toBeLessThan(200_000)
+    const again = barber.hair(name, 0.12, kept)
+    expect(again.groom.from!.cut).toEqual(cut)
+    /** How far each hair's tip was moved, and how far from there it is now. */
+    const tips = Array.from({ length: cut.length / knots / 3 }, (_, i) => (i + 1) * knots * 3 - 3)
+    const off = (a: Float32Array, b: Float32Array) => tips.map((t) => Math.hypot(a[t]! - b[t]!, a[t + 1]! - b[t + 1]!, a[t + 2]! - b[t + 2]!))
+    const mean = (all: number[]) => all.reduce((sum, one) => sum + one, 0) / all.length
+    expect(mean(off(again.groom.at, comb.seen))).toBeLessThan(0.2 * mean(off(comb.seen, cut)))
+    const fewer = barber.hair(name, 0.05, kept).groom
+    expect(fewer.from).toBeDefined()
+    expect(fewer.at.every(Number.isFinite)).toBe(true)
+    // What is no hair at all is nothing.
+    expect(barber.hair(name, 0.05, Uint8Array.of(1, 2, 3)).groom.from).toBeUndefined()
+  })
+
+  it('goes back to how its owner has it, and by the comb to how it was cut', () => {
+    const { comb, sweep, settled, cut } = combed('side')
+    sweep()
+    comb.leave()
+    settled()
+    const theirs = comb.seen.slice()
+    comb.stays()
+    expect(comb.reset(true)).toBe(true)
+    settled()
+    expect(comb.seen).toEqual(theirs)
+    expect(comb.reset()).toBe(false)
+    settled()
+    expect(comb.seen).toEqual(cut)
+    expect(comb.reset(true)).toBe(true)
+    settled()
+    expect(comb.seen).toEqual(theirs)
+  })
+
   it('is at the same place in the end however slowly it is drawn', () => {
     const [often, seldom] = [combed('long'), combed('long')].map(({ comb, sweep }, i) => {
       sweep()

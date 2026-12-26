@@ -21,6 +21,8 @@ COPY --from=ears /ears ears
 COPY --from=voice /voice /voice
 COPY app.py test_app.py persona.txt facts.txt ./
 RUN python -m unittest -q test_app
+# Where the look is kept: a volume that is laid here takes its owner from it.
+RUN install -d -o nobody /looks
 USER nobody
 ENV PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1
 EXPOSE 8080

@@ -4,7 +4,7 @@ import headUrl from '@/assets/men/head.bin.gz?url'
 import lidsUrl from '@/assets/men/lids.webp'
 import skinUrl from '@/assets/men/skin.webp'
 import speechUrl from '@/assets/men/speech.bin.gz?url'
-import type { Choosable } from '@/lib/men'
+import type { Choosable, MenChoice } from '@/lib/men'
 
 /**
  * The two files the portrait is made of, asked for before there is anything to
@@ -15,23 +15,27 @@ import type { Choosable } from '@/lib/men'
 /** In bytes. A server that packs an answer does not say how long it is; tests/unit/men.test.tsx weighs the files. */
 export const WEIGHT = { head: 470_032, skin: 286_244 }
 
-const got = { head: 0, skin: 0 }
+/** How long each file is that the portrait is not shown without, and how much of it is here. */
+const due: Record<string, number> = { ...WEIGHT }
+const got: Record<string, number> = {}
 const listeners = new Set<() => void>()
 
 /** How much of the portrait is here, out of a hundred: the last of it is putting it together. */
-export const menProgress = () => Math.min(99, Math.floor((100 * (got.head + got.skin)) / (WEIGHT.head + WEIGHT.skin)))
+export const menProgress = () => Math.min(99, Math.floor((100 * sum(got)) / sum(due)))
+const sum = (bytes: Record<string, number>) => Object.values(bytes).reduce((all, one) => all + one, 0)
 
 export function onMenProgress(listener: () => void) {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
 
-async function take(name: keyof typeof WEIGHT, url: string): Promise<Blob> {
+async function take(name: string, url: string): Promise<Blob> {
   const response = await fetch(url)
   if (!response.ok || !response.body) throw new Error(`${url}: ${response.status}`)
+  const weight = (due[name] ??= Number(response.headers.get('content-length')))
   const pieces: Uint8Array<ArrayBuffer>[] = []
   const arrived = (bytes: number) => {
-    got[name] = Math.min(WEIGHT[name], bytes)
+    got[name] = Math.min(weight, bytes)
     listeners.forEach((tell) => tell())
   }
   const reader = response.body.getReader()
@@ -41,7 +45,7 @@ async function take(name: keyof typeof WEIGHT, url: string): Promise<Blob> {
     pieces.push(value)
     arrived((bytes += value.length))
   }
-  arrived(WEIGHT[name])
+  arrived(weight)
   return new Blob(pieces)
 }
 
@@ -57,10 +61,24 @@ export function menFiles() {
   return files
 }
 
-async function later(url: string): Promise<Blob> {
+async function send(url: string): Promise<Blob> {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`${url}: ${response.status}`)
   return response.blob()
+}
+/** What has been sent for before anybody asked for it. */
+const sent = new Map<string, Promise<Blob>>()
+function later(url: string): Promise<Blob> {
+  const file = sent.get(url) ?? send(url)
+  // The next to ask may have to because this one failed.
+  sent.delete(url)
+  return file
+}
+
+/** Unpacked, if it is not yet: a server may have done so on the way, and gzip gives itself away by its first two bytes. */
+export async function unzipped(file: Blob): Promise<ArrayBuffer> {
+  const [first, second] = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+  return (first === 0x1f && second === 0x8b ? new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))) : file).arrayBuffer()
 }
 
 /** What moves the face, the folds it makes and its lids when they are shut: asked for once there is one. Nobody waits for them, so they are not counted above. */
@@ -73,7 +91,18 @@ export const menSpeechFile = () => later(speechUrl)
 
 /** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. */
 const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url', import: 'default' })
-export const menWearFile = (name: string) => later(wear[`../assets/men/wear/${name}`] ?? name)
+const wearUrl = (name: string) => wear[`../assets/men/wear/${name}`] ?? name
+export const menWearFile = (name: string) => later(wearUrl(name))
+
+/** Sends for the outfit, and for what moves the face, while the portrait is still on its way: it is not shown without them. */
+export function menAhead(clothes: MenChoice['clothes'] | null, face: boolean) {
+  for (const url of [clothes && wearUrl(`${clothes}.bin.gz`), face && facesUrl]) {
+    if (!url) continue
+    const file = take(url, url)
+    file.catch(() => {})
+    sent.set(url, file)
+  }
+}
 
 /** The portrait with each of the things there are to choose, side by side in the order of `CHOICES`: taken from the scene by npm run stills. */
 const pictures = import.meta.glob<string>('../assets/men/choice/*.webp', { eager: true, query: '?url', import: 'default' })

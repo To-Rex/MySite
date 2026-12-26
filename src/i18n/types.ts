@@ -1,3 +1,4 @@
+import type { Outcome } from '@/lib/look'
 import type { Choosable, Deed, MenChoice } from '@/lib/men'
 import type { Trouble } from '@/lib/voice'
 /**
@@ -269,6 +270,8 @@ export interface Dictionary {
     /** Puts away the buttons and pictures there are to choose from, and brings them back. */
     hide: string
     show: string
+    /** The owner keeps the portrait as it stands for everybody, with a password. `busy` and what is after it say how that goes. */
+    save: { open: string; title: string; note: string; password: string; keep: string } & Record<'busy' | Outcome, string>
     /** What the skin tones are. */
     /** `note` is there while the browser asks for the microphone. */
     talk: { start: string; stop: string; note: string; calling: string; listening: string; thinking: string; trouble: Record<Trouble, string> }

@@ -540,10 +540,12 @@
   /* What there is to change, and under it the pictures of one of them once they are asked for; or only the button that brings all that back. */
   :root {
     --sheet: calc(6.5rem + 1px + max(8px, env(safe-area-inset-bottom)));
-    /* As `framesFor` has it: a centimetre of the portrait on the window, how far under the top its hair begins, and how far over the bottom its shoulders do. */
-    --cm: min(100vw / 28.7, (100svh - 30px - var(--sheet)) / 26.6, 100svh / 39.94);
-    --hair: calc(16px + 0.35 * max(0px, 100svh - 30px - var(--sheet) - 26.6 * var(--cm)));
-    --shoulders: max(var(--sheet), 100svh - var(--hair) - 27.5 * var(--cm));
+    /* As `framesFor` has it: a centimetre of the portrait on the window, how far under the top its hair begins, and how far over the bottom its shoulders do.
+       Up from the middle of its head and down there are so many to see: with the look that is kept, netlify/edge-functions/men.ts says how many. */
+    --tall: (var(--up, 15.6) + var(--chin, 11));
+    --cm: min(100vw / 28.7, (100svh - 30px - var(--sheet)) / var(--tall), 100svh / 39.94);
+    --hair: calc(16px + 0.35 * max(0px, 100svh - 30px - var(--sheet) - var(--tall) * var(--cm)));
+    --shoulders: max(var(--sheet), 100svh - var(--hair) - (var(--up, 15.6) + 11.9) * var(--cm));
   }
   :root:has(.men-wardrobe[data-much='all']) {
     --sheet: clamp(260px, 43svh, 336px);
@@ -628,13 +630,13 @@ html:has(.men-stage) {
   }
   /* Read from the bottom up, between the buttons and the shoulders or the sheet, and smaller where that is not far. */
   .men-words {
-    --room: calc(100svh - 7.25rem - var(--shoulders));
+    --room: calc(100svh - 10.5rem - var(--shoulders));
   }
   .men-words h1,
   .men-credit {
     position: fixed;
     z-index: 10;
-    top: 7.25rem;
+    top: 10.5rem;
     bottom: var(--shoulders);
     writing-mode: vertical-rl;
     rotate: 180deg;
@@ -713,7 +715,7 @@ html:has(.men-stage) {
     position: fixed;
     z-index: 10;
     top: max(1rem, env(safe-area-inset-top));
-    left: calc(var(--gutter) + 7rem);
+    left: calc(var(--gutter) + 10.25rem);
     font-size: min(1rem, 3.2vw);
     line-height: 2.75rem;
   }
@@ -815,6 +817,36 @@ html:has(.men-stage) {
   white-space: nowrap;
   pointer-events: auto;
 }
+/* High up, for the lower half of a phone is the keyboard's. */
+.men-save {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-y: auto;
+  padding: max(1rem, min(14svh, 8rem)) 1rem 1rem;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+.men-save-panel {
+  position: relative;
+  width: min(26rem, 100%);
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  background: var(--bg-2);
+}
+
+@media (max-height: 400px) {
+  .men-save {
+    padding-block: 0.5rem;
+  }
+  .men-save-panel {
+    padding-block: 1rem;
+  }
+}
+
 /* It is listened to: a ring goes out from the button for as long as it is. */
 .men-talk-button::before {
   content: '';

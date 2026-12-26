@@ -1,10 +1,11 @@
 """python -m unittest test_app: run while the image is made, with the real ears and voice in it; elsewhere without them."""
-import base64, json, time, unittest
+import base64, gzip, io, json, tempfile, time, unittest
 from pathlib import Path
 
 import httpx2
 import numpy as np
 import openai
+from PIL import Image
 from starlette.testclient import TestClient
 
 import app
@@ -137,6 +138,69 @@ class Counting(unittest.TestCase):
         self.assertEqual([some.take(who) for who in "aaabb"], [True, True, False, True, True])
         now[0] += 3600
         self.assertTrue(some.take("a"))
+
+
+class Look(unittest.TestCase):
+    """What the owner of the portrait keeps for everybody."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, value in (("LOOKS", Path(folder.name) / "looks"), ("PASSWORD", "o‘zim bilaman"), ("guesses", app.Allowance(3)), ("PICTURES", {name: (w // 10, h // 10) for name, (w, h) in app.PICTURES.items()})):
+            self.addCleanup(setattr, app, name, getattr(app, name))
+            setattr(app, name, value)
+        self.site = TestClient(app.app)
+
+    def sent(self, hat="doppi", **more):
+        def picture(size):
+            Image.new("RGBA", size, (200, 10, 10, 128)).save(out := io.BytesIO(), "PNG")
+            return base64.b64encode(out.getvalue()).decode()
+
+        return {"look": {"choice": {"headwear": hat}}, "hair": base64.b64encode(b"combed" * 9).decode(), **{name: picture(size) for name, size in app.PICTURES.items()}, **more}
+
+    def post(self, sent=None, password="o%E2%80%98zim%20bilaman", origin=SITE["origin"]):
+        return self.site.post("/look", json=sent, headers={"origin": origin, "x-password": password})
+
+    def test_is_kept_for_everybody(self):
+        self.assertEqual(self.site.get("/look").status_code, 204)
+        self.assertEqual(self.post().status_code, 204)
+        version = self.post(self.sent()).json()["version"]
+        got = self.site.get("/look")
+        self.assertEqual(got.json(), {"choice": {"headwear": "doppi"}, "hair": True, "version": version})
+        self.assertEqual(got.headers["cache-control"], "no-store")
+        self.assertEqual(gzip.decompress(self.site.get(f"/look/{version}/hair").content), b"combed" * 9)
+        for name, size in app.PICTURES.items():
+            got = self.site.get(f"/look/{version}/{name}")
+            self.assertIn("immutable", got.headers["cache-control"])
+            with Image.open(io.BytesIO(got.content), formats=["WEBP"]) as picture:
+                self.assertEqual((picture.size, picture.mode), (size, "RGBA"))
+
+    def test_keeps_the_last_few(self):
+        versions = [self.post(self.sent(hat, hair=None)).json()["version"] for hat in "abcdefga"]
+        self.assertEqual(versions[0], versions[-1])
+        now = self.site.get("/look").json()
+        self.assertEqual((now["version"], now["hair"]), (versions[0], False))
+        self.assertEqual(self.site.get(f"/look/{versions[0]}/hair").status_code, 404)
+        self.assertEqual([self.site.get(f"/look/{version}/wide.webp").status_code for version in versions[1:]], [404, 404, 200, 200, 200, 200, 200])
+        self.assertEqual(len(list(app.LOOKS.iterdir())), app.KEPT + 1)
+
+    def test_is_nobody_elses_to_change(self):
+        app.asyncio, was = type("", (), {"sleep": staticmethod(lambda _: was.sleep(0))}), app.asyncio
+        self.addCleanup(setattr, app, "asyncio", was)
+        self.assertEqual(self.post(self.sent(), origin="https://example.com").status_code, 403)
+        # Those that are right are not counted.
+        self.assertEqual([self.post(password=password).status_code for password in ("", "?", "o%E2%80%98zim%20bilaman", "%FF", "o%E2%80%98zim%20bilaman")], [403, 403, 204, 403, 429])
+        app.guesses, app.PASSWORD = app.Allowance(3), "1234567"
+        self.assertEqual(self.post(password="1234567").status_code, 501)
+        self.assertEqual(self.site.get("/look").status_code, 204)
+
+    def test_is_a_look_and_nothing_else(self):
+        wrong = [[], {"look": {}}, self.sent(look=[]), self.sent(look={"a": "b" * 5000}), self.sent(look={"version": "../x"}), self.sent(hair="?"), {**self.sent(), "wide.webp": self.sent()["tall.webp"]}, {**self.sent(), "wide.webp": "AAAA"}]
+        self.assertEqual([self.post(sent).status_code for sent in wrong], [400] * len(wrong))
+        self.assertEqual(self.site.get("/look").status_code, 204)
+        version = self.post(self.sent()).json()["version"]
+        for path in (f"{version}/look.json", f"{version}/now.json", "..%2F/now.json", "%2e%2e/now.json", f"{version}/..%2Fnow.json", "000000000000/hair"):
+            self.assertEqual(self.site.get(f"/look/{path}").status_code, 404, path)
 
 
 @unittest.skipUnless(Path("/voice").exists(), "the models are only in the image")

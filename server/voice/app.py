@@ -1,18 +1,20 @@
-"""The voice of the portrait at /men: hears a question in Uzbek, thinks of a short answer and says it as it thinks. See README.md."""
-import base64, ctypes, json, os, re, threading, time
+"""The voice of the portrait at /men: hears a question in Uzbek, thinks of a short answer and says it as it thinks. And its look, as its owner keeps it for everybody. See README.md."""
+import asyncio, base64, ctypes, gzip, hashlib, hmac, io, json, os, re, shutil, threading, time
 from collections import Counter
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
+from urllib.parse import unquote
 
 import numpy as np
 import openai
 from gapiring import Gapiring
+from PIL import Image
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 HERE = Path(__file__).parent
@@ -23,6 +25,13 @@ AT_ONCE = 3  # voices speaking at the same time: each takes a thread of a machin
 HEARD_AT = 16_000  # samples a second that are listened to; what is said has 24 000
 LONGEST = 20 * HEARD_AT  # samples in one question
 TURNS, LETTERS = 8, 600  # what is remembered of a conversation, which the page sends along each time: nothing is kept here
+LOOKS = Path(os.environ.get("LOOKS", "/looks"))  # a volume: the look outlives the container
+PASSWORD = os.environ.get("LOOK_PASSWORD", "")
+LEAST = 8  # letters in a password: with a shorter one nothing is kept
+TRIES = 10  # wrong passwords an hour, for one address
+LARGEST = 16_000_000  # bytes of a look that is sent: two pictures without loss, and the hair
+PICTURES = {"wide.webp": (2160, 1200), "tall.webp": (1088, 1292)}  # as `STILLS` in src/components/three/MenScene.tsx has them
+KEPT = 5  # looks: a page that was opened before the last one still asks for its own
 
 SAYS = {
     "hello": "Assalomu alaykum! Men Dilshodjonning sun'iy intellektdagi nusxasiman. Bemalol gapiravering, eshitaman.",
@@ -91,6 +100,10 @@ class Allowance:
                 self.given.clear()
             self.given[who] += 1
             return self.given[who] <= self.an_hour
+
+    def back(self, who: str):
+        with self.lock:
+            self.given[who] -= 1
 
 
 END = re.compile(r"(?<=[^\W\d][.!?…])[\"»”)]*\s+|\n+")
@@ -210,14 +223,26 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str):
     yield line(end=True)
 
 
+def address(request: Request) -> str:
+    # The proxy in front writes this itself; whatever a visitor put there is before the last comma.
+    return request.headers.get("x-forwarded-for", request.client.host).split(",")[-1].strip()
+
+
+async def body_of(request: Request, most: float) -> bytes | None:
+    body = bytearray()
+    async for part in request.stream():
+        body += part
+        if len(body) > most:
+            return None
+    return bytes(body)
+
+
 async def talk(request: Request):
     if request.headers.get("origin") not in ORIGINS:
         return JSONResponse({"error": "origin"}, 403)
-    body = b""
-    async for part in request.stream():
-        body += part
-        if len(body) > LONGEST * 2 * 4 / 3 + TURNS * LETTERS * 12 + 1000:
-            return JSONResponse({"error": "long"}, 413)
+    body = await body_of(request, LONGEST * 2 * 4 / 3 + TURNS * LETTERS * 12 + 1000)
+    if body is None:
+        return JSONResponse({"error": "long"}, 413)
     try:
         asked = json.loads(body)
         sound = None
@@ -230,9 +255,7 @@ async def talk(request: Request):
         return JSONResponse({"error": "waking"}, 503)
     if not await run_in_threadpool(throat.acquire, timeout=4):
         return JSONResponse({"error": "busy"}, 503)
-    # The proxy in front writes this itself; whatever a visitor put there is before the last comma.
-    who = request.headers.get("x-forwarded-for", request.client.host).split(",")[-1].strip()
-    return Spoken(answer(sound, past, who))
+    return Spoken(answer(sound, past, address(request)))
 
 
 class Spoken(StreamingResponse):
@@ -260,6 +283,83 @@ class Spoken(StreamingResponse):
             throat.release()
 
 
+guesses = Allowance(TRIES)
+
+
+def packed(sent) -> dict[str, bytes]:
+    """The files of a look out of what the page has sent, or an error for what is none: its pictures are made anew here, for not every browser can write them small."""
+    look = sent["look"]
+    if not isinstance(look, dict) or "version" in look or len(json.dumps(look)) > 4000:
+        raise ValueError("look")
+    files = {}
+    if hair := base64.b64decode(sent.get("hair") or "", validate=True):
+        files["hair"] = gzip.compress(hair, 9, mtime=0)
+    for name, size in PICTURES.items():
+        with Image.open(io.BytesIO(base64.b64decode(sent[name], validate=True)), formats=["PNG"]) as picture:
+            if picture.size != size:
+                raise ValueError("size")
+            picture.convert("RGBA").save(out := io.BytesIO(), "WEBP", quality=80, method=6)
+        files[name] = out.getvalue()
+    files["look.json"] = json.dumps({**look, "hair": bool(hair)}).encode()
+    return files
+
+
+def keep(files: dict[str, bytes]) -> str:
+    """Has them be the look from now on, all of them at once. Under a name of their own, so that they can be kept by whoever has fetched them."""
+    version = hashlib.sha256(b"".join(files[name] for name in sorted(files))).hexdigest()[:12]
+    new = LOOKS / f"{version}.new"
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir(parents=True)
+    for name, file in files.items():
+        (new / name).write_bytes(file)
+    shutil.rmtree(LOOKS / version, ignore_errors=True)
+    new.rename(LOOKS / version)
+    now = LOOKS / "now.json.new"
+    now.write_text(json.dumps({**json.loads(files["look.json"]), "version": version}))
+    now.replace(LOOKS / "now.json")
+    for old in sorted((it for it in LOOKS.iterdir() if it.is_dir()), key=lambda it: it.stat().st_mtime)[:-KEPT]:
+        shutil.rmtree(old, ignore_errors=True)
+    return version
+
+
+async def look(request: Request):
+    if request.method != "POST":
+        now = LOOKS / "now.json"
+        return FileResponse(now, headers={"Cache-Control": "no-store"}) if now.is_file() else Response(status_code=204)
+    if request.headers.get("origin") not in ORIGINS:
+        return JSONResponse({"error": "origin"}, 403)
+    if len(PASSWORD) < LEAST:
+        return JSONResponse({"error": "off"}, 501)
+    who = address(request)
+    # Counted before it is looked at, or a thousand at a time would all be.
+    if not guesses.take(who):
+        return JSONResponse({"error": "late"}, 429)
+    if not hmac.compare_digest(unquote(request.headers.get("x-password", "")).encode(), PASSWORD.encode()):
+        await asyncio.sleep(1)
+        return JSONResponse({"error": "password"}, 403)
+    guesses.back(who)
+    body = await body_of(request, LARGEST)
+    if body is None:
+        return JSONResponse({"error": "long"}, 413)
+    # The page asks whether that is the password first, and only then takes the pictures.
+    if not body:
+        return Response(status_code=204)
+    try:
+        files = await run_in_threadpool(lambda: packed(json.loads(body)))
+    except (ValueError, KeyError, TypeError, OSError, Image.DecompressionBombError):
+        return JSONResponse({"error": "form"}, 400)
+    return JSONResponse({"version": await run_in_threadpool(keep, files)})
+
+
+async def look_file(request: Request):
+    version, name = request.path_params["version"], request.path_params["name"]
+    file = LOOKS / version / name
+    if not re.fullmatch("[0-9a-f]{12}", version) or name not in ("hair", *PICTURES) or not file.is_file():
+        return Response(status_code=404)
+    kind = "application/gzip" if name == "hair" else "image/webp"
+    return FileResponse(file, media_type=kind, headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"})
+
+
 async def health(_: Request):
     return JSONResponse({"ready": tts is not None, "thinks": mind is not None}, 200 if tts else 503)
 
@@ -283,6 +383,6 @@ async def life(_: Starlette):
 
 app = Starlette(
     lifespan=life,
-    routes=[Route("/talk", talk, methods=["POST"]), Route("/health", health)],
-    middleware=[Middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["POST"], allow_headers=["content-type"], max_age=86400)],
+    routes=[Route("/talk", talk, methods=["POST"]), Route("/look", look, methods=["GET", "POST"]), Route("/look/{version}/{name}", look_file), Route("/health", health)],
+    middleware=[Middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["POST"], allow_headers=["content-type", "x-password"], max_age=86400)],
 )

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree, type RootState } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
 import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
-import { chooseMen, menChoice, menFace, onMenChoice, onMenSheet, type MenChoice } from '@/lib/men'
+import { dressedFirst, keptLook, onSitting } from '@/lib/look'
+import { chooseMen, menBase, menChoice, menFace, menSettled, onMenChoice, onMenSheet, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
 import { voiceNow } from '@/lib/voice'
 import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
-import { ROOM, keepAdorned } from './menAdorn'
+import { ROOM, keepAdorned, sendAhead } from './menAdorn'
 import { createLife, type Life } from './menLife'
 import type { Orbit } from './menHold'
 import { FILL, KEY, RIM, carried } from './menLight'
+import { MOVE } from './menMove'
 import { LYING, touching, type Touch } from './menTouch'
 import { GROUND, keepDressed, type Neck } from './menWear'
 import { primed, shadowsToo } from './readyAhead'
@@ -39,6 +41,9 @@ const DISTANCE = 58
 /** How much of a thing a centimetre away is seen, up and down. */
 const SEEN = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2))
 
+/** So much over the middle of the head is seen from there in a wide window. */
+const HATTED_UP = 19.6
+
 /** Half way up the person. */
 const WAIST = -74
 
@@ -65,7 +70,7 @@ const sheetNow = () => finite(parseFloat(getComputedStyle(document.documentEleme
 function framesFor({ width, height }: Size, { up, down, sheet }: Room): Frames {
   if (width > height) {
     // As much is seen over the head as a hat needs, but for the highest, for which one steps back.
-    return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / 19.6), level: 0 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
+    return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / HATTED_UP), level: 0 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, far: { distance: 1000, level: WAIST } } }
   }
   const free = height - TOP - sheet
   // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the sheet.
@@ -87,6 +92,57 @@ function levelAt(distance: number, views: Record<MenChoice['view'], View>) {
   return THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(distance, from.distance, to.distance), from.distance, to.distance, from.level, to.level)
 }
 
+/** The pictures of it that stand in while it is on its way, in their own pixels: `PICTURES` in server/voice/app.py takes no others. */
+const STILLS = { wide: { width: 2160, height: 1200 }, tall: { width: 1088, height: 1292 } }
+
+/** Takes them of the portrait as it stands, as `npm run stills` does of the one that is built: from straight ahead, before it has moved, and with nothing behind it. The wide one is wider, for clothes can be, and an arm that is up. */
+function photograph({ gl, scene, camera }: RootState, pose?: Life['pose']) {
+  const [ratio, size, nod, breath] = [gl.getPixelRatio(), gl.getSize(new THREE.Vector2()), MOVE.nod.value.clone(), MOVE.breath.value]
+  const lamps = shading(scene)
+  const beside = scene.getObjectByName(BESIDE) as THREE.DirectionalLight
+  const lit = beside.intensity
+  MOVE.nod.value.identity()
+  MOVE.breath.value = beside.intensity = 0
+  pose?.(menFace(), VISITOR)
+  lamps.forEach((lamp) => {
+    reach(lamp, false)
+    lamp.shadow.autoUpdate = false
+    lamp.shadow.needsUpdate = true
+  })
+  gl.shadowMap.needsUpdate = true
+  gl.setPixelRatio(1)
+  const take = ({ width, height }: Size, distance: number, lift: number) => {
+    const lens = new THREE.PerspectiveCamera(FOV, width / height, 5, 2400)
+    lens.position.copy(VISITOR).sub(MIDDLE).setLength(distance).add(MIDDLE)
+    lens.lookAt(MIDDLE)
+    lens.setViewOffset(width, height, 0, lift, width, height)
+    gl.setSize(width, height, false)
+    gl.render(scene, lens)
+    // Before anything else is drawn on that canvas, which keeps nothing.
+    const paper = Object.assign(document.createElement('canvas'), { width, height })
+    paper.getContext('2d')!.drawImage(gl.domElement, 0, 0)
+    return new Promise<Blob>((resolve, reject) => paper.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('no picture')))))
+  }
+  // As .men-still in styles/components.css lays them: the tall one is 42.2 centimetres across, and the hair begins so far from its top.
+  const { width, height } = STILLS.tall
+  const cm = width / 42.2
+  const taken = Promise.all([take(STILLS.wide, DISTANCE * Math.max(1, ROOM.up / HATTED_UP), 0), take(STILLS.tall, height / SEEN / cm, height * (0.5 - TOP / 760) - ROOM.up * cm)])
+  // And as it was, before anybody has seen that.
+  MOVE.nod.value.copy(nod)
+  MOVE.breath.value = breath
+  beside.intensity = lit
+  gl.setPixelRatio(ratio)
+  gl.setSize(size.x, size.y, false)
+  gl.render(scene, camera)
+  return taken
+}
+/** What the camera looks at from near. */
+const MIDDLE = new THREE.Vector3(0, 0, 1)
+/** The lamp that goes with the camera. */
+const BESIDE = 'beside'
+/** The lamps that things cast shadows from. */
+const shading = (scene: THREE.Scene) => scene.children.filter((it): it is THREE.DirectionalLight => it instanceof THREE.DirectionalLight && it.castShadow)
+
 const ON_GLASS = new THREE.Vector3()
 const ON_SCREEN = new THREE.Vector2()
 const POKE = new THREE.Raycaster()
@@ -101,6 +157,10 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
   const [figure, setFigure] = useState<Figure | null>(null)
   const [life, setLife] = useState<Life | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
+  // As its owner has it, it is shown with everything on; as it was built, what it can wear comes after.
+  const [kept] = useState(() => keptLook() !== null)
+  const worn = shown || kept
+  const alive = shown || (kept && menBase().face !== 'calm')
   useEffect(() => {
     let made: Figure | null = null
     let gone = false
@@ -131,14 +191,15 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
     invalidate()
-    requestAnimationFrame(() => requestAnimationFrame(onReady))
-  }, [figure, get, onReady])
+    if (!kept) requestAnimationFrame(() => requestAnimationFrame(onReady))
+  }, [figure, kept, get, onReady])
   // It comes to life once it is there to be seen. If that fails it is the portrait it was, which is no reason to take it away.
+  const enlivened = useRef<Promise<void>>(undefined)
   useEffect(() => {
-    if (!figure || !shown) return
+    if (!figure || !alive) return
     let gone = false
     const { gl, camera, scene } = get()
-    createLife(figure)
+    enlivened.current = createLife(figure)
       .then(async (next) => {
         gl.compile(figure.root, camera, scene)
         await primed(gl, () => gone)
@@ -148,8 +209,8 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     return () => {
       gone = true
     }
-  }, [figure, shown, get])
-  /** What it was posed for last, where nothing moves. */
+  }, [figure, alive, get])
+  /** What it was posed for last, where nothing moves, or not yet. */
   const posedFor = useRef<MenChoice | null>(null)
   useEffect(() => {
     if (!life || !posed) return
@@ -159,9 +220,11 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     return onMenChoice(() => invalidate())
   }, [life, posed, get])
   const touch = useRef<Touch | null>(null)
+  /** Whether the lamps' shadows are of all of the person. */
+  const whole = useRef(false)
   // What is worn comes after the face: the top of the jumper is there from the start, and all of it takes that one's place.
   useEffect(() => {
-    if (!figure || !shown) return
+    if (!figure || !worn) return
     const { gl, camera, scene, controls, invalidate } = get()
     const compile = async (root: THREE.Object3D, gone: () => boolean) => {
       const all = () => gl.compile(root, camera, scene)
@@ -173,22 +236,47 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
       SHADOWS.due = ALL
       invalidate()
     }
-    const adorned = keepAdorned(figure, compile, changed)
-    const hands = touching({ figure, adorned, stage: gl.domElement, camera: camera as THREE.PerspectiveCamera, orbit: controls as unknown as Orbit, onHold, changed: invalidate })
-    touch.current = hands
     const cover = (neck: Neck) => {
       adorned.cover(neck)
       hands.cover(neck.cloth)
     }
     const undress = keepDressed(figure, { anisotropy: gl.capabilities.getMaxAnisotropy(), small: tier === 'low', compile, cover }, changed)
+    const adorned = keepAdorned(figure, compile, changed)
+    const hands = touching({ figure, adorned, stage: gl.domElement, camera: camera as THREE.PerspectiveCamera, orbit: controls as unknown as Orbit, onHold, changed: invalidate })
+    touch.current = hands
     return () => {
       undress()
       touch.current = null
       hands.stop()
       adorned.stop()
     }
-  }, [figure, shown, tier, onHold, get])
-  const whole = useRef(false)
+  }, [figure, worn, tier, onHold, get])
+  useEffect(() => {
+    if (!figure || !kept || shown) return
+    let gone = false
+    void Promise.all([menSettled(dressedFirst() ? undefined : 'clothes'), enlivened.current]).then(() => {
+      get().invalidate()
+      requestAnimationFrame(() => requestAnimationFrame(() => !gone && onReady()))
+    })
+    return () => {
+      gone = true
+    }
+  }, [figure, kept, shown, get, onReady])
+  useEffect(() => {
+    if (!figure || !shown) return
+    return onSitting(async () => {
+      await menSettled()
+      const hands = touch.current!
+      const { up, down: chin } = ROOM
+      const done = await hands.keep()
+      const [wide, tall] = await photograph(get(), life?.pose)
+      whole.current = false
+      posedFor.current = null
+      SHADOWS.due = ALL
+      get().invalidate()
+      return { ...done, up, chin, wide, tall, stays: hands.stays }
+    })
+  }, [figure, shown, life, get])
   const pointed = useRef({ x: 0, y: 0, for: 0, at: new THREE.Vector3() })
   /** Where a finger is on the glass. */
   const finger = useRef<{ nx: number; ny: number } | null>(null)
@@ -213,7 +301,7 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     }
   }, [get])
   useFrame(({ camera, gl, scene }, delta) => {
-    const lamps = scene.children.filter((it): it is THREE.DirectionalLight => it instanceof THREE.DirectionalLight && it.castShadow)
+    const lamps = shading(scene)
     // From near the shadows are the head's and the shoulders'; from farther they are all of the person's, and coarser.
     const far = camera.position.length() > 110
     if (far !== whole.current) {
@@ -222,12 +310,13 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
       SHADOWS.due = ALL
     }
     // The frame after a choice, for by then the camera is where the choice sends it, and is looked at there.
-    if (life && posed && posedFor.current !== menChoice()) {
+    const waits = posed || !shown
+    if (life && waits && posedFor.current !== menChoice()) {
       posedFor.current = menChoice()
       life.pose(menFace(), camera.position)
       SHADOWS.due = ALL
     }
-    if (life && !posed) {
+    if (life && !waits) {
       // Whoever moves the mouse is followed with the eyes, and looked in the face again when it rests, and all the while the two of them talk.
       const last = pointed.current
       last.for = pointer.nx === last.x && pointer.ny === last.y ? last.for - delta : 2.5
@@ -247,7 +336,7 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
       if (by) POKE.setFromCamera(ON_SCREEN.set(by.nx, by.ny), camera)
       if (life.live(delta, { at: last.at, face: menFace(), poke: by && !seen ? POKE.ray : null })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
     }
-    if (touch.current?.live(delta, posed)) SHADOWS.due = posed ? ALL : Math.max(SHADOWS.due, lamps.length)
+    if (touch.current?.live(delta, waits)) SHADOWS.due = waits ? ALL : Math.max(SHADOWS.due, lamps.length)
     // The shadows of what changes: one lamp's each frame in turn, for all of them at once are the most this scene can ask.
     if (SHADOWS.due <= 0 || !lamps.length) return
     const all = SHADOWS.due === ALL
@@ -337,7 +426,7 @@ function SideLamp() {
     carried(azimuth, lamp.current.position)
     lamp.current.intensity = 1.7 * THREE.MathUtils.smoothstep(Math.abs(azimuth), 0.25, 1.5)
   })
-  return <directionalLight ref={lamp} intensity={0} color="#fffdfa" />
+  return <directionalLight ref={lamp} name={BESIDE} intensity={0} color="#fffdfa" />
 }
 
 const TOUCHES = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }
@@ -422,7 +511,7 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
     if (has.up !== ROOM.up || has.down !== ROOM.down || has.sheet !== sheet.current) {
       // A photographer steps back for a hat, or when a sheet comes up before them, unless they have been told where to stand.
       const inView = going.current === null && Math.abs(camera.position.distanceTo(orbit.target) / frames.current.views[view.current].distance - 1) < 0.02
-      const much = posed ? 1 : 1 - Math.exp(-3.4 * delta)
+      const much = posed || !shown ? 1 : 1 - Math.exp(-3.4 * delta)
       const towards = (from: number, to: number) => (Math.abs(to - from) < 0.02 ? to : from + (to - from) * much)
       room.current = { up: towards(has.up, ROOM.up), down: towards(has.down, ROOM.down), sheet: towards(has.sheet, sheet.current) }
       lay()
@@ -478,7 +567,10 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
 export default function MenScene({ tier, reducedMotion, shown, onReady, onFrame }: MenSceneProps) {
   // No card at all, only the processor: half the pixels each way, no shadows, and a fifth of the hair.
   const drawnByHand = gpuClass() === 'software'
-  useState(() => beginFigure(drawnByHand ? 'sparse' : tier))
+  useState(() => {
+    beginFigure(drawnByHand ? 'sparse' : tier)
+    if (keptLook()) sendAhead(menBase())
+  })
   const [most] = useState(() => (drawnByHand ? 0.5 : Math.min(window.devicePixelRatio, tier === 'low' ? 1.5 : 2)))
   const [dpr, setDpr] = useState(most)
   /** How often more were asked for since something was last chosen: long hair can cost twice what short hair does. */

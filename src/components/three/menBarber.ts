@@ -1,4 +1,5 @@
 import { groomBeard, type Beard, type Bearded } from './menBeard'
+import { Comb, FEEL } from './menComb'
 import { facing, groom, lit, locked, overlaid, shade, type Cut, type Head, type Styled } from './menHair'
 import { Round, Shoulders, type Covered } from './menMath'
 
@@ -33,7 +34,18 @@ export class Barber {
     this.head.body = null
   }
 
-  hair = (name: Cut, share: number): Styled => groom(name, this.head, share)
+  /** Cut that way; and if it is given what hands had done to hair of that cut (`Comb.kept`), combed as they left it. */
+  hair = (name: Cut, share: number, kept?: Uint8Array | null): Styled => {
+    const styled = groom(name, this.head, share)
+    const { at, knots } = styled.groom
+    if (!kept || name === 'bald') return styled
+    const comb = new Comb({ at, knots }, locked(name, at, knots), FEEL[name], this.head.skull, this.head.shoulders)
+    if (!comb.again(kept)) return styled
+    // To where it falls, at once: `at` is what is seen of it.
+    comb.settle(9, () => {}, Infinity)
+    // The portrait's own is as dark wherever a hand has put it: it lies close to the head.
+    return { ...styled, groom: { ...styled.groom, ...this.lit(at, knots), from: comb.combed } }
+  }
 
   /** For a hand in the hair: which lock each strand is in. */
   locks = (at: Float32Array, knots: number, name: Cut): Int32Array => locked(name, at, knots)

@@ -20,6 +20,12 @@ export interface Groom {
   deep: Float32Array<ArrayBuffer>
   /** And how much on whichever side there is least, for what is solid: 1 is seen from nowhere. */
   shut?: Float32Array<ArrayBuffer>
+  /** Hair that comes as somebody has combed it: as it was cut, and as their hand left it. `at` is where that comes to rest. */
+  from?: Combed
+}
+export interface Combed {
+  cut: Float32Array
+  comb: Float32Array
 }
 
 /** What a dye does to hair. The numbers are on the card, so that it is dyed without being drawn anew. */

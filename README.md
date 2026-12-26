@@ -2061,6 +2061,16 @@ with reduced motion it is done at once, and a hand that waves is only held up. "
 `alive` in `menMove.ts` has all of it turn and breathe with the head. Nothing is shown before its shaders are made, and then everything that was asked for at once.
 Long hair costs a card twice what short hair does, so after a new choice the picture may give up pixels for frames, and gets them back when it can (`PerformanceMonitor` in `MenScene.tsx`).
 
+**As it is kept.** Its owner has the button at the top (`MenSave.tsx`) keep the portrait as it stands, with a password, and from then on that is what everybody meets: what was chosen, and what hands did
+besides, combed hair, a tilted hat, glasses that slid, an arm that is up. Not where it is looked at from, nor what lies on the floor. Visitors change it as they like, for themselves, and "Back to how I am" goes back to what is kept (`menBase` in `lib/men.ts`).
+
+- `server/voice` keeps it (`/look`), for it is there already; the password is its variable `LOOK_PASSWORD`, and nowhere else. The page asks first whether that is the password, and only then takes the pictures.
+- `netlify/edge-functions/men.ts` asks the server for it whenever `/men` is asked for, and writes it into the page (`#look`), with the pictures of it in place of those that were built. The scripts are sent before the answer is there. After two seconds, or when nobody answers, the page is the one that was built: `lib/look.ts` finds nothing in it, and all goes as it did.
+- The two pictures that stand in are taken when it is kept, by the scene of whoever keeps it (`photograph` in `MenScene.tsx`), from where `npm run stills` takes them, so the scene comes in over the same thing. How much there is to see up and down (`ROOM`) goes along as `--up` and `--chin`.
+- Hair is kept lock by lock (`Comb.kept` and `again` in `menComb.ts`): how far every point of a lock's middle strand was taken from where it was cut, 5 to 50 kB. A device that draws fewer strands does to each lock what was done to the one most like it, so the shape is the same, though not each hair.
+- With a look that is kept the scene is shown once everything of it is on, for a head that is dressed before one's eyes is worse than a picture that stays a moment longer. The hair is cut that way from the start (`first` in `menFigure.ts`), and what lies on the clothes after those are there.
+- Its files come through the site itself (`dist/_redirects`), under a name that is made of what is in them, so they are kept for good wherever they pass.
+
 **Something at its eye.** A pointer that gets near an eye, or a finger on the glass, might get into it (`shy` in `menLife.ts`). It narrows its eyes from five centimetres on, shuts them at two, or sooner when it comes fast,
 and shies away with its brows down and its cheeks up (`wince` in `tools/portrait/faces.py`). They stay shut as long as it is there, open only when it is clearly farther off than where they shut, and slower than they shut. What a hand holds, a hat or glasses, does not frighten it.
 
@@ -2369,6 +2379,7 @@ delete the override.
 - Static output — any static host works (`dist/`).
 - The voice of `/men` is the one thing that is not static: `server/voice/`, in a container of its own, at the address
   in `site.voice` (`src/config/site.ts`), from where the CSP takes it too. When it is away the page says so, and everything else works.
+  It keeps the look of the portrait as well, on a volume, and `netlify/edge-functions/men.ts` has `/men` open with that (The /men page → As it is kept).
 - `public/google65ed419aea3368d9.html` is the Google Search Console ownership
   proof for `torexdev.uz`. Vite copies everything in `public/` to the root of
   `dist/`, so it is served at `/google65ed419aea3368d9.html`, which is where
@@ -2408,7 +2419,7 @@ loads under the generated policy without a violation.
 ### Netlify
 
 `netlify.toml` holds the build config; response headers are generated into `dist/_headers`
-by `scripts/generate-headers.mjs` on every build (part of `npm run build`).
+by `scripts/generate-headers.mjs` on every build (part of `npm run build`), and so is `dist/_redirects`.
 
 That file ships a strict Content-Security-Policy. `script-src` deliberately omits
 `'unsafe-inline'` and instead pins the SHA-256 of the inline pre-paint theme script,

@@ -264,6 +264,10 @@ describe('men.html', () => {
     expect(shown.sort()).toEqual(asked.filter((name) => name.startsWith('still-')).sort())
   })
 
+  it('has its look brought from where it is kept, and asks nobody else for that', () => {
+    expect(read('_redirects')).toBe(`/look/*  ${identity.voice}/look/:splat  200\n`)
+  })
+
   it('is reached only by typing the address', () => {
     expect(page()).toMatch(/<meta name="robots" content="noindex" \/>/)
     for (const name of ['index.html', '404.html', 'sitemap.xml', 'robots.txt']) expect(read(name), name).not.toMatch(/\/men\b/)
