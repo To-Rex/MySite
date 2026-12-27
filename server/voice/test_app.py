@@ -123,6 +123,12 @@ class Conversation(unittest.TestCase):
         for words in ("Futbol o'ynaysanmi?", "Bolalar ko'chada o'ynab yuribdi", "Kecha to'yda raqsga tushdim", "O'ynab berma, kerak emas", "Oynang tozami?", "Raqsga tushishni yaxshi ko'raman"):
             self.assertEqual(self.does(["Belim og'riydi, bugun hech iloji yo'q."], words)[0], [])
 
+    def test_waves_to_whoever_leaves(self):
+        for words in ("Xayr", "Bo'ldi, xayr, ertaga gaplashamiz", "Omon bo'ling aka", "Keyin gaplashamiz"):
+            self.assertEqual([act for _, act in self.does(["<warm> Xo'p, boring, tinch yoting, yana keling."], words)[0]], ["wave"], words)
+        for words in ("Xayrli kech", "Nima haqida gaplashamiz?", "Xayriya qilasanmi", "Rahmat, sog' bo'ling"):
+            self.assertEqual(self.does(["<warm> Xo'p, boring, tinch yoting, yana keling."], words)[0], [], words)
+
     def test_tells_swearing_from_animals(self):
         for word in ["Itvachcha", "Sen jinnimisan", "Mol ekansan", "Eshaksan"]:
             self.assertTrue(app.SWEARS.search(word), word)

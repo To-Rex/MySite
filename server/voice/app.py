@@ -300,6 +300,7 @@ HURT = re.compile(
 SWEARS = re.compile(
     r"\b(?:sik(?!l)\w*|qo'to[qg']\w*|ko't(?:i|ni|iga|ing\w*|lak\w*)?(?!\w)|jalab\w*|haromi\w*|pidar\w*|gandon\w*|xuy\w*|pizd\w*|suka\w*|blya\w*|dalba\w*|dolba\w*|onangni\w*|skatin\w*|iflos\w*|axmoq\w*|ahmoq\w*|tentak\w*|eshak\w*|itvach\w*|so'tak\w*|tupoy\w*|jinni(?:mi)?san|(?:hayvon|mol|it)(?:misan|san| ekansan)|galvars\w*|landovur\w*|loh|lox|lohsan|loxsan|yo'qol|og'zingni yop)", re.I
 )  # fmt: skip
+BYE = re.compile(r"\b(?:xayr|xayrli tun|omon bo'l\w*|ko'rishguncha|(?:ertaga|keyin|boshqa safar) (?:gaplash|ko'rish)amiz)(?!\w)", re.I)
 # It gives back what it is given, and these words too: a sentence with one of them is not said.
 NEVER = re.compile(r"\b(?:sik(?!l)\w*|qo'to[qg]\w*|jalab\w*|haromi\w*|pidar\w*|gandon\w*|xuy\w*|pizd\w*|suka\w*)", re.I)
 
@@ -462,7 +463,7 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
                         # One thing at a time, and nothing by whoever cannot move.
                         if body and not done and (act := ACT.search(sentence)):
                             does = done = act[1]
-                        elif due == "finger" and not done and manner == "irritated":
+                        elif not done and (due == "wave" or due == "finger" and manner == "irritated"):
                             does = done = due
                         if shown(sentence) and not NEVER.search(sentence):
                             yield from voiced(sentence, manner=manner, does=does)
@@ -480,13 +481,13 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
 
 
 def wanted(turns: list[dict]) -> str | None:
-    """What it does whether or not the mind thinks of it: it dances for whoever asks, and every other time shows whoever swears a finger; never a child, nor somebody in pain."""
+    """What it does whether or not the mind thinks of it: it dances for whoever asks, waves to whoever leaves, and every other time shows whoever swears a finger; never a child, nor somebody in pain."""
     last = turns[-1]["content"]
     if DANCE.search(last):
         return next((dance for dance, named in NAMED.items() if named.search(last)), None) or random.choice(list(DANCES))
     if SWEARS.search(last) and random.random() < 0.5 and not any(turn["role"] == "user" and HURT.search(turn["content"]) for turn in turns):
         return "finger"
-    return None
+    return "wave" if BYE.search(last) else None
 
 
 def address(request: Request) -> str:
