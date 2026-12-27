@@ -5,9 +5,10 @@ import * as THREE from 'three'
 import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { finite } from '@/lib/scroll'
 import { dressedFirst, keptLook, onSitting } from '@/lib/look'
+import { menSpeechFile } from '@/lib/menFiles'
 import { chooseMen, menBase, menChoice, menFace, menSettled, onMenChoice, onMenSheet, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
-import { voiceNow } from '@/lib/voice'
+import { readyToTalk, voiceNow } from '@/lib/voice'
 import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
 import { ROOM, keepAdorned, sendAhead } from './menAdorn'
 import { createLife, type Life } from './menLife'
@@ -199,17 +200,26 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     if (!figure || !alive) return
     let gone = false
     const { gl, camera, scene } = get()
-    enlivened.current = createLife(figure)
+    const made = createLife(figure)
+    enlivened.current = made
       .then(async (next) => {
         gl.compile(figure.root, camera, scene)
         await primed(gl, () => gone)
         if (!gone) setLife(next)
       })
       .catch((error: unknown) => console.warn(error))
+    if (!posed)
+      readyToTalk(async () => {
+        // At once, and not only when there is a face to learn it.
+        menSpeechFile().catch(() => {})
+        await (await made).learnToTalk()
+        await enlivened.current
+      })
     return () => {
       gone = true
+      readyToTalk(null)
     }
-  }, [figure, alive, get])
+  }, [figure, alive, posed, get])
   /** What it was posed for last, where nothing moves, or not yet. */
   const posedFor = useRef<MenChoice | null>(null)
   useEffect(() => {

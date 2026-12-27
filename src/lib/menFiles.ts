@@ -86,8 +86,13 @@ export const menFacesFile = () => later(facesUrl)
 export const menFoldsFile = () => later(foldsUrl)
 export const menLidsFile = () => later(lidsUrl)
 
-/** What the mouth does when it talks: asked for when a conversation begins. */
-export const menSpeechFile = () => later(speechUrl)
+let speech: Promise<Blob> | undefined
+/** What the mouth does when it talks: asked for when a conversation begins, once, unless it does not come. */
+export const menSpeechFile = () =>
+  (speech ??= send(speechUrl).catch((error: unknown) => {
+    speech = undefined
+    throw error
+  }))
 
 /** What can be worn, by the names the files refer to each other with: asked for one outfit at a time. A small one put into the code would be stopped by the CSP. */
 const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url&no-inline', import: 'default' })

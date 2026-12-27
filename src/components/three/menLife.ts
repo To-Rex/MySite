@@ -503,6 +503,8 @@ export interface Life {
   live: (delta: number, watcher: Watcher) => boolean
   /** With motion reduced: the face asked for, at once, and the eyes as high as whoever looks. Nothing else. */
   pose: (face: Face, at: THREE.Vector3) => void
+  /** Until this is done it talks with its mouth shut. Begins by itself with a conversation, and again with the next if it fails. */
+  learnToTalk: () => Promise<void>
 }
 
 export async function createLife(figure: Figure): Promise<Life> {
@@ -593,8 +595,13 @@ export async function createLife(figure: Figure): Promise<Life> {
   let state: VoiceState = 'off'
   const lips = Object.fromEntries(POSES.map((pose) => [pose, 0])) as Mouth
   let [canSay, worn] = [false, '']
-  /** Without these it talks with its mouth shut; the next conversation asks for them again. */
-  const learnToTalk = async () => {
+  let learning: Promise<void> | undefined
+  const learnToTalk = () =>
+    (learning ??= learn().catch((error: unknown) => {
+      learning = undefined
+      console.warn(error)
+    }))
+  const learn = async () => {
     const file = await unpack<Tables<keyof Mouth | keyof Mien | `in_${keyof Mouth | keyof Mien}`>>(menSpeechFile())
     for (const pose of POSES) {
       skin.learn(pose, file.part(pose), collared)
@@ -648,7 +655,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   /** Listens, thinks and says as the conversation goes. */
   const converse = (dt: number) => {
     const now = voiceNow().state
-    if (state === 'off' && now !== 'off' && !canSay) learnToTalk().catch((error: unknown) => console.warn(error))
+    if (state === 'off' && now !== 'off') void learnToTalk()
     state = now
     const said = saidNow()
     const manner = mien.step(dt, state, said, hearsNow())
@@ -799,5 +806,5 @@ export async function createLife(figure: Figure): Promise<Life> {
     figure.stirred()
   }
 
-  return { live, pose }
+  return { live, pose, learnToTalk }
 }

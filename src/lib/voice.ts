@@ -57,7 +57,15 @@ interface Sentence {
   told: boolean
 }
 
+/** The longest its first word is kept back for the face to say it with, in ms after the button was pressed. */
+const FACELESS = 8000
+
 let now: Conversation | null = null
+/** Gets the face ready to talk, where there is one that moves. */
+let ready: (() => Promise<unknown>) | null = null
+export const readyToTalk = (get: typeof ready) => {
+  ready = get
+}
 /** What was said until now, for as long as the page is open: whoever ends it and begins again goes on with it. */
 let before: Turn[] = []
 
@@ -89,6 +97,7 @@ class Conversation {
     if (session) session.type = 'play-and-record'
     this.out.connect(this.context.destination)
     const resumed = this.context.resume()
+    const face = ready && Promise.race([ready().catch(() => {}), new Promise((done) => setTimeout(done, FACELESS))])
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
     } catch (error) {
@@ -96,7 +105,7 @@ class Conversation {
     }
     if (this.over) return this.hush()
     try {
-      await Promise.all([resumed, this.context.audioWorklet.addModule(micUrl)])
+      await Promise.all([resumed, this.context.audioWorklet.addModule(micUrl), face])
     } catch {
       return this.end('deaf')
     }
