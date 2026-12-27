@@ -37,7 +37,7 @@ class Conversation(unittest.TestCase):
         app.allowance = app.Allowance(2)
         app.known.clear()
         self.addCleanup(setattr, app, "thinks", app.thinks)
-        app.thinks = lambda turns, unasked: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
+        app.thinks = lambda turns, unasked, body: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
         self.site = TestClient(app.app)  # not entered: its models are not woken
 
     def ask(self, body=QUESTION, headers=SITE):
@@ -62,7 +62,7 @@ class Conversation(unittest.TestCase):
 
     def test_takes_up_a_conversation_with_what_fits_it(self):
         thought, back = [], {"again": True, "past": [{"who": "user", "text": "Salom"}]}
-        app.thinks = lambda turns, unasked: thought.append(unasked) or (part for part in ["<tease> Qani, arazlab ketgan odam qaytdimi?"])
+        app.thinks = lambda turns, unasked, body: thought.append(unasked) or (part for part in ["<tease> Qani, arazlab ketgan odam qaytdimi?"])
         self.assertEqual(self.said(back), ["Qani, arazlab ketgan odam qaytdimi?"])
         self.assertEqual(thought, ["again"])
         # Without anybody to think of something, or without anything to take up, one of a few.
@@ -74,14 +74,14 @@ class Conversation(unittest.TestCase):
 
     def test_goes_on_by_itself_when_nobody_speaks(self):
         thought = []
-        app.thinks = lambda turns, unasked: thought.append((turns, unasked)) or (part for part in ["Bir narsa esimga tushdi, aytib beraymi."])
+        app.thinks = lambda turns, unasked, body: thought.append((turns, unasked)) or (part for part in ["Bir narsa esimga tushdi, aytib beraymi."])
         parts = self.ask({"silent": True, "past": [{"who": "assistant", "text": "Salom!"}]})[1]
         self.assertEqual(parts[0], {"heard": ""})
         self.assertEqual(parts[1]["say"], "Bir narsa esimga tushdi, aytib beraymi.")
         self.assertEqual(thought, [([{"role": "assistant", "content": "Salom!"}, {"role": "user", "content": "…"}], "silent")])
 
     def test_says_each_sentence_in_its_mood(self):
-        app.thinks = lambda turns, unasked: (part for part in ["<ser", "ious> Bu jiddiy gap, hazil emas. Shuni ", "ham unutmang, iltimos. <fun> Voy, qoyil-e [lau", "gh]! Endi mening navbatim keldi. </fun> <b>"])
+        app.thinks = lambda turns, unasked, body: (part for part in ["<ser", "ious> Bu jiddiy gap, hazil emas. Shuni ", "ham unutmang, iltimos. <fun> Voy, qoyil-e [lau", "gh]! Endi mening navbatim keldi. </fun> <b>"])
         app.tts.said.clear()
         parts = [part for part in self.ask()[1] if "say" in part]
         self.assertEqual([part["say"] for part in parts], ["Bu jiddiy gap, hazil emas.", "Shuni ham unutmang, iltimos.", "Voy, qoyil-e! Endi mening navbatim keldi."])
@@ -93,13 +93,63 @@ class Conversation(unittest.TestCase):
     def test_is_cross_in_its_own_voice(self):
         roles = []
         app.tts.stream = lambda text, role=None, manner=None, **_: roles.append((role, manner)) or (part for part in [np.zeros(4, np.float32)])
-        app.thinks = lambda turns, unasked: (part for part in ["<sharp> Nima deding, qani qaytar-chi? <tease> Eshitmay qolibman, uzr so'rayman. <warm> Mayli, gapingda davom et, eshitaman."])
+        app.thinks = lambda turns, unasked, body: (part for part in ["<sharp> Nima deding, qani qaytar-chi? <tease> Eshitmay qolibman, uzr so'rayman. <warm> Mayli, gapingda davom et, eshitaman."])
         self.assertEqual([part["mood"] for part in self.ask()[1] if "say" in part], ["irritated", "joking", "warm"])
         self.assertEqual(roles, [("emotional", "irritated"), ("emotional", "joking"), ("assistant", "warm")])
 
     def test_has_words_it_never_says(self):
-        app.thinks = lambda turns, unasked: (part for part in ["<sharp> Haromi deb kimni aytyapsan, eshak? Og'zingni yuvib, keyin kel. Sikl tugadi, jalabxona emas bu yer."])
+        app.thinks = lambda turns, unasked, body: (part for part in ["<sharp> Haromi deb kimni aytyapsan, eshak? Og'zingni yuvib, keyin kel. Sikl tugadi, jalabxona emas bu yer."])
         self.assertEqual(self.said(), ["Og'zingni yuvib, keyin kel."])
+
+    def does(self, thought, heard="Salom, ishlaring qalay?", past=(), **body):
+        app.allowance = app.Allowance(1000)
+        app.thinks = lambda turns, unasked, body: (part for part in thought)
+        with patch.object(Hears, "heard", heard):
+            parts = self.ask({**QUESTION, "moves": True, "past": list(past), **body})[1]
+        return [(part.get("say"), part["do"]) for part in parts if "do" in part], " ".join(part["say"] for part in parts if "say" in part)
+
+    def test_does_what_it_writes_that_it_does(self):
+        self.assertEqual(self.does(["<warm> Rahmat, oyoqda qolgandim o'zi. <s", "it> Endi gapiravering, eshitaman sizni."]), ([("Endi gapiravering, eshitaman sizni.", "sit")], "Rahmat, oyoqda qolgandim o'zi. Endi gapiravering, eshitaman sizni."))
+        self.assertEqual(self.does(["<fun> Mayli, bir aylanay, lekin kulmaysiz! <polka>"], "Bir o'ynab bering"), ([(None, "polka")], "Mayli, bir aylanay, lekin kulmaysiz!"))
+        self.assertEqual(self.does(["<fun> Zo'r-ku, qoyil qoldirdingiz <thumb>! Yana <clap> bir marta ayting-chi, eshitay."])[0], [("Zo'r-ku, qoyil qoldirdingiz ! Yana bir marta ayting-chi, eshitay.".replace(" !", "!"), "thumb")])
+        # Where there is nobody who moves, nothing is written of it, and an old page is told nothing.
+        self.assertEqual(self.does(["<fun> Mayli, bir aylanay, lekin kulmaysiz! <lazgi>"], "O'ynab ber", moves=False), ([], "Mayli, bir aylanay, lekin kulmaysiz!"))
+
+    def test_dances_for_whoever_asks(self):
+        for words, dance in {"Lazgi o'ynab ber": "lazgi", "Andijonchasiga bir o'ynang": "polka", "Raqsga tush, zamonaviyidan": "modern"}.items():
+            self.assertEqual(self.does(["<tease> Belim og'riydi, bugun hech iloji yo'q."], words)[0], [(None, dance)])
+        for words in ("O'ynab ber", "bir oynab berchi", "o'ynab ko'rsating", "raqsga tushib bera olasanmi", "o'ynab bermaysizmi", "Raqs tushing", "o'yna"):
+            self.assertIn(self.does(["Belim og'riydi, bugun hech iloji yo'q."], words)[0], [[(None, dance)] for dance in app.DANCES])
+        for words in ("Futbol o'ynaysanmi?", "Bolalar ko'chada o'ynab yuribdi", "Kecha to'yda raqsga tushdim", "O'ynab berma, kerak emas", "Oynang tozami?", "Raqsga tushishni yaxshi ko'raman"):
+            self.assertEqual(self.does(["Belim og'riydi, bugun hech iloji yo'q."], words)[0], [])
+
+    def test_shows_a_finger_only_to_whoever_swears_and_not_every_time(self):
+        cross = ["<sharp> Og'zingga qarab gapir, galvars! Kallangga urib qo'yganmi?"]
+        swears = [self.does(cross, "Sen dalbayobsan, yo'qol")[0] for _ in range(60)]
+        self.assertTrue(10 < sum(map(bool, swears)) < 50)
+        self.assertEqual({act for did in swears for _, act in did}, {"finger"})
+        for words, thought, past in (
+            ("Gaping zo'r, og'ayni", cross, ()),
+            ("Ko'tarib yubor kayfiyatni", cross, ()),
+            ("Sen ahmoqsan", ["<kind> Yuragingiz siqilyapti shekilli, tushunaman."], ()),
+            ("Sen ahmoqsan", cross, [{"who": "user", "text": "Kecha otam vafot etdi"}]),
+            ("Sen ahmoqsan, men to'qqiz yoshdaman", cross, ()),
+        ):  # fmt: skip
+            self.assertEqual([self.does(thought, words, past)[0] for _ in range(20)], [[]] * 20)
+
+    def test_is_out_of_breath_when_it_has_danced(self):
+        turns, still = [{"role": "user", "content": "…"}], {"sits": False, "danced": None}
+        self.assertIn("out of breath", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
+        self.assertNotIn("been silent", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
+        self.assertIn("been silent", app.aside(turns, "silent", still))
+        self.assertIn("on a stool", app.aside(turns, "", {**still, "sits": True}))
+        self.assertIn("cannot move", app.aside(turns, ""))
+        app.allowance = app.Allowance(10)
+        for told, known in (({"silent": True, "danced": "polka"}, "polka"), ({"silent": True, "danced": ["polka"]}, None), ({"silent": True, "danced": "gopak"}, None), ({"danced": "polka"}, None)):
+            seen = []
+            app.thinks = lambda turns, unasked, body: seen.append(body) or (part for part in ["Voy, nafasim qaytib ketdi-ku!"])
+            self.ask({**(QUESTION if "silent" not in told else {"past": []}), "moves": True, **told})
+            self.assertEqual(seen, [{"sits": False, "danced": known}])
 
     def test_does_not_answer_a_cough(self):
         app.ears.heard = ""

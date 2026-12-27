@@ -64,6 +64,15 @@ TEMPERS = (
     "fired up: whatever you talk about carries you away",
 )
 LASTS = 10
+# What it can do with arms and legs, as `ACTS` in src/lib/acts.ts has it, and which of it is a dance and to what.
+DANCES = {"lazgi": "lazgi", "polka": "polka", "modern": "a modern dance"}
+ACTS = (*DANCES, "turn", "sit", "stand", "tea", "heart", "wave", "thumb", "clap", "forehead", "shrug", "watch", "stretch")
+# They want to see it dance, by one of these; and it does, even if it only talks of it.
+DANCE = re.compile(
+    r"\b(?:o'?ynab|(?:raqs|o'yin)(?:ga)?\s+tushib|raqs\s+qilib)\s+(?:ber|ko'rsat)(?:a\s+ol\w*|a?(?:san|siz)\w*|may\w*|ing\w*|gin|chi|\s?a?qol\w*|sang\w*)?(?!\w)"
+    r"|\bo'yna(?:ng|gin|chi|\s?qol\w*)?(?:lar|chi)?(?!\w)|\b(?:raqs|o'yin)(?:ga)?\s+(?:tush|qil)(?:ing|gin|chi|\s?a?qol\w*)*(?!\w)", re.I
+)  # fmt: skip
+NAMED = {"lazgi": re.compile(r"lazgi|xorazm", re.I), "polka": re.compile(r"polka|andijon", re.I), "modern": re.compile(r"zamonaviy|modern|disko|hip|rep\b|breyk", re.I)}
 # How somebody can be met who comes back after a while.
 WELCOMES = (
     "be glad of them",
@@ -250,10 +259,11 @@ MOODS = {"warm": "warm", "fun": "cheerful", "tease": "joking", "serious": "serio
 # These two are of another role. Measured, they are the same person's voice; the others of that role ("angry" is a third higher) sound like somebody else.
 EMOTIONAL = ("joking", "irritated")
 MOOD = re.compile(f"<({'|'.join(MOODS)})>")
+ACT = re.compile(f"<({'|'.join(ACTS)})>")
 HEARD = re.compile(r"\s*\[(?:laugh|sigh)\]")
-UNSAID = re.compile(rf"({MOOD.pattern}|{HEARD.pattern})|</?\w+>|[*_#`<>\[\]|~]")
+UNSAID = re.compile(rf"({MOOD.pattern}|{ACT.pattern}|{HEARD.pattern})|</?\w+>|[*_#`<>\[\]|~]")
 # Whatever else begins like a mood, or is not all there yet.
-STRANGE = re.compile(f"<(?!/?(?:{'|'.join(MOODS)})>)")
+STRANGE = re.compile(f"<(?!/?(?:{'|'.join((*MOODS, *ACTS))})>)")
 
 
 def plain(text: str) -> str:
@@ -263,7 +273,7 @@ def plain(text: str) -> str:
 
 def shown(text: str) -> str:
     """The words alone."""
-    return " ".join(re.sub(r"\s+([,.!?])", r"\1", HEARD.sub("", MOOD.sub("", text))).split())
+    return " ".join(re.sub(r"\s+([,.!?])", r"\1", HEARD.sub("", ACT.sub("", MOOD.sub("", text)))).split())
 
 
 def remembered(past) -> list[dict]:
@@ -286,6 +296,10 @@ HURT = re.compile(
     r"vafot|janoza|motam|yashagim\s+(?:ham\s+)?kelma|o'lgim\s+kel|o'zimni\s+o'ldir|jonimga\s+qasd|saraton|depressiya|yig'la(?:ya|b)"
     r"|\b(?:[4-9]|1[0-7])[-\s]*yoshda|(?<!yigirma )(?<!o'ttiz )(?<!qirq )(?<!ellik )(?<!oltmish )\b(?:to'rt|besh|olti|yetti|sakkiz|to'qqiz|o'n)\s+yoshda", re.I
 )  # fmt: skip
+# Somebody swears at it, or calls it names: now and then a finger says the rest. That is not left to the mind.
+SWEARS = re.compile(
+    r"\b(?:sik(?!l)\w*|qo'to[qg']\w*|ko't(?:i|ni|iga|ing\w*|lak\w*)?(?!\w)|jalab\w*|haromi\w*|pidar\w*|gandon\w*|xuy\w*|pizd\w*|suka\w*|blya\w*|dalba\w*|dolba\w*|onangni\w*|skatin\w*|iflos\w*|axmoq\w*|ahmoq\w*|tentak\w*|eshak\w*|haywon\w*|hayvonsan|molsan|galvars\w*|landovur\w*|loh|lox|lohsan|loxsan|yo'qol|og'zingni yop)", re.I
+)  # fmt: skip
 # It gives back what it is given, and these words too: a sentence with one of them is not said.
 NEVER = re.compile(r"\b(?:sik(?!l)\w*|qo'to[qg]\w*|jalab\w*|haromi\w*|pidar\w*|gandon\w*|xuy\w*|pizd\w*|suka\w*)", re.I)
 
@@ -298,7 +312,7 @@ def said_thou(turns: list[dict]) -> bool:
     return False
 
 
-def aside(turns: list[dict], unasked: str) -> str:
+def aside(turns: list[dict], unasked: str, body: dict | None = None) -> str:
     """What is true only now. It stands after everything else, which stays as it was and need not be read anew by the mind."""
     now = datetime.now(TASHKENT)
     told = [f"For you to know: it is {DAYS[now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M} in Tashkent."]
@@ -308,7 +322,13 @@ def aside(turns: list[dict], unasked: str) -> str:
     told.append(f"The mood you are in just now: {temper(turns)}. It colours what you say, you never speak of it, and with somebody who is sad or a child it is gone.")
     if unasked == "again":
         told.append(f"The visitor had gone and has this moment come back. Say one or two short sentences, as to somebody who comes back into the room: {random.choice(WELCOMES)}. It fits what you talked about last, and if you parted in a quarrel you are still a little cross. Do not introduce yourself, and use no ready-made phrase such as that you are here again or that you go on where you left off.")
-    if unasked == "silent":
+    if not body:
+        told.append("You cannot move just now: write no mark of your body, and asked to do something, get out of it with a joke.")
+    elif body["sits"]:
+        told.append("You are sitting on a stool now.")
+    if body and body["danced"]:
+        told.append(f"You have this moment danced {DANCES[body['danced']]} before the visitor, and are out of breath. Say one or two short sentences about it, in your own way: puff, laugh at yourself, show off, or ask for applause. Do not dance again.")
+    elif unasked == "silent":
         told.append("The visitor has been silent for a while. Carry the conversation on by yourself, as a good host does: go on with what you were saying if you were cut short, take up something from before, or tell a short story, a curious fact or a thought. Say nothing about the silence, and do not ask whether they are there.")
     # Told once and for all it goes on asking: every answer ended with a question.
     if any("?" in turn["content"] for turn in [turn for turn in turns if turn["role"] == "assistant"][-2:]):
@@ -323,9 +343,9 @@ def aside(turns: list[dict], unasked: str) -> str:
     return " ".join(told)
 
 
-def thinks(turns: list[dict], unasked=""):
+def thinks(turns: list[dict], unasked="", body: dict | None = None):
     """The answer, as it is written. What it wants to know it looks up meanwhile, and says so."""
-    messages = [{"role": "system", "content": PERSONA}, *turns, {"role": "system", "content": aside(turns, unasked)}]
+    messages = [{"role": "system", "content": PERSONA}, *turns, {"role": "system", "content": aside(turns, unasked, body)}]
     for last in (False, False, True):
         said, held, calls = "", "", {}
         # Somebody is waiting to hear it: no reasoning first.
@@ -391,12 +411,12 @@ def spoken(text: str, voice, manner="warm", seed=0):
             yield chunk
 
 
-def voiced(text: str, voice=None, manner="warm"):
+def voiced(text: str, voice=None, manner="warm", does: str | None = None):
     """A sentence, how it is meant, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
     voice = voice or tts
-    text = MOOD.sub("", text).strip()
-    # The face has to know how it is meant, and where it laughs.
-    yield line(say=shown(text), mood=manner, marked=text)
+    text = " ".join(ACT.sub("", MOOD.sub("", text)).split())
+    # The face has to know how it is meant, and where it laughs; and the rest of it what to do.
+    yield line(say=shown(text), mood=manner, marked=text, **({"do": does} if does else {}))
     sound = spoken(text, voice, manner)
     if len(shown(text)) < SHORT:
         # Listened to before it is let out: the next throw of the dice is mostly a better one.
@@ -416,7 +436,7 @@ def by_heart(text: str, voice=None) -> list[bytes]:
     return known[text]
 
 
-def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "hello"):
+def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "hello", body: dict | None = None):
     """Without a sound it is a greeting that is asked for, to somebody who has come back (`again`) one that fits, or that it goes on by itself: `silent`."""
     if sound is None and (asked == "hello" or asked == "again" and not (mind and past)):
         yield from by_heart(random.choice(SAYS[asked]))
@@ -430,21 +450,43 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
         elif not allowance.take(who):
             yield from by_heart(random.choice(SAYS["enough"]))
         else:
-            manner, lost = "warm", True
+            manner, lost, done = "warm", True, None
+            turns = [*past, {"role": "user", "content": heard[:LETTERS] or WORDLESS[asked]}]
+            due = body and wanted(turns)
             try:
-                with closing(thinks([*past, {"role": "user", "content": heard[:LETTERS] or WORDLESS[asked]}], asked if sound is None else "")) as thought:
+                with closing(thinks(turns, asked if sound is None else "", body)) as thought:
                     for sentence in sentences(thought):
                         if mood := MOOD.search(sentence):
                             manner = MOODS[mood[1]]
+                        does = None
+                        # One thing at a time, and nothing by whoever cannot move.
+                        if body and not done and (act := ACT.search(sentence)):
+                            does = done = act[1]
+                        elif due == "finger" and not done and manner == "irritated":
+                            does = done = due
                         if shown(sentence) and not NEVER.search(sentence):
-                            yield from voiced(sentence, manner=manner)
+                            yield from voiced(sentence, manner=manner, does=does)
                             lost = sentence in WAIT
+                        elif does:
+                            yield line(do=does)
+                if due in DANCES and done not in DANCES:
+                    yield line(do=due)
             except openai.APIError as error:  # what the visitor said is not in it, and is not to be
                 print("no answer:", type(error).__name__, getattr(error, "status_code", ""), flush=True)
                 lost = True
             if lost:
                 yield from by_heart(random.choice(SAYS["again" if asked == "again" and sound is None else "lost"]))
     yield line(end=True)
+
+
+def wanted(turns: list[dict]) -> str | None:
+    """What it does whether or not the mind thinks of it: it dances for whoever asks, and every other time shows whoever swears a finger; never a child, nor somebody in pain."""
+    last = turns[-1]["content"]
+    if DANCE.search(last):
+        return next((dance for dance, named in NAMED.items() if named.search(last)), None) or random.choice(list(DANCES))
+    if SWEARS.search(last) and random.random() < 0.5 and not any(turn["role"] == "user" and HURT.search(turn["content"]) for turn in turns):
+        return "finger"
+    return None
 
 
 def address(request: Request) -> str:
@@ -475,13 +517,16 @@ async def talk(request: Request):
         if not why:
             sound = np.frombuffer(base64.b64decode(asked["pcm"], validate=True), "<i2")[:LONGEST].astype(np.float32) / 32768
         past = remembered(asked.get("past"))
+        # Where the page has nobody who moves, it is not told of it, nor is it by an old one.
+        danced = asked.get("danced")
+        body = {"sits": asked.get("sits") is True, "danced": danced if why == "silent" and danced in tuple(DANCES) else None} if asked.get("moves") is True else None
     except (ValueError, KeyError, TypeError, AttributeError):
         return JSONResponse({"error": "form"}, 400)
     if tts is None:
         return JSONResponse({"error": "waking"}, 503)
     if not await run_in_threadpool(throat.acquire, timeout=4):
         return JSONResponse({"error": "busy"}, 503)
-    return Spoken(answer(sound, past, address(request), why))
+    return Spoken(answer(sound, past, address(request), why, body))
 
 
 class Spoken(StreamingResponse):
