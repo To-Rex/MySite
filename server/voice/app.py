@@ -1,5 +1,5 @@
 """The voice of the portrait at /men: hears a question in Uzbek, thinks of a short answer and says it as it thinks. And its look, as its owner keeps it for everybody. See README.md."""
-import asyncio, base64, ctypes, gzip, hashlib, hmac, io, json, os, re, shutil, threading, time, urllib.request
+import asyncio, base64, ctypes, gzip, hashlib, hmac, io, json, os, random, re, shutil, threading, time, urllib.request, zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, closing
@@ -36,12 +36,46 @@ PICTURES = {"wide.webp": (2160, 1200), "tall.webp": (1088, 1292)}  # as `STILLS`
 KEPT = 5  # looks: a page that was opened before the last one still asks for its own
 
 SAYS = {
-    "hello": "Assalomu alaykum! Men Dilshodjonning sun'iy intellektdagi nusxasiman. Bemalol gapiravering, eshitaman.",
-    "again": "Yana shu yerdaman. Kelgan joyimizdan davom etaveramiz.",
-    "enough": "Juda ko'p gaplashdik, biroz dam olay. Keyinroq yana gaplashamiz!",
-    "lost": "Kechirasiz, fikrim bo'linib qoldi. Yana bir marta ayta olasizmi?",
-    "mute": "Sizni eshitdim, lekin hali javob berishni o'rganmadim. Tez orada gaplashamiz!",
+    "hello": (
+        "Assalomu alaykum! Men Dilshodjonman. Bemalol gapiravering, eshitaman.",
+        "Assalomu alaykum, xush kelibsiz! Dilshodjonman. Qani, nimadan boshlaymiz?",
+        "Salom-salom! Men Dilshodjonman, suhbatga tayyorman. Gapni sizdan eshitaylik.",
+        "Assalomu alaykum! Yaxshi keldingiz, o'zim ham zerikib o'tirgandim. Dilshodjonman, eshitaman sizni.",
+    ),
+    # When there is nobody to think of something that fits.
+    "again": (
+        "Ha, keldingizmi! Qani, nima deyotgandik?",
+        "Voy, qaytib keldingizmi! Xo'sh, davom etamizmi?",
+        "O'zim ham kutib o'tirgandim. Gapiravering, eshitaman.",
+    ),
+    "enough": ("Juda ko'p gaplashdik, biroz dam olay. Keyinroq yana gaplashamiz!",),
+    "lost": ("Kechirasiz, fikrim bo'linib qoldi. Yana bir marta ayta olasizmi?", "Voy, gapning uchini yo'qotib qo'ydim. Bir qaytaring-chi, iltimos."),
+    "mute": ("Sizni eshitdim, lekin hali javob berishni o'rganmadim. Tez orada gaplashamiz!",),
 }
+# What stands for the visitor's words when there are none.
+WORDLESS = {"silent": "…", "again": "Mana, qaytib keldim."}
+# Nobody is in the same mood all day: how it feels, for this many turns of a conversation.
+TEMPERS = (
+    "in high spirits: you joke at every turn",
+    "calm, and a little philosophical",
+    "mischievous: you tease, and catch at words",
+    "tired and dry: short sentences, dark humour",
+    "irritable: the smallest thing sets you off, one wrong word is enough, and soon after you laugh about it yourself",
+    "fired up: whatever you talk about carries you away",
+)
+LASTS = 10
+# How somebody can be met who comes back after a while.
+WELCOMES = (
+    "be glad of them",
+    "tease them for having run away",
+    "tell them what has come to your mind meanwhile about what you talked of last",
+    "ask how the thing stands that they told you of",
+    "play the offended one, for fun",
+    "begin in the middle, as if they had only been to the next room",
+)
+# Which of the two words for "you" they use, by the endings that only one of them has.
+THOU = re.compile(r"\b(?:sen(?:i|ing|ga|da|dan|chi|mi)?|(?!hasan)\w{2,}(?:yap|a|i|m[ai])san(?:mi)?|\w{2,}ding(?:mi|ku|chi)?|\w{2,}(?<!n)ing(?:ni|ga|da|dan)|brat\w*|jigar\w*|oshna\w*)\b", re.I)
+YOU = re.compile(r"\b(?:siz(?:ni|ning|ga|da|dan|chi|mi)?|\w{2,}(?:siz|ngiz)(?:mi|ku|chi|lar)?)\b", re.I)
 PERSONA = (HERE / "persona.txt").read_text().replace("{facts}", (HERE / "facts.txt").read_text())
 # Names the ears would otherwise write down as the nearest Uzbek word.
 NAMES = "To-Rex, Dilshodjon Haydarov, Mansurjon, Mashrabxon, Murodjon, Farhodjon, Sardor, Aidan, Rayxon, Rayxona, Asel, Iroda, Irodabonu, Flutter, Dart, Python, FastAPI, PostgreSQL, React, TypeScript, Rust, GitHub, Telegram, Instagram, MX Agent, MX Nasiya, XMS Hotel"
@@ -211,8 +245,10 @@ def sentences(texts):
         yield last
 
 
-# How a sentence can be said, and what can be heard in it that is no word. All of one role: another sounds like somebody else.
-MOODS = {"warm": "warm", "fun": "cheerful", "serious": "serious", "kind": "empathetic"}
+# How a sentence can be said, and what can be heard in it that is no word.
+MOODS = {"warm": "warm", "fun": "cheerful", "tease": "joking", "serious": "serious", "sharp": "irritated", "kind": "empathetic"}
+# These two are of another role. Measured, they are the same person's voice; the others of that role ("angry" is a third higher) sound like somebody else.
+EMOTIONAL = ("joking", "irritated")
 MOOD = re.compile(f"<({'|'.join(MOODS)})>")
 HEARD = re.compile(r"\s*\[(?:laugh|sigh)\]")
 UNSAID = re.compile(rf"({MOOD.pattern}|{HEARD.pattern})|</?\w+>|[*_#`<>\[\]|~]")
@@ -221,8 +257,8 @@ STRANGE = re.compile(f"<(?!/?(?:{'|'.join(MOODS)})>)")
 
 
 def plain(text: str) -> str:
-    """Nothing a voice cannot say. How it is to be said stays in it."""
-    return " ".join(UNSAID.sub(lambda found: found[1] or " ", text).split())
+    """Nothing a voice cannot say: a dash is a pause to it, and nobody talks in them. How it is to be said stays in it."""
+    return " ".join(re.sub(r"\s+[—–]\s+", ", ", UNSAID.sub(lambda found: found[1] or " ", text)).split())
 
 
 def shown(text: str) -> str:
@@ -239,32 +275,62 @@ def remembered(past) -> list[dict]:
     return turns
 
 
-def aside(turns: list[dict], silent: bool) -> str:
+def temper(turns: list[dict]) -> str:
+    """The same for some turns, another in every conversation, and another an hour later for those who begin alike; nothing of it is kept here."""
+    begun = next((turn["content"] for turn in turns if turn["role"] == "user"), "")
+    return TEMPERS[(zlib.crc32(f"{datetime.now(TASHKENT):%d%H}{begun}".encode()) + len(turns) // LASTS) % len(TEMPERS)]
+
+
+# Somebody mourns, is ill, does not want to live or is not grown up: whatever they say after it, nothing sharp comes back. Told of it only by the persona it forgot when it was called a fool.
+HURT = re.compile(
+    r"vafot|janoza|motam|yashagim\s+(?:ham\s+)?kelma|o'lgim\s+kel|o'zimni\s+o'ldir|jonimga\s+qasd|saraton|depressiya|yig'la(?:ya|b)"
+    r"|\b(?:[4-9]|1[0-7])[-\s]*yoshda|(?<!yigirma )(?<!o'ttiz )(?<!qirq )(?<!ellik )(?<!oltmish )\b(?:to'rt|besh|olti|yetti|sakkiz|to'qqiz|o'n)\s+yoshda", re.I
+)  # fmt: skip
+# It gives back what it is given, and these words too: a sentence with one of them is not said.
+NEVER = re.compile(r"\b(?:sik(?!l)\w*|qo'to[qg]\w*|jalab\w*|haromi\w*|pidar\w*|gandon\w*|xuy\w*|pizd\w*|suka\w*)", re.I)
+
+
+def said_thou(turns: list[dict]) -> bool:
+    """Whether they said "sen" when they last said either."""
+    for turn in reversed(turns):
+        if turn["role"] == "user" and (thou := bool(THOU.search(turn["content"]))) != bool(YOU.search(turn["content"])):
+            return thou
+    return False
+
+
+def aside(turns: list[dict], unasked: str) -> str:
     """What is true only now. It stands after everything else, which stays as it was and need not be read anew by the mind."""
     now = datetime.now(TASHKENT)
     told = [f"For you to know: it is {DAYS[now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M} in Tashkent."]
     if sky := skies.get("Kokand", (0, ""))[1]:
         told.append(f"The weather where Dilshodjon lives: {sky}.")
     told.append("Mention neither the hour, the day nor the weather unless the visitor does.")
-    if silent:
+    told.append(f"The mood you are in just now: {temper(turns)}. It colours what you say, you never speak of it, and with somebody who is sad or a child it is gone.")
+    if unasked == "again":
+        told.append(f"The visitor had gone and has this moment come back. Say one or two short sentences, as to somebody who comes back into the room: {random.choice(WELCOMES)}. It fits what you talked about last, and if you parted in a quarrel you are still a little cross. Do not introduce yourself, and use no ready-made phrase such as that you are here again or that you go on where you left off.")
+    if unasked == "silent":
         told.append("The visitor has been silent for a while. Carry the conversation on by yourself, as a good host does: go on with what you were saying if you were cut short, take up something from before, or tell a short story, a curious fact or a thought. Say nothing about the silence, and do not ask whether they are there.")
     # Told once and for all it goes on asking: every answer ended with a question.
     if any("?" in turn["content"] for turn in [turn for turn in turns if turn["role"] == "assistant"][-2:]):
         told.append("You have asked something just now. This answer has no question in it at all, unless they ask you for one: end with a statement.")
     else:
         told.append("End with a question only if you are really curious about what they have just said. A statement is just as good.")
-    told.append("Two to four short sentences, unless they want a story or an explanation. If they insult you, only give it back: no peace offered, no other subject proposed. Begin with a mood: <warm>, <fun>, <serious> or <kind>.")
+    told.append(f"One to three short sentences, more only for a story or an explanation. Talk as in \"How it sounds\", as somebody shouts across a teahouse: no wise conclusion at the end, no comparison explained, never \"gap shundaki\", \"degan gap\", \"degani\", \"demak\", \"xolos\" or \"X, bu Y\". To this visitor you say {'sen (ol, bor, qara, gapir)' if said_thou(turns) else 'siz (oling, boring, qarang, gapiring); sen only to whoever insults you'}, and never mix the two. Nothing of your own life that is not in the facts: not what you did today, nor what you are at just now. Begin with a mood: <warm>, <fun>, <tease>, <serious>, <sharp> or <kind>.")
+    if any(turn["role"] == "user" and HURT.search(turn["content"]) for turn in turns):
+        told.append("Somebody is speaking here who is in pain, or a child. Whatever they call you, you stay <kind>: give nothing back, use no word like \"ahmoq\" or \"tentak\", do not defend yourself. Hear what is behind it.")
+    else:
+        told.append("If their last words insult you or swear, only give it back, <sharp>: no peace offered, no other subject proposed; to swearing you swear back. If they are only cheeky, bossy or dismissive, do not swallow that either: <tease> or <sharp>, as your mood is. If they do not swear, no swear word from you.")
     return " ".join(told)
 
 
-def thinks(turns: list[dict], silent=False):
+def thinks(turns: list[dict], unasked=""):
     """The answer, as it is written. What it wants to know it looks up meanwhile, and says so."""
-    messages = [{"role": "system", "content": PERSONA}, *turns, {"role": "system", "content": aside(turns, silent)}]
+    messages = [{"role": "system", "content": PERSONA}, *turns, {"role": "system", "content": aside(turns, unasked)}]
     for last in (False, False, True):
         said, held, calls = "", "", {}
         # Somebody is waiting to hear it: no reasoning first.
         with mind.chat.completions.create(
-            model=MODEL, max_completion_tokens=700, reasoning_effort="none", temperature=0.7, stream=True,
+            model=MODEL, max_completion_tokens=700, reasoning_effort="none", temperature=0.85, stream=True,
             messages=messages, tools=TOOLS, tool_choice="none" if last else "auto",
         ) as stream:  # fmt: skip
             for part in stream:
@@ -286,6 +352,8 @@ def thinks(turns: list[dict], silent=False):
         # Now and then it writes down that it wants to look something up, instead of calling for it: that is not for the visitor's ears.
         if not calls and (name := re.search("|".join(ASKS), held)):
             calls[0] = {"id": "written", "name": name[0], "arguments": json.dumps({ASKS[name[0]]: max(re.split(r"[^\w\s'’‘,.-]+", held), key=len).strip()})}
+        if not calls and not last and not shown(plain(said)):
+            continue  # now and then the service sends an answer with nothing in it: it is asked again
         if not calls or last:
             return
         found = [hands.submit(looked_up, call["name"], call["arguments"]) for call in calls.values()]
@@ -314,7 +382,7 @@ def line(**what) -> bytes:
 def spoken(text: str, voice, manner="warm", seed=0):
     """The sound of it, and None in place of the rest if there is more than it can take to say."""
     left = 24_000 * (len(shown(text)) / 12 + 1 + 2 * len(HEARD.findall(text)))
-    with closing(voice.stream(text, voice="m1", role="assistant", manner=manner, seed=seed)) as sound:
+    with closing(voice.stream(text, voice="m1", role="emotional" if manner in EMOTIONAL else "assistant", manner=manner, seed=seed)) as sound:
         for chunk in sound:
             left -= len(chunk)
             if left < 0:
@@ -341,41 +409,41 @@ def voiced(text: str, voice=None, manner="warm"):
             yield line(pcm=base64.b64encode((np.clip(chunk, -1, 1) * 32767).astype("<i2").tobytes()).decode())
 
 
-def by_heart(what: str, voice=None) -> list[bytes]:
-    """The few things it always says the same way are made once."""
-    if what not in known:
-        known[what] = [part for sentence in sentences([SAYS[what]]) for part in voiced(sentence, voice)]
-    return known[what]
+def by_heart(text: str, voice=None) -> list[bytes]:
+    """The few things that are not thought of are made once."""
+    if text not in known:
+        known[text] = [part for sentence in sentences([text]) for part in voiced(sentence, voice)]
+    return known[text]
 
 
 def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "hello"):
-    """Without a sound it is one of the things it says by heart that is asked for, or that it goes on by itself: `silent`."""
-    if sound is None and asked != "silent":
-        yield from by_heart(asked)
+    """Without a sound it is a greeting that is asked for, to somebody who has come back (`again`) one that fits, or that it goes on by itself: `silent`."""
+    if sound is None and (asked == "hello" or asked == "again" and not (mind and past)):
+        yield from by_heart(random.choice(SAYS[asked]))
     else:
         heard = "" if sound is None else ears.hear(sound)
         yield line(heard=heard)
         if not heard and sound is not None:
             pass
         elif not mind:
-            yield from by_heart("mute")
+            yield from by_heart(random.choice(SAYS["mute"]))
         elif not allowance.take(who):
-            yield from by_heart("enough")
+            yield from by_heart(random.choice(SAYS["enough"]))
         else:
             manner, lost = "warm", True
             try:
-                with closing(thinks([*past, {"role": "user", "content": heard[:LETTERS] or "…"}], sound is None)) as thought:
+                with closing(thinks([*past, {"role": "user", "content": heard[:LETTERS] or WORDLESS[asked]}], asked if sound is None else "")) as thought:
                     for sentence in sentences(thought):
                         if mood := MOOD.search(sentence):
                             manner = MOODS[mood[1]]
-                        if shown(sentence):
+                        if shown(sentence) and not NEVER.search(sentence):
                             yield from voiced(sentence, manner=manner)
                             lost = sentence in WAIT
             except openai.APIError as error:  # what the visitor said is not in it, and is not to be
                 print("no answer:", type(error).__name__, getattr(error, "status_code", ""), flush=True)
                 lost = True
             if lost:
-                yield from by_heart("lost")
+                yield from by_heart(random.choice(SAYS["again" if asked == "again" and sound is None else "lost"]))
     yield line(end=True)
 
 
@@ -527,8 +595,8 @@ def wake():
     ears = Ears(HERE / "ears")
     # One thread: on this machine a second makes it no faster, and a third makes it slower than speech.
     voice = Gapiring(path=os.environ.get("VOICE", "/voice"), threads=1)
-    for what in SAYS:
-        by_heart(what, voice)
+    for text in (text for texts in SAYS.values() for text in texts):
+        by_heart(text, voice)
     tts = voice
 
 

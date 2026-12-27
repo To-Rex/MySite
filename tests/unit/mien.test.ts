@@ -28,13 +28,21 @@ describe('what goes with the words', () => {
   it('is another face for every mood, and none of them the same on both sides', () => {
     even()
     const face = (mood: Mood) => goes(3, 'speaking', said({ mood })).face
-    const [warm, glad, grave, sorry] = [face('warm'), face('cheerful'), face('serious'), face('empathetic')]
+    const [warm, glad, grave, sorry, sly, cross] = [face('warm'), face('cheerful'), face('serious'), face('empathetic'), face('joking'), face('irritated')]
     expect(glad.smileL).toBeGreaterThan(warm.smileL + 0.2)
     expect(glad.smileL).toBeGreaterThan(glad.smileR + 0.05)
     expect(glad.squint).toBeGreaterThan(warm.squint)
     expect(grave.frown).toBeGreaterThan(0.5)
     expect(grave.smileL).toBeLessThan(0.05)
     expect(sorry.inner).toBeGreaterThan(warm.inner + 0.4)
+    expect(sly.smileL).toBeGreaterThan(sly.smileR + 0.3)
+    expect(sly.browR).toBeGreaterThan(sly.browL + 0.3)
+    expect(cross.frown).toBeGreaterThan(grave.frown + 0.15)
+    expect(cross.nose).toBeGreaterThan(0.35)
+    expect(cross.smileL + cross.smileR).toBeLessThan(0.05)
+    const shouts = (mood: Mood) => goes(3, 'speaking', said({ mood, high: 1, asks: true })).face
+    expect(shouts('irritated').browL).toBeLessThan(shouts('warm').browL * 0.4)
+    expect(shouts('irritated').frown).toBeGreaterThan(0.9)
   })
 
   it('is a warm one for a mood it does not know', () => {
@@ -84,7 +92,7 @@ describe('what goes with the words', () => {
   })
 
   it('stays within what a face can do, whatever it is told', () => {
-    const { face, yaw, pitch, roll } = goes(20, 'speaking', (t) => said({ loud: Math.abs(Math.sin(t * 9)), high: Math.sin(t * 3), laugh: +(t % 5 < 1), rest: t % 1.3 > 1, mood: (['cheerful', 'serious'] as const)[Math.floor(t / 2) % 2]!, asks: t % 4 < 2 }))
+    const { face, yaw, pitch, roll } = goes(20, 'speaking', (t) => said({ loud: Math.abs(Math.sin(t * 9)), high: Math.sin(t * 3), laugh: +(t % 5 < 1), rest: t % 1.3 > 1, mood: (['cheerful', 'irritated', 'joking'] as const)[Math.floor(t / 2) % 3]!, asks: t % 4 < 2 }))
     for (const [name, much] of Object.entries(face)) expect(much, name).toBeGreaterThanOrEqual(0)
     for (const [name, much] of Object.entries(face)) expect(much, name).toBeLessThanOrEqual(1.1)
     for (const turn of [yaw, pitch, roll]) expect(Math.abs(turn)).toBeLessThan(0.25)

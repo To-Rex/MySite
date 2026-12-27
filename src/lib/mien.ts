@@ -15,7 +15,10 @@ export const SMILES = ['smileL', 'smileR', 'down'] as const satisfies readonly (
 const MOODS: Record<Mood, { face: Partial<Mien>; lively: number; pitch: number; roll: number }> = {
   warm: { face: { smileL: 0.26, smileR: 0.2, squint: 0.16 }, lively: 1, pitch: 0, roll: 0.008 },
   cheerful: { face: { smileL: 0.62, smileR: 0.46, squint: 0.5, browL: 0.22, browR: 0.06 }, lively: 1.45, pitch: -0.012, roll: 0.02 },
+  // With one corner of the mouth and one brow, as whoever does not mean it.
+  joking: { face: { smileL: 0.6, smileR: 0.14, squint: 0.42, browR: 0.5, frown: 0.1 }, lively: 1.1, pitch: 0.012, roll: 0.03 },
   serious: { face: { frown: 0.72, squint: 0.3, down: 0.1 }, lively: 0.75, pitch: 0.03, roll: 0 },
+  irritated: { face: { frown: 1, nose: 0.5, squint: 0.4, stare: 0.12, browR: 0.16, down: 0.12 }, lively: 1.55, pitch: 0.035, roll: 0.012 },
   empathetic: { face: { inner: 0.62, smileL: 0.08, smileR: 0.08, squint: 0.1 }, lively: 0.65, pitch: 0.012, roll: 0.045 },
 }
 const LAUGHS: Partial<Mien> = { smileL: 1.05, smileR: 0.92, squint: 1, nose: 0.35, browL: 0.12, browR: 0.12, frown: 0 }
@@ -51,7 +54,7 @@ export function createMien() {
   let state: VoiceState = 'off'
   let mood: Mood = 'warm'
   /** How much of each there is, one going over into the next. */
-  const moods: Record<Mood, number> = { warm: 0, cheerful: 0, serious: 0, empathetic: 0 }
+  const moods: Record<Mood, number> = { warm: 0, cheerful: 0, joking: 0, serious: 0, irritated: 0, empathetic: 0 }
   /** How much weight there is on the word, and on words as a rule; how high the voice is, how much it asks, and has just said something new. */
   const voice = { word: 0, usual: 0, high: 0, asks: 0, flash: 0 }
   /** How it holds itself for this part of a sentence: which brow it favours, and how the head is. */
@@ -123,8 +126,8 @@ export function createMien() {
       roll += MOODS[name].roll * much
     }
 
-    // The voice goes up and the brows with it.
-    const up = (0.5 * Math.max(0, voice.high) + 0.45 * weight + voice.flash) * lively + 0.42 * voice.asks
+    // The voice goes up and the brows with it; not those of somebody who is cross, whose frown was gone with every loud word.
+    const up = ((0.5 * Math.max(0, voice.high) + 0.45 * weight + voice.flash) * lively + 0.42 * voice.asks) * (1 - 0.85 * moods.irritated)
     const { thought, with: heeds } = manner
     const calm = 1 - manner.laugh
     for (const name of MIEN) {
@@ -137,7 +140,7 @@ export function createMien() {
       if (name === 'inner') to += 0.25 * up
       if (name === 'stare') to += 0.55 * Math.max(0, up - 0.35)
       // Who means it puts the brows down on the word that says it.
-      if (name === 'frown') to += 0.6 * weight * moods.serious
+      if (name === 'frown') to += 0.6 * weight * (moods.serious + moods.irritated)
       if (name === 'nose') to += 0.3 * weight * (moods.serious + moods.cheerful)
       // No corner of a mouth is ever quite still.
       if (name === 'smileL' && state !== 'off') to += 0.035 * Math.sin(clock * 0.9)

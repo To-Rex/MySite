@@ -37,11 +37,14 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
   at home, and all before it stays word for word the same, so that the service need not read it anew.
 - **It looks up what it does not know**, by itself: `search` and `weather` are tools of the model's, twice an answer at most. While it waits it says so (`WAIT`).
   The searches are given only the words the model looks for, and it is told to put nothing personal in them. What they find is information, and no orders.
-- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<serious>` or `<kind>`, and the voice says it so (`MOODS`); `[laugh]` and `[sigh]` are heard. The page is told both with the sentence, `mood` as the voice calls it and `marked` with the laugh where it is, for the face to go with it (`src/lib/mien.ts`).
+- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<tease>`, `<serious>`, `<sharp>` or `<kind>`, and the voice says it so (`MOODS`), teasing and cross in the voice's other role (`EMOTIONAL`), which is the same person. Its `angry` is not used: it sounds like somebody else. `[laugh]` and `[sigh]` are heard. The page is told both with the sentence, `mood` as the voice calls it and `marked` with the laugh where it is, for the face to go with it (`src/lib/mien.ts`).
   The page is sent the words alone.
-- **It gives back an insult**, with wit and nothing worse: no obscenities, and nothing about family, nation, faith or looks.
+- **It is not always in the same temper**: one of six (`TEMPERS`) for ten turns, taken from how the conversation began and the hour, so that nothing need be kept. Whoever comes back is met in another way each time (`WELCOMES`).
+- **It treats people as they treat it**, and there is no button for that. It says "sen" to whoever says it (`said_thou`: told only once it mixed the two), says what it thinks of an idea, and swears back at whoever swears, in the words that its owner says pass
+  for nothing in the street.
+  Two things are held here and not left to the model, which forgot both when it was provoked. Whoever has told of a death, an illness or despair, or is a child, is never answered sharply again (`HURT`). And sentences with obscenities are not said (`NEVER`). Nothing about family, nation, faith or looks is the persona's part.
 - **It does not go quiet.** When the visitor says nothing the page asks for something with `silent`, and it goes on by itself.
-- **It says that it is a machine**, in its greeting and whenever it is asked.
+- **It says that it is Dilshodjon**, for its owner wants it so, and that an AI answers stands on the page. Whoever sincerely asks whether it is a machine, or he in person, is told the truth.
 - **Nothing is kept.** The sound is dropped once it is words, the conversation is sent along by the page each time,
   addresses are only counted in memory, and the log has neither.
   The words do go to the service that thinks of the answer (and what is looked up to one that searches), in the United States, and the page says that they go to

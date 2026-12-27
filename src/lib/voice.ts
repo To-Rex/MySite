@@ -45,7 +45,7 @@ const TURNS = 120
 
 type Turn = { who: 'user' | 'assistant'; text: string }
 /** How it is said, as the voice calls it. */
-export type Mood = 'warm' | 'cheerful' | 'serious' | 'empathetic'
+export type Mood = 'warm' | 'cheerful' | 'joking' | 'serious' | 'irritated' | 'empathetic'
 /** `marked` is what is said with [laugh] and [sigh] where they are. */
 type Line = { heard?: string; say?: string; mood?: Mood; marked?: string; pcm?: string; end?: true }
 /** A sentence, and where on the clock each piece of its sound is. */

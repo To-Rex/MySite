@@ -1,6 +1,7 @@
 """python -m unittest test_app: run while the image is made, with the real ears and voice in it; elsewhere without them."""
 import base64, gzip, io, json, tempfile, time, unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx2
 import numpy as np
@@ -36,7 +37,7 @@ class Conversation(unittest.TestCase):
         app.allowance = app.Allowance(2)
         app.known.clear()
         self.addCleanup(setattr, app, "thinks", app.thinks)
-        app.thinks = lambda turns, silent: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
+        app.thinks = lambda turns, unasked: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
         self.site = TestClient(app.app)  # not entered: its models are not woken
 
     def ask(self, body=QUESTION, headers=SITE):
@@ -55,19 +56,32 @@ class Conversation(unittest.TestCase):
 
     def test_greets_without_thinking_or_counting(self):
         for _ in range(5):
-            self.assertIn("sun'iy intellekt", " ".join(self.said({"hello": True, "past": []})))
-            self.assertIn("davom", " ".join(self.said({"again": True, "past": [{"who": "user", "text": "Salom"}]})))
+            self.assertIn("Dilshodjonman", " ".join(self.said({"hello": True, "past": []})))
+        greetings = {" ".join(self.said({"hello": True, "past": []})) for _ in range(60)}
+        self.assertEqual(len(greetings), len(app.SAYS["hello"]))
+
+    def test_takes_up_a_conversation_with_what_fits_it(self):
+        thought, back = [], {"again": True, "past": [{"who": "user", "text": "Salom"}]}
+        app.thinks = lambda turns, unasked: thought.append(unasked) or (part for part in ["<tease> Qani, arazlab ketgan odam qaytdimi?"])
+        self.assertEqual(self.said(back), ["Qani, arazlab ketgan odam qaytdimi?"])
+        self.assertEqual(thought, ["again"])
+        # Without anybody to think of something, or without anything to take up, one of a few.
+        app.thinks = lambda *_: (part for part in ["<warm> "])
+        self.assertIn(" ".join(self.said(back)), app.SAYS["again"])
+        self.assertIn(" ".join(self.said({"again": True, "past": []})), app.SAYS["again"])
+        app.mind = None
+        self.assertIn(" ".join(self.said(back)), app.SAYS["again"])
 
     def test_goes_on_by_itself_when_nobody_speaks(self):
         thought = []
-        app.thinks = lambda turns, silent: thought.append((turns, silent)) or (part for part in ["Bir narsa esimga tushdi, aytib beraymi."])
+        app.thinks = lambda turns, unasked: thought.append((turns, unasked)) or (part for part in ["Bir narsa esimga tushdi, aytib beraymi."])
         parts = self.ask({"silent": True, "past": [{"who": "assistant", "text": "Salom!"}]})[1]
         self.assertEqual(parts[0], {"heard": ""})
         self.assertEqual(parts[1]["say"], "Bir narsa esimga tushdi, aytib beraymi.")
-        self.assertEqual(thought, [([{"role": "assistant", "content": "Salom!"}, {"role": "user", "content": "…"}], True)])
+        self.assertEqual(thought, [([{"role": "assistant", "content": "Salom!"}, {"role": "user", "content": "…"}], "silent")])
 
     def test_says_each_sentence_in_its_mood(self):
-        app.thinks = lambda turns, silent: (part for part in ["<ser", "ious> Bu jiddiy gap, hazil emas. Shuni ", "ham unutmang, iltimos. <fun> Voy, qoyil-e [lau", "gh]! Endi mening navbatim keldi. </fun> <b>"])
+        app.thinks = lambda turns, unasked: (part for part in ["<ser", "ious> Bu jiddiy gap, hazil emas. Shuni ", "ham unutmang, iltimos. <fun> Voy, qoyil-e [lau", "gh]! Endi mening navbatim keldi. </fun> <b>"])
         app.tts.said.clear()
         parts = [part for part in self.ask()[1] if "say" in part]
         self.assertEqual([part["say"] for part in parts], ["Bu jiddiy gap, hazil emas.", "Shuni ham unutmang, iltimos.", "Voy, qoyil-e! Endi mening navbatim keldi."])
@@ -75,6 +89,17 @@ class Conversation(unittest.TestCase):
         self.assertEqual([part["mood"] for part in parts], ["serious", "serious", "cheerful"])
         self.assertEqual(parts[2]["marked"], "Voy, qoyil-e [laugh]! Endi mening navbatim keldi.")
         self.assertEqual(app.tts.said[:3], [("serious", "Bu jiddiy gap, hazil emas."), ("serious", "Shuni ham unutmang, iltimos."), ("cheerful", "Voy, qoyil-e [laugh]! Endi mening navbatim keldi.")])
+
+    def test_is_cross_in_its_own_voice(self):
+        roles = []
+        app.tts.stream = lambda text, role=None, manner=None, **_: roles.append((role, manner)) or (part for part in [np.zeros(4, np.float32)])
+        app.thinks = lambda turns, unasked: (part for part in ["<sharp> Nima deding, qani qaytar-chi? <tease> Eshitmay qolibman, uzr so'rayman. <warm> Mayli, gapingda davom et, eshitaman."])
+        self.assertEqual([part["mood"] for part in self.ask()[1] if "say" in part], ["irritated", "joking", "warm"])
+        self.assertEqual(roles, [("emotional", "irritated"), ("emotional", "joking"), ("assistant", "warm")])
+
+    def test_has_words_it_never_says(self):
+        app.thinks = lambda turns, unasked: (part for part in ["<sharp> Haromi deb kimni aytyapsan, eshak? Og'zingni yuvib, keyin kel. Sikl tugadi, jalabxona emas bu yer."])
+        self.assertEqual(self.said(), ["Og'zingni yuvib, keyin kel."])
 
     def test_does_not_answer_a_cough(self):
         app.ears.heard = ""
@@ -91,10 +116,10 @@ class Conversation(unittest.TestCase):
 
         app.thinks = broken
         self.assertEqual(self.said()[0], "Men mobil dasturchiman.")
-        self.assertIn("Kechirasiz", " ".join(self.said()))
+        self.assertIn(self.said()[-1], " ".join(app.SAYS["lost"]))
         app.allowance = app.Allowance(2)
         app.thinks = lambda *_: (part for part in ["<warm> "])
-        self.assertIn("Kechirasiz", " ".join(self.said()))
+        self.assertIn(" ".join(self.said()), app.SAYS["lost"])
         app.mind = None
         self.assertIn("o'rganmadim", " ".join(self.said()))
 
@@ -156,6 +181,12 @@ class Thinking(unittest.TestCase):
         self.assertEqual((called["tool_calls"][0]["function"]["name"], found["tool_call_id"]), ("search", "c1"))
         self.assertIn("dollar kursi 12 100", found["content"])
 
+    def test_asks_again_when_nothing_comes_back(self):
+        self.answers = [[{"content": ""}], [{"content": "Vaqting yo'q bo'lsa, eshik ana."}]]
+        self.assertEqual(list(app.sentences(app.thinks([{"role": "user", "content": "Tezroq gapir"}]))), ["Vaqting yo'q bo'lsa, eshik ana."])
+        self.answers = [[{"content": ""}]] * 3
+        self.assertEqual(list(app.thinks([{"role": "user", "content": "Tezroq gapir"}])), [])
+
     def test_looks_up_what_it_only_wrote_down(self):
         app.search = lambda query: f"Topildi: {query}"
         for written in (["<fu", "n> Qani. <sea", 'rch" query>solyarka narxi 2026-yil</que', "ry></search>"], ['<|x|invoke name="search"><|x|parameter name="query">solyarka narxi 2026-yil</|x|parameter>']):
@@ -174,13 +205,48 @@ class Thinking(unittest.TestCase):
 
     def test_asks_nothing_right_after_a_question(self):
         def told(*said):
-            return app.aside([{"role": "assistant", "content": text} for text in said] + [{"role": "user", "content": "Ha?"}], False)
+            return app.aside([{"role": "assistant", "content": text} for text in said] + [{"role": "user", "content": "Ha?"}], "")
 
         self.assertIn("no question in it", told("Qayerdansiz?", "Zo'r joy ekan."))
         self.assertNotIn("no question in it", told("Qayerdansiz?", "Zo'r joy ekan.", "Bir kuni boraman."))
 
+    def test_is_not_in_the_same_mood_for_ever(self):
+        turns = [{"role": role, "content": f"Gap {i}"} for i in range(60) for role in ("user", "assistant")]
+        self.assertEqual({app.temper(turns[:n]) for n in range(1, 121)}, set(app.TEMPERS))
+        self.assertEqual(len({app.temper(turns[:n]) for n in range(1, app.LASTS)}), 1)
+        self.assertGreater(len({app.temper([{"role": "user", "content": f"Salom {i}"}]) for i in range(40)}), 3)
+        hours = [app.datetime(2026, 1, 1, hour) for hour in range(24)]
+        with patch.object(app, "datetime") as clock:
+            clock.now.side_effect = hours
+            self.assertGreater(len({app.temper([{"role": "user", "content": "Assalomu alaykum"}]) for _ in hours}), 3)
+        self.assertIn(app.temper(turns[:3]), app.aside(turns[:3], ""))
+        self.assertIn("come back", app.aside(turns, "again"))
+        self.assertIn("been silent", app.aside(turns, "silent"))
+
+    def test_says_sen_and_siz_as_it_is_spoken_to(self):
+        def told(*said):
+            return "you say sen" in app.aside([{"role": "user", "content": text} for text in said], "")
+
+        for thou in ("Sen kimsan o'zi?", "Salom brat, nima gap", "Nega bunaqasan", "Saytingni ko'rdim", "Siz kimsiz?|Kecha qayerga bording"):
+            self.assertTrue(told(*thou.split("|")), thou)
+        for you in ("Assalomu alaykum", "Ishlaringiz yaxshimi?", "Keling, gaplashaylik", "Asosan kod yozaman", "Hasan keldi", "Bolaning kitobi", "Sen kimsan?|Uzr, sizni xafa qildim"):
+            self.assertFalse(told(*you.split("|")), you)
+
+    def test_does_not_quarrel_with_whoever_is_in_pain_or_a_child(self):
+        def quarrels(*said):
+            return "swear back" in app.aside([{"role": "user", "content": text} for text in said], "")
+
+        for hurt in ("Otam vafot etdilar", "Yashagim ham kelmayapti", "Men sakkiz yoshdaman", "Men 12 yoshdaman"):
+            self.assertFalse(quarrels(hurt, "Sen ahmoqsan"), hurt)
+        for well in ("Salom", "Yigirma besh yoshdaman", "Men 30 yoshdaman", "Kulaverib o'ldim"):
+            self.assertTrue(quarrels(well, "Sen ahmoqsan"), well)
+
+    def test_says_who_it_is_and_does_not_deny_what_it_is(self):
+        self.assertIn('"Men Dilshodjonman."', app.PERSONA)
+        self.assertIn("Never claim to be a living person", app.PERSONA)
+
     def test_knows_the_owner_and_his_special_rules(self):
-        for fact in ("Mashrabxon", "Farhodjon", "jiyani Sardorning xotini", "Vallohi, umuman tanimayman", "qizlar bilan umuman gaplashmaganman", "Xojamga yetqazib qo'yaman", "uxlaydi"):
+        for fact in ("Mashrabxon", "Farhodjon", "jiyanim Sardorning xotini", "Vallohi, umuman tanimayman", "qizlar bilan umuman gaplashmaganman", "Xojamga yetqazib qo'yaman", "uxlaydi"):
             self.assertIn(fact, app.PERSONA)
 
 
