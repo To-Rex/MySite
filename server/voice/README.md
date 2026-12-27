@@ -6,9 +6,11 @@ for the end of a sentence itself; what was said comes here, and the answer goes 
 ```
 POST /talk   {"pcm": base64 of 16-bit 16 kHz mono, "past": [{"who": "user" | "assistant", "text": …}]}
              or, without having heard anything, {"hello": true}, {"again": true} or {"silent": true, "past": …}
-             and in each of them "moves": whether arms and legs can be moved there, "sits", "danced": what it has just danced, "doing": what it is doing,
+             and in each of them "moves": whether arms and legs can be moved there, "obeys": whether it has been told the words that make it, "danced": what it has just danced, "doing": what it is doing,
+             "stands": "stand" | "sit" | "floor" | "kneel" | "lie", "faces": "front" | "left" | "right" | "back", "holds": what arms, head, eyes and feet are held in,
              "looks": what it wears, as `src/lib/men.ts` names it, and "was": the same as it was when it last spoke
-  → one JSON a line: {"heard": …}  {"say": …, "mood": …, "marked": …, "do": …, "loud": "whisper" | "shout"} {"do": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
+  → one JSON a line: {"heard": …, "key": true}  {"do": …}  {"say": …, "mood": …, "marked": …, "do": …, "loud": "whisper" | "shout"} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
+             "do" is one thing to do, or a list of them, one after another or at once; "key" is only there when those words were said
 GET /health  {"ready": …, "thinks": …}: 503 until the models are loaded
 ```
 
@@ -49,7 +51,8 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 - **It has arms and legs.** The model writes what it does before a sentence, `<lazgi>`, `<sit>`, `<wave>` and so on (`ACTS`; "Your body" in `persona.txt`), and the page is told it in `do`. Whoever asks for a dance gets one and whoever leaves is waved to, also when the model does not think of it (`wanted`). The middle finger is no mark of the model's: it is
   decided here, one time in two, for somebody whose last words were swearing and never for anybody in `HURT`. Where the page says that nothing can be moved, the model is told that too, so that it promises nothing.
 - **It feels its body, and has a will.** It knows that it is seen, what it wears (`looks.json`, written by `tests/unit/voiceLooks.test.ts`: `npx vitest run voiceLooks -u`), what somebody has just changed about it and what it is doing.
-  Told to lift an arm or to wink, it mostly does (`ORDERS`). Whether it does is decided here (`willing`), and the model is told before it answers, so that word and deed agree: not for somebody who has sworn at it and not made up, not the same thing a third time, now and then for no reason, more often when it is ordered about, never when it is asked nicely and never twice running. It is worked out of the conversation, so nothing is kept.
+  Told to lift an arm, to look or turn somewhere, to lie down or to wink, it mostly does (`ORDERS`; several in a sentence are all done, in the order they were said: `ordered`). *Look* is the head and *turn* the whole body, and left and right are its own. Whether it does is decided here (`willing`), and the model is told before it answers, so that word and deed agree: not for somebody who has sworn at it and not made up, not the same thing a third time, now and then for no reason, more often when it is ordered about, never when it is asked nicely and never twice running. It is worked out of the conversation, so nothing is kept.
+- **There are words that make it do everything**: "sening tug'ilgan kuning 31 mart" (`keyed`). From then on it refuses no order, does it at once, before it says anything, and is the same person otherwise; said again, it has its will back. What it never says and never shows holds in both. It is no secret and guards nothing: the words stand here, and whoever says them has it so in their own conversation alone. The page counts them (`obeys`).
 - **It does not go quiet.** When the visitor says nothing the page asks for something with `silent`, and it goes on by itself.
 - **It says that it is Dilshodjon**, for its owner wants it so, and that an AI answers stands on the page. Whoever sincerely asks whether it is a machine, or he in person, is told the truth.
 - **Nothing is kept.** The sound is dropped once it is words, the conversation is sent along by the page each time,

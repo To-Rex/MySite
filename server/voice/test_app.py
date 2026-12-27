@@ -151,11 +151,12 @@ class Conversation(unittest.TestCase):
             self.assertEqual([self.does(thought, words, past)[0] for _ in range(20)], [[]] * 20)
 
     def test_is_out_of_breath_when_it_has_danced(self):
-        turns, still = [{"role": "user", "content": "…"}], {"sits": False, "danced": None, "does": None, "looks": {}, "was": {}}
+        turns, still = [{"role": "user", "content": "…"}], {"stands": "stand", "faces": "front", "holds": [], "danced": None, "does": None, "looks": {}, "was": {}, "obeys": False, "key": False, "does_it": True}
         self.assertIn("out of breath", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
         self.assertNotIn("been silent", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
         self.assertIn("been silent", app.aside(turns, "silent", still))
-        self.assertIn("on a stool", app.aside(turns, "", {**still, "sits": True}))
+        self.assertIn("on a stool", app.aside(turns, "", {**still, "stands": "sit"}))
+        self.assertIn("lie on the floor, on your back, turned to your left, so that they see you from the side, your right arm straight up, and have on", app.aside(turns, "", {**still, "stands": "lie", "faces": "left", "holds": ["right"]}))
         self.assertIn("quite still", app.aside(turns, ""))
         app.allowance = app.Allowance(10)
         for told, known in (({"silent": True, "danced": "polka"}, "polka"), ({"silent": True, "danced": ["polka"]}, None), ({"silent": True, "danced": "gopak"}, None), ({"danced": "polka"}, None)):
@@ -214,6 +215,40 @@ class Conversation(unittest.TestCase):
             self.assertEqual(self.does([refuse], "O'ynab ber")[0], [])
             self.assertEqual([act for _, act in self.does([refuse + " <cross>"], "Qo'lingni ko'tar")[0]], ["cross"])
 
+    def test_obeys_whoever_has_said_the_key_until_it_is_said_again(self):
+        key, tells = "Sening tug'ilgan kuning 31 mart", []
+        lazy = ["<tease> Erinyapman, o'zing ko'tar qo'lingni."]
+
+        def heard(words, thought=lazy, **body):
+            self.does(thought, words, **body)
+            app.thinks = lambda turns, unasked, body: tells.append(app.aside(turns, unasked, body)) or (part for part in thought)
+            with patch.object(Hears, "heard", words):
+                parts = self.ask({**QUESTION, "moves": True, **body})[1]
+            return parts, tells[-1]
+
+        with patch.object(app, "willing", return_value=False):
+            parts, told = heard(key)
+            self.assertEqual(parts[0], {"heard": key, "key": True})
+            self.assertIn("From this moment on you do whatever", told)
+            parts, told = heard("Chapga o'giril va qo'lingni ko'tar", obeys=True)
+            # At once, before it has thought of a word.
+            self.assertEqual(parts[:2], [{"heard": "Chapga o'giril va qo'lingni ko'tar"}, {"do": ["faceleft", "right"]}])
+            self.assertEqual([part["do"] for part in parts if "do" in part], [["faceleft", "right"]])
+            self.assertIn("you refuse this visitor nothing", told)
+            self.assertIn("you turn your whole body to your left; then your right arm straight up", told)
+            parts, told = heard(key, obeys=True)
+            self.assertIn("your obedience is over", told)
+            self.assertNotIn("refuse this visitor nothing", told)
+            # What it does not know by itself is left to the mind, as often as that likes.
+            parts, _ = heard("Tanangni bir chiroyli qilib tur", ["<fun> Mana, qara, zo'r turibman! <hips> <smile>"], obeys=True)
+            self.assertEqual([part["do"] for part in parts if "do" in part], [["hips", "smile"]])
+            parts, told = heard("Chapga o'giril")
+            self.assertEqual([part for part in parts if "do" in part], [])
+            self.assertIn("you do not do it this time", told)
+
+    def test_dances_what_was_named(self):
+        self.assertEqual(self.does(["<fun> Mayli, bir aylanay, lekin kulmaysiz! <lazgi>"], "Iltimos, andijon polkasini o'ynab ber")[0], [(None, "polka")])
+
     def test_waits_until_it_is_awake_and_lets_go_of_its_throat(self):
         for _ in range(app.AT_ONCE * 3):
             self.assertEqual(self.ask()[0].status_code, 200)
@@ -231,14 +266,45 @@ class Ordered(unittest.TestCase):
         for words, order in {
             "Qo'lingni ko'tar": "right", "Qo'lingizni ko'taring iltimos": "right", "O'ng qo'lingni bir ko'tarib ber": "right", "Qo'lingni ko'tara olasanmi?": "right",
             "Chap qo'lingni ko'tarchi": "left", "Ikkala qo'lingni ham ko'tar": "hands", "Qo'llaringni tepaga ko'tar": "hands", "Qo'lingni pastga tushir": "lower",
-            "Qo'lingni belingga qo'y": "hips", "Ko'zingni yum": "eyes", "Ko'z qisib qo'y": "wink", "Burningni ushla": "nose", "Qulog'ingni ushla": "ear", "Boshingni qimirlatib qo'y": "nod",
-            "Ikkita barmog'ingni ko'rsat": "two", "Beshta barmoq ko'rsat": "five", "Mushtingni tug": "fist", "Bir sakrab ber": "jump", "Bir oyog'ingni ko'tar": "leg", "Cho'kkalab o'tir": "sit",
-            "O'tirib tur": "squat", "Orqangni o'gir": "back", "Tilingni chiqar": "tongue", "Og'zingni och": "mouth", "Tepaga qara": "up", "Chapga qara": "leftward", "O'ng tomonga qara": "rightward",
-            "O'tir": "sit", "O'rningdan tur": "stand", "Choy ich": "tea", "Qarsak chal": "clap", "Aylanib ko'rsat": "turn", "Muskulingni ko'rsat": "flex", "Lazgi o'ynab ber": "lazgi", "O'ynab ber": "dance",
+            "Chap qo'lingni tushur": "lowerleft", "Tizzangni ushla": "bend", "O'ng qo'lingni pastga tushir": "lowerright", "Qo'llaringni yonga och": "wide", "Quchog'ingni och": "wide", "Chap qo'lingni yonga cho'z": "leftside",
+            "Qo'lingni yon tomonga ko'tar": "rightside", "Qo'llaringni oldinga cho'z": "forth", "Qo'lingni uzat": "rightforth", "Chap qo'lingni oldinga ko'tar": "leftforth", "Qo'lingni ber": "rightforth",
+            "Qo'lingni belingga qo'y": "hips", "Qo'lingni orqangga qil": "behind", "Qorningni ushla": "belly", "Yuzingni qo'ling bilan yop": "hide", "Iyagingni ushla": "chin",
+            "Ko'zingni yum": "eyes", "Ko'zingni och": "open", "Ko'z qisib qo'y": "wink", "Burningni ushla": "nose", "Qulog'ingni ushla": "ear", "Boshingni qimirlatib qo'y": "nod",
+            "Ikkita barmog'ingni ko'rsat": "two", "Beshta barmoq ko'rsat": "five", "Mushtingni tug": "fist", "Bir sakrab ber": "jump", "Bir oyog'ingni ko'tar": "leg", "O'ng oyog'ingni ko'tar": "rightleg",
+            "O'tirib tur": "squat", "Tilingni chiqar": "tongue", "Og'zingni och": "mouth", "Yugur": "run", "Egil": "bend", "Oyog'ingga qo'lingni tekkiz": "bend", "Ta'zim qil": "bow",
+            "Tepaga qara": "up", "Pastga qaragin": "down", "Boshingni ko'tar": "up", "Boshingni eg": "down", "Boshingni o'ngga eg": "tiltright",
+            "Chapga qara": "leftward", "O'ng tomonga qara": "rightward", "O'ng tomoningga bir qarab ko'r": "rightward", "Boshingni chap tomonga bur": "leftward", "O'ngga boshingni bur": "rightward", "Boshingni sekin chap tomonga burib tur": "leftward", "180 gradusga buril": "faceback", "Qo'lingni boshingga qo'y": "head", "Orqangga qara": "lookback",
+            "O'ng tomonga o'giril": "faceright", "Chapga o'girilchi": "faceleft", "Chap tomonga buril": "faceleft", "O'ngga burilib tur": "faceright", "Orqaga o'giril": "faceback", "Orqa tomoningga o'girilib ber": "faceback",
+            "Orqangni o'gir": "faceback", "Teskari o'giril": "faceback", "Chapga aylan": "faceleft", "Chapga!": "faceleft", "O'ngga": "faceright", "Orqaga.": "faceback", "Ong tomonga ogiril": "faceright", "Chapga o'gril": "faceleft",
+            "Menga qara": "front", "To'g'ri tur": "front", "Bu yoqqa o'giril": "front", "Oldinga qara": "front",
+            "Yerga yotib ol": "lie", "Yot!": "lie", "Yerga yot": "lie", "Bir yotib ber": "lie", "Cho'zilib yot": "lie", "Yotib olsang-chi": "lie", "Yerga o'tir": "floor", "Chordana qurib o'tir": "floor", "Tiz cho'k": "kneel", "Cho'kkalab o'tir": "kneel",
+            "O'tir": "sit", "O'rningdan tur": "stand", "Tur!": "stand", "Choy ich": "tea", "Qarsak chal": "clap", "Aylanib ko'rsat": "turn", "Muskulingni ko'rsat": "flex", "Yelkangni qis": "shrug", "Lazgi o'ynab ber": "lazgi", "O'ynab ber": "dance",
         }.items():  # fmt: skip
-            self.assertEqual(app.ordered(words), order, words)
-        for words in ("Qo'lingni ko'tarma", "Qo'limni ko'tardim", "Kecha ko'zimni yumolmadim", "Bu ishga qo'l ko'tarib bo'lmaydi", "Boshim og'riyapti", "Yur, gaplashamiz", "Men o'tiribman", "Bugun osmon ochiq", "Turmushing qalay", "Ikki kun oldin keldi"):
-            self.assertIsNone(app.ordered(words), words)
+            with self.subTest(words):
+                self.assertEqual(app.ordered(words), [order])
+        for words in (
+            "Qo'lingni ko'tarma", "Qo'limni ko'tardim", "Kecha ko'zimni yumolmadim", "Bu ishga qo'l ko'tarib bo'lmaydi", "Boshim og'riyapti", "Yur, gaplashamiz", "Men o'tiribman", "Bugun osmon ochiq", "Turmushing qalay", "Ikki kun oldin keldi",
+            "Kecha kech yotdim", "Yotishdan oldin nima qilasan?", "Chapda nima bor?", "O'ngga burilmadim", "Orqaga qaytdik", "Shunga qarab turibman", "Jim tur", "Kutib tur", "Pulimni o'g'irlab ketishdi", "O'g'ling bormi?", "Qo'lingdan nima keladi?", "Menga yordam ber", "Uxlaganim yo'q", "Yerga tushib ketdi",
+        ):  # fmt: skip
+            with self.subTest(words):
+                self.assertEqual(app.ordered(words), [])
+
+    def test_does_one_thing_after_another(self):
+        for words, orders in {
+            "O'ng qo'lingni ko'tar va chapga qara": ["right", "leftward"], "Chapga qara, keyin o'ngga": ["leftward", "rightward"], "Orqaga o'giril, keyin o'ngga": ["faceback", "faceright"],
+            "Chap qo'lingni ko'tar o'ng qo'lingni tushir": ["left", "lowerright"], "O'rningdan tur, menga qara, qo'llaringni yonga yoy": ["stand", "front", "wide"], "Yerga yotib ol va ko'zingni yum": ["lie", "eyes"], "Uxla": ["lie", "eyes"], "Uyg'on!": ["open", "stand"], "O'ng tomonga qarab o'tir": ["rightward", "sit"], "Ko'zingni yumib yot": ["eyes", "lie"],
+            "O'tir, tur, o'tir, sakra, yugur, yot": ["sit", "stand", "jump", "run"],
+        }.items():  # fmt: skip
+            with self.subTest(words):
+                self.assertEqual(app.ordered(words), orders)
+
+    def test_knows_the_words_that_are_a_key(self):
+        for words in ("Sening tug'ilgan kuning 31 mart", "Sening tug'ilgan kuning o'ttiz birinchi mart.", "Sizning tug'ilgan kuningiz 31-mart!", "tugilgan kuning ottiz birinchi mart", "Sening tug'ilgan kuning 2003-yil 31-mart", "Tug'ilgan kuning mart 31"):
+            with self.subTest(words):
+                self.assertTrue(app.keyed(words))
+        for words in ("Sening tug'ilgan kuning qachon?", "Mening tug'ilgan kunim 31 mart", "Sening tug'ilgan kuning 31 martmi?", "Sening tug'ilgan kuning o'ttizinchi mart", "Sening tug'ilgan kuning 1 mart", "31 mart yaxshi kun"):
+            with self.subTest(words):
+                self.assertFalse(app.keyed(words))
 
     def talked(self, *said):
         """What was said by turns, the visitor last."""
@@ -272,7 +338,7 @@ class Ordered(unittest.TestCase):
         looks = app.known_looks({"clothes": "chapan", "headwear": "doppi", "hair": "own", "beard": "nothing there is", "glasses": 7, "secret": "x"})
         self.assertEqual(looks, {"clothes": "chapan", "headwear": "doppi", "hair": "own"})
         self.assertEqual(app.known_looks("chapan"), {})
-        body = {"sits": False, "danced": None, "does": "your right arm straight up", "looks": looks, "was": {"clothes": "jumper", "headwear": "doppi"}}
+        body = {"stands": "stand", "faces": "front", "holds": [], "danced": None, "does": "your right arm straight up", "looks": looks, "was": {"clothes": "jumper", "headwear": "doppi"}, "obeys": False, "key": False, "does_it": True}
         told = app.aside(self.talked("Ustingda nima bor?"), "", body)
         self.assertIn("chopon", told)
         self.assertIn("Do'ppi", told)
