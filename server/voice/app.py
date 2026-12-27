@@ -569,7 +569,8 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
                         # One thing at a time, and nothing by whoever cannot move.
                         if body and not done and (act := next((act for act in ACT.findall(sentence) if does_it or act not in TOLD and act not in DANCES or act in REFUSES), None)):
                             does = done = act
-                        elif not done and (due == "wave" or due == "finger" and manner == "irritated"):
+                        elif due and not done and (due == "wave" or due in TOLD or due == "finger" and manner == "irritated"):
+                            # With the first of what it says: "Mana, ko'tardim" is said with the arm on its way.
                             does = done = due
                         if shown(sentence) and not NEVER.search(sentence):
                             yield from voiced(sentence, manner=manner, does=does, loud=loud)

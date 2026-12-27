@@ -205,8 +205,10 @@ class Conversation(unittest.TestCase):
         raise_it, refuse = ["<fun> Mana, ko'tardim, endi so'rayver savolingni! <left>"], "<tease> Avval o'zing ko'tar-chi, keyin ko'ramiz."
         with patch.object(app, "willing", return_value=True):
             self.assertEqual([act for _, act in self.does(raise_it, "Chap qo'lingni ko'tar")[0]], ["left"])
-            # The mark is forgotten now and then.
-            self.assertEqual(self.does(["<fun> Mana, marhamat, ko'rib qo'y qo'limni."], "Qo'lingni ko'tar")[0], [(None, "right")])
+            # The mark is forgotten now and then, or comes after the words: the arm goes up with the first of them all the same.
+            words = "Mana, marhamat, ko'rib qo'y qo'limni."
+            self.assertEqual(self.does(["<fun> " + words], "Qo'lingni ko'tar")[0], [(words, "right")])
+            self.assertEqual(self.does(["<fun> " + words + " <fun> Endi savolingni beraver, eshitaman. <right>"], "Qo'lingni ko'tar")[0], [(words, "right")])
         with patch.object(app, "willing", return_value=False):
             self.assertEqual(self.does(raise_it, "Chap qo'lingni ko'tar")[0], [])
             self.assertEqual(self.does([refuse], "O'ynab ber")[0], [])

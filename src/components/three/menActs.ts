@@ -87,7 +87,7 @@ const TALKS: readonly ((up: number, turn: number) => Pose)[] = [
 ]
 
 /** A secret, told from nearer and behind a hand; and what somebody shouts goes forward with all of them. */
-const SECRET: Pose = { chest: [0.13, 0.05, 0], hips: [0.03, 0, 0], arms: [null, limb([12.5, -17, 13.5], [-0.12, 0.96, 0.24], [0.72, 0.05, 0.7], 0.3)], grips: [null, GRIPS.flat] }
+const SECRET: Pose = { chest: [0.13, 0.05, 0], hips: [0.03, 0, 0], arms: [null, limb([14.5, -19.5, 13], [-0.16, 0.95, 0.26], [0.72, 0.05, 0.7], 0.3)], grips: [null, GRIPS.flat] }
 const SHOUTS = (up: number): Three => [0.09 + 0.06 * up, 0, 0]
 
 const between = (low: number, high: number) => low + Math.random() * (high - low)
