@@ -67,6 +67,8 @@ const begin = (page: Page) => page.getByRole('button', { name: 'Talk to me' }).c
 
 test('one press begins a conversation, and everything after it is said', async ({ page }) => {
   test.slow()
+  // It is not looked at here, and a face that moves is much to draw.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const problems = watch(page)
   await withMicrophone(page)
   const asked = await withServer(page, ({ hello }) =>
@@ -97,17 +99,6 @@ test('one press begins a conversation, and everything after it is said', async (
   await expect.poll(() => asked.length, { timeout: 30_000 }).toBe(3)
   expect(asked[2]!.past).toEqual([{ who: 'assistant', text: 'Salom!' }, { who: 'user', text: 'Nima qilasiz?' }, { who: 'assistant', text: 'Ilova yarataman. Siz-chi?' }])
 
-  // From so near that the name makes way for the face, the button does not.
-  const { width, height } = page.viewportSize()!
-  await page.mouse.move(width / 2, height * 0.4)
-  // No more turns than it takes: where the processor draws, each is as long as a frame of a talking face, seven seconds on CI.
-  // And where it can move its hands it stands farther back while it talks.
-  const words = page.locator('.men-words')
-  for (let i = 0; i < 20 && (await words.getAttribute('data-frame')) !== 'close'; i++) await page.mouse.wheel(0, -960)
-  await expect(words).toHaveAttribute('data-frame', 'close', { timeout: 30_000 })
-  await expect(page.locator('.men-words h1')).toHaveCSS('opacity', '0')
-  expect(await page.getByRole('button', { name: 'End' }).evaluate((e) => { let o = 1; for (let at: Element | null = e; at; at = at.parentElement) o *= +getComputedStyle(at).opacity; return o })).toBe(1)
-
   // And the same button ends it: nobody listens any more.
   expect(await listens(page)).toBe(true)
   await page.getByRole('button', { name: 'End' }).click()
@@ -117,8 +108,35 @@ test('one press begins a conversation, and everything after it is said', async (
   expect(problems).toEqual([])
 })
 
+test('talks with its face, and from so near that the name makes way for it the button does not', async ({ page }) => {
+  test.slow()
+  const problems = watch(page)
+  await withMicrophone(page)
+  await withServer(page, () => [{ say: 'Salom!' }, ...voice(4), { end: true }])
+  await page.goto('/men?lang=en')
+  await expect(page.locator(stage)).toHaveCount(1, { timeout: 60_000 })
+  await begin(page)
+  await expect(talk(page)).toHaveAttribute('data-state', 'speaking', { timeout: 30_000 })
+  await expect(talk(page)).toHaveAttribute('data-state', 'listening', { timeout: 30_000 })
+
+  const { width, height } = page.viewportSize()!
+  await page.mouse.move(width / 2, height * 0.4)
+  // No more turns than it takes: where the processor draws, each is as long as a frame of a talking face, seven seconds on CI.
+  // And where it can move its hands it stands farther back while it talks.
+  const words = page.locator('.men-words')
+  for (let i = 0; i < 20 && (await words.getAttribute('data-frame')) !== 'close'; i++) await page.mouse.wheel(0, -960)
+  await expect(words).toHaveAttribute('data-frame', 'close', { timeout: 30_000 })
+  await expect(page.locator('.men-words h1')).toHaveCSS('opacity', '0')
+  expect(await page.getByRole('button', { name: 'End' }).evaluate((e) => { let o = 1; for (let at: Element | null = e; at; at = at.parentElement) o *= +getComputedStyle(at).opacity; return o })).toBe(1)
+  await page.getByRole('button', { name: 'End' }).click()
+  await expect(talk(page)).toHaveAttribute('data-state', 'off')
+  expect(problems).toEqual([])
+})
+
 test('says why there is no conversation, and lets go of the microphone', async ({ page }) => {
   test.slow()
+  // It is not looked at here, and a face that moves is much to draw.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await withMicrophone(page)
   const answers = [503, 500, 0, [{ say: 'Salom!' }, ...voice(4), { end: true }], 0, 0]
   await withServer(page, () => answers.shift()!)

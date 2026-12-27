@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { CLOTHS, menChoice, onMenChoice, setMenWaiting, type MenChoice } from '@/lib/men'
+import { gpuClass } from '@/hooks/useDeviceTier'
 import { menWearFile } from '@/lib/menFiles'
 import { cloth, type Stuff } from './menCloth'
 import { COLLAR, CUFF, DYED, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
@@ -142,8 +143,9 @@ async function createPieces(name: string, anisotropy: number, small: boolean) {
       geometry.setAttribute('slope', new THREE.BufferAttribute(slopeOf(places, index, arm, file.span), 3))
       const mesh = new THREE.Mesh(geometry, material)
       mesh.customDepthMaterial = armShade(material.userData.move as object | undefined)
-      // A raised hand is not where its corners are, nor is a foot.
-      mesh.frustumCulled = false
+      // A raised hand is not where its corners are, nor is a foot. But where the processor draws no foot moves (`posed` in
+      // MenScene.tsx), and trousers that nobody sees held it up for a second and more.
+      mesh.frustumCulled = gpuClass() === 'software' && !arm.some(Boolean)
       mesh.scale.setScalar(file.span)
       mesh.position.set(...file.low)
       mesh.castShadow = true
