@@ -123,6 +123,12 @@ class Conversation(unittest.TestCase):
         for words in ("Futbol o'ynaysanmi?", "Bolalar ko'chada o'ynab yuribdi", "Kecha to'yda raqsga tushdim", "O'ynab berma, kerak emas", "Oynang tozami?", "Raqsga tushishni yaxshi ko'raman"):
             self.assertEqual(self.does(["Belim og'riydi, bugun hech iloji yo'q."], words)[0], [])
 
+    def test_tells_swearing_from_animals(self):
+        for word in ["Itvachcha", "Sen jinnimisan", "Mol ekansan", "Eshaksan"]:
+            self.assertTrue(app.SWEARS.search(word), word)
+        for word in ["Itim bor", "Hayvonot bog'i", "Mol go'shti", "Bu it sanab bo'lmaydi"]:
+            self.assertFalse(app.SWEARS.search(word), word)
+
     def test_shows_a_finger_only_to_whoever_swears_and_not_every_time(self):
         cross = ["<sharp> Og'zingga qarab gapir, galvars! Kallangga urib qo'yganmi?"]
         swears = [self.does(cross, "Sen dalbayobsan, yo'qol")[0] for _ in range(60)]
