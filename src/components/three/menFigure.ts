@@ -150,7 +150,7 @@ const HAIR: Record<DeviceTier | 'sparse', { share: number; children: number; ben
 }
 
 /** The folds of three faces and the lines of a forehead side by side in one grey picture, and how much of each there is: none, until menLife.ts says. */
-export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: { value: new THREE.Vector4() } }
+export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: { value: new THREE.Vector4(0, 0, 0, 0) } }
 
 /** The skin of the lids as it is when they are shut, for most of it is folded away at rest; and how far they are, none until menLife.ts says. */
 export const LIDS = { lids: { value: null as THREE.Texture | null }, shut: { value: 0 } }

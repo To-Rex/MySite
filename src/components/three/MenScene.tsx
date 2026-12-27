@@ -8,7 +8,7 @@ import { dressedFirst, keptLook, onSitting } from '@/lib/look'
 import { menSpeechFile } from '@/lib/menFiles'
 import { chooseMen, menBase, menChoice, menFace, menSettled, onMenChoice, onMenSheet, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
-import { readyToTalk, voiceNow } from '@/lib/voice'
+import { canTalk, readyToTalk, voiceNow } from '@/lib/voice'
 import { EYES_AT, VISITOR, beginFigure, createFigure, type Figure } from './menFigure'
 import { ROOM, keepAdorned, sendAhead } from './menAdorn'
 import { createLife, type Life } from './menLife'
@@ -206,6 +206,8 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
         gl.compile(figure.root, camera, scene)
         await primed(gl, () => gone)
         if (!gone) setLife(next)
+        // Last of all, so that whoever looks for a moment before they press need not wait.
+        if (!posed && canTalk()) menSpeechFile().catch(() => {})
       })
       .catch((error: unknown) => console.warn(error))
     if (!posed)

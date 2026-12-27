@@ -71,7 +71,7 @@ export interface Touch {
 }
 
 /** What lies about, for the floor to have a shade under it: where, how wide, and how dark. */
-export const LYING = { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }
+export const LYING = { value: Array.from({ length: MOST }, () => new THREE.Vector4(0, 0, 0, 0)) }
 
 export function touching({ figure, adorned, stage, camera, orbit, onHold, changed }: Given): Touch {
   const skull = figure.skull()

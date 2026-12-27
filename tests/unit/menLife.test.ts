@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as THREE from 'three'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { FORWARD, LIDS, LOOKED_AT, createFigure, unpack, type Figure, type Tables } from '@/components/three/menFigure'
+import { FOLDS, FORWARD, LIDS, LOOKED_AT, createFigure, unpack, type Figure, type Tables } from '@/components/three/menFigure'
 import { HELD, createLife, type Life } from '@/components/three/menLife'
 import { MOVE } from '@/components/three/menMove'
 import { POSES } from '@/lib/lips'
@@ -17,6 +17,7 @@ vi.mock('@/lib/voice', async (actual) => ({ ...(await actual<object>()), voiceNo
 
 let figure: Figure
 let life: Life
+let folded: number[]
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(resolve(process.cwd(), `.${url}`))))
@@ -25,11 +26,16 @@ beforeAll(async () => {
   // Every chance falls in the middle: no glances aside, and a blink when one is due.
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
   figure = await createFigure('low', 1)
+  folded = FOLDS.folded.value.toArray()
   life = await createLife(figure)
 })
 afterAll(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+it('has no fold in its skin until there is a picture of them: one of nothing made it dark brown for as long as that took', () => {
+  expect(folded).toEqual([0, 0, 0, 0])
 })
 
 /** Somebody stands there for two seconds, and until a blink is over. */

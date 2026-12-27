@@ -87,7 +87,7 @@ export const menFoldsFile = () => later(foldsUrl)
 export const menLidsFile = () => later(lidsUrl)
 
 let speech: Promise<Blob> | undefined
-/** What the mouth does when it talks: asked for when a conversation begins, once, unless it does not come. */
+/** What the mouth does when it talks: asked for once, unless it does not come: when it has come to life, or a conversation begins sooner. */
 export const menSpeechFile = () =>
   (speech ??= send(speechUrl).catch((error: unknown) => {
     speech = undefined
