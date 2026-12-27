@@ -9,7 +9,7 @@ import { MenMoves } from '@/sections/MenMoves'
 /** The button for what the person of /men can be asked to do. */
 
 const { moves } = dictionaries.en.men
-const asked: (Act | null)[] = []
+const asked: (readonly Act[])[] = []
 const opened = vi.fn()
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
@@ -54,19 +54,19 @@ it('has everything there is to ask for, but not the finger, and goes out of the 
   press(moves.do.lazgi)
   // Within the press, or an iPhone lets nothing be heard of it.
   expect(opened).toHaveBeenCalledOnce()
-  expect(asked).toEqual(['clap', 'lazgi'])
+  expect(asked).toEqual([['clap'], ['lazgi']])
 })
 
 it('ends a dance while there is one, and has whoever sits stand up', () => {
   come()
   act(() => setDoing({ act: 'polka' }))
   press(moves.stop)
-  expect(asked).toEqual([null])
-  act(() => setDoing({ act: null, sits: true }))
+  expect(asked).toEqual([[]])
+  act(() => setDoing({ act: null, stands: 'sit' }))
   press(moves.name)
   expect(screen.queryByRole('button', { name: moves.do.sit })).toBeNull()
   press(moves.do.stand)
-  expect(asked).toEqual([null, 'stand'])
+  expect(asked).toEqual([[], ['stand']])
 })
 
 it('is put away by Escape, or by a press on anything else', () => {

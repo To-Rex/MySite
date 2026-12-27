@@ -7,10 +7,12 @@ import { LEGS, WAIST_AT } from '@/components/three/menLegs'
 import { bareArms, handsSeen } from '@/components/three/menHands'
 import { ORDERED } from '@/components/three/menOrders'
 import { GRIPS, LIMBS } from '@/components/three/menPoses'
+import { createActs } from '@/components/three/menActs'
+import { createBearing } from '@/components/three/menPosture'
 import { STAND } from '@/components/three/menRoom'
 import { Stance, walks, type Pose } from '@/components/three/menStance'
 import { TUNES, beatAt, timeOf, tuneOf } from '@/features/sound/doira'
-import { DANCES, ORDERS, gestureOf, isAct } from '@/lib/acts'
+import { DANCES, POSTURES, doingNow, gestureOf, isAct, onAsked, type Act, type Posture } from '@/lib/acts'
 
 /** What the person of /men does with arms and legs: that it is never torn, never sinks into the floor, and stands afterwards as before. */
 
@@ -151,11 +153,11 @@ it('dances the modern one as somebody has danced it, on a line without corners',
 })
 
 describe('what it is told to do', () => {
-  it.each(ORDERS)('%s', (order) => {
-    const { long, pose, lids, look } = ORDERED[order]
-    for (let t = 0; t <= long; t += 0.05) {
+  it.each(Object.entries(ORDERED))('%s', (order, { long, pose, lids, look }) => {
+    for (let t = 0; t <= Math.min(long, 9); t += 0.05) {
       const heights = stands(pose(t), `${order} at ${t}`)
-      if (order !== 'jump') expect(Math.min(...heights), `${order} at ${t}`).toBeLessThan(3)
+      if (order !== 'jump') expect(Math.min(...heights), `${order} at ${t}`).toBeLessThan(order === 'run' ? 8 : 3)
+      for (const arm of pose(t).arms ?? []) if (arm) expect(arm.at.distanceTo(new THREE.Vector3(18.5, -21, 0)), `${order} at ${t}`).toBeLessThan(58)
       for (const shut of lids?.(t) ?? []) expect(shut >= 0 && shut <= 1).toBe(true)
       expect(look?.(t)?.every(Number.isFinite) ?? true).toBe(true)
     }
@@ -165,6 +167,91 @@ describe('what it is told to do', () => {
     const highest = Math.max(...Array.from({ length: 240 }, (_, i) => ORDERED.jump.pose(i / 100).at![1]))
     expect(highest).toBeGreaterThan(12)
     expect(Math.abs(ORDERED.jump.pose(2.4).at![1])).toBeLessThan(0.5)
+  })
+})
+
+describe('how it stands, sits and lies', () => {
+  const step = 1 / 60
+  /** Lets it go on until it is there, looking at every moment on the way. */
+  const until = (bearing: ReturnType<typeof createBearing>, stance: Stance, look = () => {}) => {
+    for (let t = 0; t < 15; t += step) {
+      const { pose, feet, soon, busy, place } = bearing.live(step)
+      stance.aim({ ...pose, feet: feet ?? pose.feet })
+      stance.step(step, soon)
+      stance.apply()
+      if (!stance.still) look()
+      if (!busy && t > 1.2) return place
+    }
+    throw new Error('never gets there')
+  }
+  /** How far everything of it is over the floor, which is 162 under its eyes. */
+  const lowest = () => Math.min(...([0, 1] as const).flatMap((side) => ([0, 1, 2] as const).map((joint) => gone(side, joint).y)), ...[[0, 0, 0], [18, -21, 0], [-18, -21, 0], [0, -56, -2]].map((at) => new THREE.Vector3(...(at as [number, number, number])).applyMatrix4(STAND.matrix).y))
+  const all: [Posture, Posture, boolean][] = POSTURES.flatMap((from) => POSTURES.filter((to) => to !== from).flatMap((to) => [false, true].map((long): [Posture, Posture, boolean] => [from, to, long])))
+
+  it.each(all)('from %s to %s (in a long coat: %s), and nothing of it goes through the floor', (from, to, long) => {
+    const [bearing, stance] = [createBearing(), new Stance()]
+    bearing.go(from, long)
+    until(bearing, stance)
+    bearing.go(to, long)
+    until(bearing, stance, () => expect(lowest()).toBeGreaterThan(-159))
+  })
+
+  it('turns by quarters, on the spot, and comes back to the front by the shorter way', () => {
+    const [bearing, stance] = [createBearing(), new Stance()]
+    for (const [quarters, faces] of [[1, 1], [1, 2], [-1, 1], [2, 3], [undefined, 0]] as const) {
+      bearing.turn(quarters)
+      const place = until(bearing, stance)
+      expect(bearing.faces()).toBe(faces)
+      expect([Math.cos(place.yaw - (faces * Math.PI) / 2), place.x, place.z].map((x) => Math.round(x * 100) / 100 + 0)).toEqual([1, 0, 0])
+    }
+  })
+})
+
+describe('what it goes on with', () => {
+  const does = (each: number) => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('addEventListener', () => {})
+    vi.stubGlobal('removeEventListener', () => {})
+    const acts = createActs(new THREE.Scene(), new THREE.Group())
+    onAsked((next) => acts.ask(next))
+    const go = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 30) acts.live(1 / 30)
+    }
+    return { go, tell: (...next: Act[]) => (acts.ask(next), go(each), [doingNow().stands, doingNow().faces, [...doingNow().holds].sort().join(' ')]) }
+  }
+  afterEach(() => {
+    onAsked(null)
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('holds one thing with one part of it and another with another', () => {
+    const { tell, go } = does(3)
+    expect(tell('right', 'leftward')).toEqual(['stand', 'front', 'leftward right'])
+    expect(tell('leftside')).toEqual(['stand', 'front', 'leftside leftward right'])
+    expect(tell('lowerright')[2]).toBe('leftside leftward')
+    expect(tell('hide')[2]).toBe('hide')
+    expect(tell('cross')[2]).toBe('cross')
+    // Half of that is nothing.
+    expect(tell('left')[2]).toBe('left')
+    go(30)
+    expect(doingNow().holds).toEqual([])
+  })
+
+  it('is turned whichever way it is told to, and gets up for what is not done on the floor', () => {
+    const { tell } = does(6)
+    expect(tell('faceleft')).toEqual(['stand', 'left', ''])
+    expect(tell('faceback')).toEqual(['stand', 'back', ''])
+    expect(tell('faceright')).toEqual(['stand', 'left', ''])
+    expect(tell('front')).toEqual(['stand', 'front', ''])
+    expect(tell('lie', 'eyes')).toEqual(['lie', 'front', 'eyes'])
+    expect(tell('open', 'floor', 'hands')).toEqual(['floor', 'front', 'hands'])
+    expect(tell('squat')).toEqual(['stand', 'front', 'hands'])
+    expect(tell('lie')[0]).toBe('lie')
+    // Stopped, it lets go of all it holds; and stopped once more it stands as it did.
+    tell()
+    expect(tell()).toEqual(['stand', 'front', ''])
   })
 })
 

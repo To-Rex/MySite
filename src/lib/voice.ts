@@ -46,17 +46,18 @@ const SILENCE = [15_000, 30_000]
 /** What the server is told of the conversation so far: an hour of it. */
 const TURNS = 120
 
-type Turn = { who: 'user' | 'assistant'; text: string }
+/** `key` is on what the visitor said to have it obey, or to have it be as before: the server knows the words. */
+type Turn = { who: 'user' | 'assistant'; text: string; key?: true }
 /** How it is said, as the voice calls it. */
 export type Mood = 'warm' | 'cheerful' | 'joking' | 'serious' | 'irritated' | 'empathetic'
 /** `marked` is what is said with [laugh] and [sigh] where they are, `loud` whether it is whispered or shouted, and `do` what is done with it. */
-type Line = { heard?: string; say?: string; mood?: Mood; marked?: string; loud?: string; do?: string; pcm?: string; end?: true }
+type Line = { heard?: string; key?: boolean; say?: string; mood?: Mood; marked?: string; loud?: string; do?: string | string[]; pcm?: string; end?: true }
 /** A sentence, and where on the clock each piece of its sound is. */
 interface Sentence {
   text: string
   mood: Mood
   loud: Loud | null
-  does: Act | null
+  does: Act[]
   lips: Lips
   throat: Throat | null
   pieces: { at: number; from: number; long: number }[]
@@ -150,7 +151,7 @@ class Conversation {
     const found = this.find(this.heardAt() + 0.03)
     if (!found) return null
     const { sentence, seconds } = found
-    return { mouth: sentence.lips.at(seconds), loud: sentence.lips.loudness(seconds), ...sentence.lips.feeling(seconds), text: sentence.text, mood: sentence.mood, voice: sentence.loud, does: sentence.does !== null, asks: sentence.text.includes('?') }
+    return { mouth: sentence.lips.at(seconds), loud: sentence.lips.loudness(seconds), ...sentence.lips.feeling(seconds), text: sentence.text, mood: sentence.mood, voice: sentence.loud, does: sentence.does.length > 0, asks: sentence.text.includes('?') }
   }
 
   hears = () => this.listening.speaking
@@ -216,7 +217,10 @@ class Conversation {
     this.pending = sound && { sound, past }
     if (sound) tell({ state: 'thinking' })
     try {
-      const body = JSON.stringify({ ...(typeof what === 'string' ? { [what]: true } : { pcm: await packed(what, this.context.sampleRate) }), past: past.slice(-TURNS), moves: doingNow().able, sits: doingNow().sits, doing: doingNow().act, danced, looks: menChoice(), was: this.looked })
+      const { able: moves, act: doing, stands, faces, holds } = doingNow()
+      // Said once it obeys, said again it does as it likes.
+      const obeys = past.filter(({ key }) => key).length % 2 === 1
+      const body = JSON.stringify({ ...(typeof what === 'string' ? { [what]: true } : { pcm: await packed(what, this.context.sampleRate) }), past: past.slice(-TURNS).map(({ who, text }) => ({ who, text })), obeys, moves, doing, stands, faces, holds, danced, looks: menChoice(), was: this.looked })
       this.looked = menChoice()
       const post = () => fetch(`${site.voice}/talk`, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: asked.signal })
       // That a connection has gone stale, or the network has changed, shows when it is used: the second try gets a new one.
@@ -256,23 +260,24 @@ class Conversation {
     last.throat = null
   }
 
-  private take({ heard, say, mood = 'warm', marked, loud, do: does, pcm }: Line) {
+  private take({ heard, key, say, mood = 'warm', marked, loud, do: does, pcm }: Line) {
     if (heard) {
       this.alone = 0
-      this.past = [...this.past, { who: 'user', text: heard }]
+      this.past = [...this.past, { who: 'user', text: heard, ...(key && { key }) }]
       tell({ heard, said: '' })
     }
-    const act = isAct(does) ? does : null
-    if (isDance(act)) this.then = act
+    const all = [does ?? []].flat().filter(isAct)
+    const acts = all.filter((act) => !isDance(act))
+    this.then = all.find(isDance) ?? this.then
     if (say) {
       this.finish()
       const how = loud === 'whisper' || loud === 'shout' ? loud : null
-      this.sentences.push({ text: say, mood, loud: how, does: act, lips: new Lips(marked ?? say), throat: how && throatOf(how), pieces: [], told: false })
-    } else if (act && !isDance(act)) {
+      this.sentences.push({ text: say, mood, loud: how, does: acts, lips: new Lips(marked ?? say), throat: how && throatOf(how), pieces: [], told: false })
+    } else if (acts.length) {
       // Written after the last word: it goes with that.
       const last = this.sentences.at(-1)
-      if (last && !last.told) last.does ??= act
-      else askFor(act)
+      if (last && !last.told) last.does.push(...acts)
+      else askFor(...acts)
     }
     if (pcm) this.play(pcm)
   }
@@ -317,7 +322,7 @@ class Conversation {
       const last = this.past.at(-1)
       this.past = last?.who === 'assistant' ? [...this.past.slice(0, -1), { who: 'assistant', text: `${last.text} ${sentence.text}` }] : [...this.past, { who: 'assistant', text: sentence.text }]
       tell({ state: 'speaking', said: sentence.text })
-      if (sentence.does && !isDance(sentence.does)) askFor(sentence.does)
+      if (sentence.does.length) askFor(...sentence.does)
     }
     const speaks = this.asked || this.next > at
     // Nobody dances and talks.
@@ -398,7 +403,7 @@ export const canTalk = () => (navigator.mediaDevices as MediaDevices | undefined
 
 export function startTalk() {
   if (now) return
-  if (isDance(doingNow().act)) askFor(null)
+  if (isDance(doingNow().act)) askFor()
   tell({ ...NOTHING, state: 'calling' })
   now = new Conversation()
   void now.begin()

@@ -52,6 +52,9 @@ The dance of today is from the motion annotations of AIST++ by Google LLC (https
 under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): 32 beats of the sequence gLH_sFM_cAll_d17_mLH4_ch12. Changed:
 only how its joints turn was taken, smoothed and put on other bones. No film and no music of it is used.
 
+The tune of the Andijon polka is by Orif garmon (Orifjon Toshmatov) of Andijon. The tune of the lazgi is a folk tune of Khorezm.
+Both were set anew for this page and are played by its own instruments, made in code; no recording is used.
+
 ------------------------------------------------------------------------------
 
 The voice is synthetic and not that of the person shown: voice "m1" of Gapiring by Gapi (https://gapi.uz), an adaptation of

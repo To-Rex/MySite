@@ -96,7 +96,7 @@ export function armShade(move?: object): THREE.MeshDepthMaterial {
     Object.assign(shader.uniforms, ARMS, LEGS, TROUSERS, move)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${ARMS_GLSL + LEGS_GLSL}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal = vec3(0.0, 0.0, 1.0);\n${REACHED}\n${THERE}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal = normal;\n${REACHED}\n${THERE}`)
   }
   return material
 }

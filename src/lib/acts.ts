@@ -11,7 +11,12 @@ export const DANCES = ['lazgi', 'polka', 'modern'] as const
 /** What there is a button for besides. */
 export const TRICKS = ['turn', 'sit', 'tea', 'heart', 'wave', 'thumb', 'clap'] as const
 /** What it does with its body when somebody tells it to and it wants to (three/menOrders.ts), as `ORDERS` in server/voice/app.py has it. */
-export const ORDERS = ['right', 'left', 'hands', 'lower', 'nod', 'shake', 'eyes', 'wink', 'nose', 'ear', 'head', 'one', 'two', 'three', 'four', 'five', 'fist', 'cross', 'hips', 'behind', 'bow', 'squat', 'jump', 'leg', 'walk', 'salute', 'flex', 'back', 'tongue', 'mouth', 'smile', 'up', 'down', 'leftward', 'rightward'] as const
+export const ORDERS = [
+  'right', 'left', 'hands', 'rightside', 'leftside', 'wide', 'rightforth', 'leftforth', 'forth', 'lower', 'lowerright', 'lowerleft', 'hips', 'behind', 'cross', 'nose', 'ear', 'head', 'hide', 'chin', 'belly', 'salute', 'flex',
+  'one', 'two', 'three', 'four', 'five', 'fist',
+  'nod', 'shake', 'up', 'down', 'leftward', 'rightward', 'lookback', 'tiltleft', 'tiltright', 'eyes', 'open', 'wink', 'tongue', 'mouth', 'smile',
+  'faceleft', 'faceright', 'faceback', 'front', 'back', 'lie', 'floor', 'kneel', 'bow', 'bend', 'squat', 'jump', 'leg', 'rightleg', 'walk', 'run',
+] as const
 export const ACTS = [...DANCES, ...TRICKS, 'stand', 'shrug', 'point', 'away', 'forehead', 'finger', 'watch', 'stretch', 'shift', ...ORDERS] as const
 export type Order = (typeof ORDERS)[number]
 export type Dance = (typeof DANCES)[number]
@@ -19,18 +24,27 @@ export type Act = (typeof ACTS)[number]
 export const isAct = (it: unknown): it is Act => (ACTS as readonly unknown[]).includes(it)
 export const isDance = (it: unknown): it is Dance => (DANCES as readonly unknown[]).includes(it)
 
-/** Whether it can do anything at all, what is being done, and whether it sits. */
+/** How it is when it does nothing: on its feet, on a stool, or on the floor in one of three ways. */
+export const POSTURES = ['stand', 'sit', 'floor', 'kneel', 'lie'] as const
+export type Posture = (typeof POSTURES)[number]
+/** Which way it is turned, by quarters to its own left. */
+export const FACINGS = ['front', 'left', 'back', 'right'] as const
+
+/** Whether it can do anything at all, what is being done, how it stands, which way it is turned, and what it goes on holding since it was told to. */
 interface Doing {
   able: boolean
   act: Act | null
-  sits: boolean
+  stands: Posture
+  faces: (typeof FACINGS)[number]
+  holds: readonly Act[]
 }
-let doing: Doing = { able: false, act: null, sits: false }
+const NOTHING: Omit<Doing, 'able'> = { act: null, stands: 'stand', faces: 'front', holds: [] }
+let doing: Doing = { able: false, ...NOTHING }
 const listeners = new Set<() => void>()
 export const doingNow = () => doing
 export function setDoing(change: Partial<Doing>) {
   const next = { ...doing, ...change }
-  if (next.able === doing.able && next.act === doing.act && next.sits === doing.sits) return
+  if ((Object.keys(next) as (keyof Doing)[]).every((key) => String(next[key]) === String(doing[key]))) return
   doing = next
   listeners.forEach((tell) => tell())
 }
@@ -41,14 +55,14 @@ export function onDoing(listener: () => void) {
 export const useDoing = () => useSyncExternalStore(onDoing, doingNow)
 
 /** Whoever does it, once there is somebody. */
-let does: ((act: Act | null) => void) | null = null
+let does: ((acts: readonly Act[]) => void) | null = null
 export function onAsked(next: typeof does) {
   does = next
-  setDoing({ able: next !== null, ...(!next && { act: null, sits: false }) })
+  setDoing({ able: next !== null, ...(!next && NOTHING) })
 }
-/** Asks for something to be done, or for whatever is being done to stop. Says whether there is anybody to. */
-export function askFor(act: Act | null): boolean {
-  does?.(act)
+/** Asks for that to be done, one after another where it cannot be done at once; or with nothing, for whatever is being done to stop. Says whether there is anybody to. */
+export function askFor(...acts: Act[]): boolean {
+  does?.(acts)
   return does !== null
 }
 

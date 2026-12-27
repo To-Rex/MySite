@@ -66,6 +66,13 @@ const HANGS = flat(HANGING)
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const turned = (tell: ArrayLike<number>, at: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(tell[at]!, tell[at + 1]!, -tell[at + 2]!, 'YXZ'))
 
+/** Where the chest is in the room: turned about the waist, which has gone somewhere. */
+export function chestAt(at: ArrayLike<number>, chest: THREE.Quaternion, into = new THREE.Matrix4()): THREE.Matrix4 {
+  return into.compose(v(at[0], at[1], at[2]).add(WAIST_AT).sub(WAIST_AT.clone().applyQuaternion(chest)), chest, v(1, 1, 1))
+}
+/** A place in the room as the chest of somebody has it who is held like that. */
+export const inChest = ({ at = [0, 0, 0], hips = [0, 0, 0], chest = hips }: Pose, [x, y, z]: Three): Three => v(x, y, z).applyMatrix4(chestAt(at, turned(chest, 0)).invert()).toArray()
+
 export class Stance {
   private readonly is = new Float64Array(SIZE)
   private readonly speed = new Float64Array(SIZE)
@@ -177,8 +184,7 @@ export class Stance {
     } else {
       const shiver = is[SHAKES + 2]! * 0.07 * Math.sin(this.lived * 38)
       const [hips, chest] = [turned(is, 3), turned([is[6]!, is[7]! + shiver, is[8]! + 0.25 * shiver], 0)]
-      const waist = v(is[0], is[1], is[2]).add(WAIST_AT)
-      STAND.matrix.compose(waist.clone().sub(WAIST_AT.clone().applyQuaternion(chest)), chest, v(1, 1, 1))
+      chestAt(is, chest, STAND.matrix)
       const feet = [0, 1].map((side): Foot => {
         const o = FEET + side * 6
         // A foot that goes somewhere is lifted, whether or not anybody has thought of it.

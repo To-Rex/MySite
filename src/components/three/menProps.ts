@@ -4,9 +4,6 @@ import { GROUND } from './menWear'
 
 /** What the person of `/men` needs for what it does: a stool to sit on, and a bowl of tea. */
 
-/** The seat, over the floor; and where its middle is. */
-const SEAT = { high: 45, at: [0, -31] } as const
-
 function turnedWood(rows: readonly (readonly [number, number])[], around: number) {
   return new THREE.LatheGeometry(rows.map(([r, y]) => new THREE.Vector2(r, y)), around)
 }
@@ -87,7 +84,8 @@ function bowl(): THREE.Group {
 }
 
 interface Needs {
-  sits: boolean
+  /** Where the stool is, while somebody wants it. */
+  stool: { x: number; z: number; yaw: number } | null
   tea: boolean
   /** What the right arm does, told as the left one has it. */
   limb: Limb | null
@@ -109,17 +107,22 @@ export function createProps(scene: THREE.Scene, figure: THREE.Object3D) {
     })
   const [way, back] = [new THREE.Vector3(), new THREE.Vector3()]
   return {
-    live: (dt: number, { sits, tea, limb }: Needs) => {
+    live: (dt: number, { stool: at, tea, limb }: Needs) => {
       ones.forEach((one, i) => {
-        const wanted = i ? tea && (limb?.much ?? 0) > 0.4 : sits
+        const wanted = i ? tea && (limb?.much ?? 0) > 0.4 : at !== null
         one.much = THREE.MathUtils.clamp(one.much + (wanted ? dt * 5 : -dt * (i ? 5 : 1.6)), 0, 1)
         if (!one.much) return void (one.made && one.under.remove(one.made))
         const made = (one.made ??= one.make())
         if (!made.parent) one.under.add(made)
         const size = THREE.MathUtils.smoothstep(one.much, 0, 1)
         made.scale.setScalar(Math.max(0.001, size))
-        if (!i) made.position.set(SEAT.at[0], GROUND.y, SEAT.at[1])
-        else if (limb) {
+        if (!i) {
+          made.position.setY(GROUND.y)
+          if (at) {
+            made.position.set(at.x, GROUND.y, at.z)
+            made.rotation.y = at.yaw
+          }
+        } else if (limb) {
           // In the hollow of the right hand, and upright until it is at the mouth.
           way.copy(limb.way).normalize()
           back.copy(limb.back).normalize()

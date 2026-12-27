@@ -49,6 +49,8 @@ export const LEGS_GLSL = /* glsl */ `
     // What hangs before a leg lies on it when that is a lap, and presses flat what is under it.
     // By as much for all that lies one on another, and the lining by more, or it comes through.
     float over = max(0.0, p.z - legAt[k].z), press = skirt > 0.5 ? min(4.2, 0.6 * over) + 1.3 * smoothstep(0.0, 0.5, -n.z) * step(0.1, over) : skirt < -0.5 ? 0.6 * over : 0.0;
+    // And what hangs behind it is pressed against it from below by the seat, the heels or the floor.
+    if (skirt > 0.5) press -= 0.6 * max(0.0, legAt[k].z - p.z - 12.0);
     p.z -= press * thigh.x * min(1.0, length(legSpin[k]) / 1.4);
     if (skirt < 0.5) bend(p, n, legAt[k + 2], legTurn[k + 2], legSpin[k + 2], foot.x, vec3(0.0, foot.y, 0.0));
     float loose = 1.0 - 0.45 * max(skirt, 0.0);
@@ -71,8 +73,14 @@ export const LEGS_GLSL = /* glsl */ `
 
 /** The shade under each shoe, for the floor: where, which way it points, and how dark. */
 export const SHOES = { value: [new THREE.Vector4(17.5, 4, 0, 1), new THREE.Vector4(-17.5, 4, 0, 1)] }
+/** And under the body: from below its waist to below its chest, and from 0 to 1 how near it is to the floor. */
+export const UNDER = { from: { value: new THREE.Vector4() }, low: { value: 0 } }
 /** As it is when the legs do nothing. */
-export const standsStill = () => SHOES.value.forEach((shoe, side) => shoe.set(side ? -17.5 : 17.5, 4, 0, 1))
+export const standsStill = () => {
+  SHOES.value.forEach((shoe, side) => shoe.set(side ? -17.5 : 17.5, 4, 0, 1))
+  UNDER.from.value.setScalar(0)
+  UNDER.low.value = 0
+}
 
 /** A foot: how far it has gone from where it stands at rest, in the room; how it is turned about the upright; how far the heel is up, or with a minus the toes. Radians. */
 export interface Foot {
@@ -110,10 +118,14 @@ const basis = (along: THREE.Vector3, ahead: THREE.Vector3) => {
  */
 export function stand(stand: THREE.Matrix4, hips: THREE.Quaternion, feet: readonly [Foot, Foot]): void {
   const back = stand.clone().invert()
+  const [waist, chest] = [WAIST_AT.clone().applyMatrix4(stand), v(0, -22, -2).applyMatrix4(stand)]
+  UNDER.from.value.set(waist.x, waist.z - WAIST_AT.z, chest.x, chest.z - WAIST_AT.z)
+  UNDER.low.value = 1 - THREE.MathUtils.smoothstep(waist.y, -140, -95)
   const turned = new THREE.Quaternion().setFromRotationMatrix(back)
   LEGS.hipsTurn.value.copy(hips)
   spinOf(LEGS.hipsTurn.value, LEGS.hipsSpin.value)
   const unhipped = hips.clone().invert()
+  const lap = v(0, 0, 1).applyQuaternion(hips).transformDirection(stand).y
   feet.forEach((foot, side) => {
     const k = side ? -1 : 1
     const [hip0, knee0, ankle0] = LEGS.legAt.value.slice(side * 3, side * 3 + 3) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
@@ -130,8 +142,8 @@ export function stand(stand: THREE.Matrix4, hips: THREE.Quaternion, feet: readon
     const [a, b] = [knee0.distanceTo(hip0), ankle0.distanceTo(knee0)]
     const far = THREE.MathUtils.clamp(to.length(), 24, a + b - 0.02)
     const along = to.normalize()
-    // The knee goes where the toes point.
-    const ahead = v(Math.sin(foot.out * k), 0, Math.cos(foot.out)).applyQuaternion(heading).applyQuaternion(turned).applyQuaternion(unhipped)
+    // The knee goes where the toes point, and up if its lap does.
+    const ahead = v(Math.sin(foot.out * k), 0, Math.cos(foot.out)).applyQuaternion(heading).add(v(0, 3 * Math.max(0, lap), 0)).applyQuaternion(turned).applyQuaternion(unhipped)
     const share = (a * a + far * far - b * b) / (2 * a * far)
     const forward = ahead.clone().addScaledVector(along, -ahead.dot(along)).normalize()
     const knee = along.clone().multiplyScalar(a * share).addScaledVector(forward, a * Math.sqrt(Math.max(0, 1 - share * share)))

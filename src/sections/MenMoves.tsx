@@ -26,7 +26,7 @@ const Icon = ({ d, fill = 'none' }: { d: string; fill?: string }) => (
 /** What it can be asked to do with arms and legs, behind one button, which ends a dance while there is one (README → The /men page → Moving). */
 export function MenMoves() {
   const { t } = useI18n()
-  const { able, act, sits } = useDoing()
+  const { able, act, stands } = useDoing()
   const [open, setOpen] = useState(false)
   const all = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -62,14 +62,14 @@ export function MenMoves() {
   }
   return (
     <div ref={all} className="men-moves">
-      <button ref={button} type="button" onClick={() => (dances ? askFor(null) : setOpen(!open))} aria-expanded={dances ? undefined : open} aria-controls={open ? panel : undefined} title={label} data-cursor="link" className="men-moves-button">
+      <button ref={button} type="button" onClick={() => (dances ? askFor() : setOpen(!open))} aria-expanded={dances ? undefined : open} aria-controls={open ? panel : undefined} title={label} data-cursor="link" className="men-moves-button">
         {dances ? <Icon d="M8 8h8v8H8Z" fill="currentColor" /> : <Icon d={DRAWN.lazgi} />}
         <span>{label}</span>
       </button>
       {open && !dances && (
         <div id={panel} role="group" aria-label={moves.name} className="men-moves-all shadow-float">
           {[...DANCES, ...TRICKS].map((move) => {
-            const now = move === 'sit' && sits ? 'stand' : move
+            const now = move === 'sit' && stands !== 'stand' ? 'stand' : move
             return (
               <button key={move} type="button" onClick={() => press(now)} data-cursor="link">
                 <Icon d={DRAWN[now]} />

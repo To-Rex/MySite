@@ -18,7 +18,7 @@ import { FILL, KEY, RIM, carried } from './menLight'
 import { MOVE } from './menMove'
 import { WAIST_AT } from './menLegs'
 import { STAND, asSeen, roomed } from './menRoom'
-import { SHOES } from './menLegs'
+import { SHOES, UNDER } from './menLegs'
 import type { Acts } from './menActs'
 import { LYING, touching, type Touch } from './menTouch'
 import { GROUND, keepDressed, type Neck } from './menWear'
@@ -57,8 +57,8 @@ type Size = { width: number; height: number }
 type View = { distance: number; level: number }
 /** Where it is seen from: what a visitor chooses, and what it steps back for when its hands talk. */
 type Place = MenChoice['view'] | 'talk' | 'dance'
-/** And for what is done in the middle of a conversation, under the words: with an arm over the head, and with all of it. */
-type Under = 'high' | 'all'
+/** And for what is done in the middle of a conversation, under the words: with an arm over the head, with all of it, with its arms out, on the floor, and with all of it that can be stretched out. */
+type Under = 'high' | 'all' | 'broad' | 'floor' | 'kneel' | 'lie' | 'spread'
 type Room = typeof ROOM & { sheet: number }
 type Frames = { lift: number; views: Record<Place | Under, View> }
 
@@ -74,6 +74,8 @@ const OVER = 0.35
 const SAYS = 72
 /** So high over the middle of the head a hand gets, in centimetres. */
 const REACH = 48
+/** In a wide window the words are on one side and what there is to choose on the other, up to so many pixels in from it. */
+const SIDE = 400
 const sheetNow = () => finite(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet')), 113)
 
 /**
@@ -83,29 +85,38 @@ const sheetNow = () => finite(parseFloat(getComputedStyle(document.documentEleme
  */
 function framesFor({ width, height }: Size, { up, down, sheet }: Room): Frames {
   if (width > height) {
-    const under = (top: number, down: number): View => {
-      const seen = (top - down) / (1 - SAYS / height)
-      return { distance: seen / SEEN, level: top - seen * (0.5 - SAYS / height) }
+    const strip = Math.max(width * 0.36, width - 2 * SIDE)
+    const under = (top: number, down: number, across = 0): View => {
+      const seen = Math.max((top - down) / (1 - SAYS / height), (across * height) / strip)
+      return { distance: seen / SEEN, level: (top + down) / 2 + (seen * SAYS) / height / 2 }
     }
     // As much is seen over the head as a hat needs, but for the highest, for which one steps back.
-    return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / HATTED_UP), level: 0 }, talk: { distance: 98, level: -14 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, dance: { distance: 345, level: WAIST + 16 }, far: { distance: 1000, level: WAIST }, high: under(REACH, -76), all: under(up, -172) } }
+    return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / HATTED_UP), level: 0 }, talk: { distance: 98, level: -14 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, dance: { distance: 345, level: WAIST + 16 }, far: { distance: 1000, level: WAIST }, high: under(REACH, -76), all: under(up, -172), broad: under(up, -100, 196), spread: under(REACH, -172, 196), ...onFloor(under) } }
   }
   const free = height - TOP - sheet
   // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the sheet.
   const near = Math.min(width / 28.7, (free - NECK) / (up + down), height / SEEN / DISTANCE)
   const over = OVER * Math.max(0, free - NECK - (up + down) * near)
   /** The person down to there, all of it over the sheet and from the top, or from that far under it. */
-  const to = (cm: number, under = 0, top = up): View => {
-    const scale = Math.max(100, free - under) / (top + cm)
-    return { distance: height / SEEN / scale, level: top - (up * near + over - under) / scale }
+  const to = (cm: number, under = 0, top = up, across = 0): View => {
+    const [room, most] = [Math.max(100, free - under), across ? width / across : Infinity]
+    const scale = Math.min(room / (top + cm), most)
+    // What is as wide as the window has room over it and under it, and is in the middle of that.
+    return { distance: height / SEEN / scale, level: top - (up * near + over - under) / scale + (room / scale - top - cm) / 2 }
   }
   const whole = to(166)
   // With its arms stretched out, or over its head, and its feet over the buttons there.
   const wide = Math.max(184 / width, 218 / Math.max(100, free - 58)) * height
   // And with its hands before it, and its face under what it says.
   const talk = Math.max(50, 60 * (Math.max(100, free - SAYS) / width) - up)
-  return { lift: height / 2 - TOP - over - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, talk: to(talk, SAYS), waist: to(98), whole, dance: { distance: wide / SEEN, level: 52 - (height / 2 - TOP) * (wide / height) + (height / 2 - TOP - over - up * near) * (wide / height) }, far: { ...whole, distance: 1000 }, high: to(98, SAYS, REACH), all: to(180, SAYS) } }
+  return { lift: height / 2 - TOP - over - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, talk: to(talk, SAYS), waist: to(98), whole, dance: { distance: wide / SEEN, level: 52 - (height / 2 - TOP) * (wide / height) + (height / 2 - TOP - over - up * near) * (wide / height) }, far: { ...whole, distance: 1000 }, high: to(98, SAYS, REACH), all: to(180, SAYS), broad: to(100, SAYS, up, 184), spread: to(180, SAYS, REACH, 184), ...onFloor((top, down, across) => to(-down, SAYS, top, across)) } }
 }
+
+/** On the floor it is seen from so high up, as a part of the way from upright to straight down; and so much of it. */
+const STEEP = { floor: 0.17, kneel: 0.07, lie: 0.32 } as const
+/** How it is looked at otherwise. */
+const UPRIGHT = new THREE.Spherical().setFromVector3(VISITOR.clone().sub(new THREE.Vector3(0, 0, 1))).phi
+const onFloor = (seen: (top: number, down: number, across: number) => View) => ({ floor: seen(-54, -172, 112), kneel: seen(-18, -172, 96), lie: seen(-92, -186, 212) })
 
 /** The same between the views, where a wheel or two fingers have taken it. */
 function levelAt(distance: number, { near, talk, waist, whole, dance }: Record<Place, View>) {
@@ -169,10 +180,27 @@ const ON_SCREEN = new THREE.Vector2()
 const POKE = new THREE.Raycaster()
 
 /** What is done with all of it. */
-const WHOLE: ReadonlySet<Act> = new Set<Act>(['turn', 'sit', 'stand', 'bow', 'squat', 'jump', 'leg', 'walk', 'back'])
+const WHOLE: ReadonlySet<Act> = new Set<Act>(['turn', 'sit', 'stand', 'faceleft', 'faceright', 'faceback', 'front', 'bow', 'bend', 'squat', 'jump', 'leg', 'rightleg', 'walk', 'run', 'back'])
 /** And with arms that need more room than words do. */
-const HIGH: ReadonlySet<Act> = new Set<Act>(['right', 'left', 'hands', 'hips', 'behind', 'flex', 'salute'])
+const HIGH: ReadonlySet<Act> = new Set<Act>(['right', 'left', 'hands', 'rightforth', 'leftforth', 'forth', 'hips', 'behind', 'flex', 'salute'])
+const BENEATH: ReadonlySet<string> = new Set<Under>(['high', 'all', 'broad', 'spread', 'floor', 'kneel', 'lie'])
+const BROAD: ReadonlySet<Act> = new Set<Act>(['wide', 'rightside', 'leftside'])
+/** From where that is seen best, if it asks for more than a talk does. */
+function showing(talks: boolean): Place | Under | null {
+  const { act, stands, faces, holds } = doingNow()
+  if (act && isDance(act)) return 'dance'
+  const all = act ? [act, ...holds] : holds
+  const [broad, high] = [BROAD, HIGH].map((those) => all.some((one) => those.has(one)))
+  if (stands === 'lie') return stands
+  if (stands === 'floor' || stands === 'kneel') return broad ? 'spread' : !high ? stands : stands === 'floor' ? 'kneel' : 'all'
+  if (all.some((one) => WHOLE.has(one)) || (faces !== 'front' && !talks)) return broad || high ? 'spread' : talks ? 'all' : 'whole'
+  if (broad) return 'broad'
+  if (high) return 'high'
+  return talks || (act && act !== 'shift') ? 'talk' : null
+}
 const STAND_AT = new THREE.Vector3()
+/** Halfway along whoever lies. */
+const MIDDLE_AT = WAIST_AT.clone().setY(-64)
 
 /** Every lamp's shadow at once. */
 const ALL = Infinity
@@ -260,7 +288,7 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
   }, [life, posed, get])
   const touch = useRef<Touch | null>(null)
   /** Whether the lamps' shadows are of all of the person. */
-  const whole = useRef(false)
+  const whole = useRef({ far: false, wide: 58 })
   // What is worn comes after the face: the top of the jumper is there from the start, and all of it takes that one's place.
   useEffect(() => {
     if (!figure || !worn) return
@@ -308,16 +336,16 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
       await menSettled()
       // Whoever dances or sits stands up for it, and lets the arms hang.
       if (!STAND.still) {
-        acts.current?.ask(null)
-        acts.current?.ask(null)
-        for (let i = 0; i < 40 && !STAND.still; i++) await new Promise((done) => setTimeout(done, 100))
+        acts.current?.ask([])
+        acts.current?.ask([])
+        for (let i = 0; i < 80 && !STAND.still; i++) await new Promise((done) => setTimeout(done, 100))
         await new Promise((done) => setTimeout(done, 600))
       }
       const hands = touch.current!
       const { up, down: chin } = ROOM
       const done = await hands.keep()
       const [wide, tall] = await photograph(get(), life?.pose)
-      whole.current = false
+      whole.current.far = false
       posedFor.current = null
       SHADOWS.due = ALL
       get().invalidate()
@@ -338,7 +366,7 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
           coming = undefined
         },
       ))
-    onAsked((act: Act | null) => void learn().then(() => acts.current?.ask(act)))
+    onAsked((all: readonly Act[]) => void learn().then(() => acts.current?.ask(all)))
     const soon = window.setTimeout(learn, 12_000)
     const deaf = onVoice(() => void (voiceNow().state !== 'off' && learn()))
     return () => {
@@ -377,9 +405,11 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
     const lamps = shading(scene)
     // From near the shadows are the head's and the shoulders'; from farther they are all of the person's, and coarser.
     const far = camera.position.length() > 110
-    if (far !== whole.current) {
-      whole.current = far
-      lamps.forEach((lamp) => reach(lamp, far))
+    // On the floor it is as long as it was high.
+    const wide = doingNow().stands === 'lie' ? 110 : 58
+    if (far !== whole.current.far || wide !== whole.current.wide) {
+      whole.current = { far, wide }
+      lamps.forEach((lamp) => reach(lamp, far, wide))
       SHADOWS.due = ALL
     }
     // The frame after a choice, for by then the camera is where the choice sends it, and is looked at there.
@@ -450,13 +480,13 @@ const SHADE = {
 }
 
 /** How much of the person a lamp's shadow takes in. */
-function reach(lamp: THREE.DirectionalLight, whole: boolean) {
+function reach(lamp: THREE.DirectionalLight, whole: boolean, wide = 58) {
   const { camera } = lamp.shadow
   const middle = whole ? WAIST : 0
   lamp.position.setY(lamp.position.y - lamp.target.position.y + middle)
   lamp.target.position.setY(middle)
   lamp.target.updateMatrixWorld()
-  Object.assign(camera, whole ? { left: -58, right: 58, top: 100, bottom: -100, near: -160, far: 330 } : { left: -24, right: 24, top: 20, bottom: -28, near: 20, far: 110 })
+  Object.assign(camera, whole ? { left: -wide, right: wide, top: 100, bottom: -100, near: -160, far: 330 } : { left: -24, right: 24, top: 20, bottom: -28, near: 20, far: 110 })
   camera.updateProjectionMatrix()
   lamp.shadow.radius = whole ? 2 : 5
   lamp.shadow.normalBias = whole ? 0.25 : 0.1
@@ -470,18 +500,22 @@ function Floor() {
     made.onBeforeCompile = (shader) => {
       shader.uniforms.lying = LYING
       shader.uniforms.shoe = SHOES
+      shader.uniforms.under = UNDER.from
+      shader.uniforms.low = UNDER.low
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = vec2(position.x, -position.y);')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vOn;\nuniform vec4 lying[3], shoe[2];')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vOn;\nuniform vec4 lying[3], shoe[2], under;\nuniform float low;')
         .replace(
           'gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );',
           /* glsl */ `
           float shoes = 0.0;
           for (int i = 0; i < 2; i++) { vec2 off = vOn - shoe[i].xy, on = vec2(cos(shoe[i].z), sin(shoe[i].z)), from = vec2(off.x * on.x - off.y * on.y, off.x * on.y + off.y * on.x) / vec2(9.0, 17.0); shoes += shoe[i].w * exp(-dot(from, from)); }
-          float body = exp(-dot(vOn, vOn) / 2600.0);
+          vec2 along = under.zw - under.xy, off = vOn - under.xy;
+          off -= along * clamp(dot(off, along) / max(dot(along, along), 1e-4), 0.0, 1.0);
+          float body = exp(-dot(off, off) / mix(2600.0, 520.0, low));
           float rest = 1.0;
           for (int i = 0; i < 3; i++) { vec2 from = (vOn - lying[i].xy) / lying[i].z; rest *= 1.0 - (lying[i].w > 0.0 ? lying[i].w * exp(-dot(from, from)) : 0.0); }
-          float shade = 1.0 - rest * (1.0 - 0.62 * min(1.0, shoes)) * (1.0 - 0.3 * body) * (1.0 - 0.14 * (1.0 - getShadowMask()) * smoothstep(150.0, 10.0, length(vOn)));
+          float shade = 1.0 - rest * (1.0 - 0.62 * min(1.0, shoes)) * (1.0 - mix(0.3, 0.6, low) * body) * (1.0 - 0.14 * (1.0 - getShadowMask()) * smoothstep(150.0, 10.0, length(vOn)));
           gl_FragColor = vec4(vec3(0.0), shade);`,
         )
     }
@@ -530,6 +564,8 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
   /** What it stands back for meanwhile, if whoever looks has not gone where they like since: its hands, or all of it. And how far down it has sat. */
   const steps = useRef<{ for: Place | Under | null; left: boolean; since: number }>({ for: null, left: false, since: 0 })
   const sunk = useRef(new THREE.Vector3())
+  /** For how many seconds yet it goes up or down to where that is seen from. */
+  const tips = useRef(0)
   const [lay, standAt] = useMemo(() => {
     const lay = () => {
       const { lift, views } = (frames.current = framesFor({ width, height }, room.current))
@@ -594,13 +630,13 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
     if (!orbit) return
     const delta = finite(Math.min(raw, 0.25), 0)
     const stood = steps.current
-    const { act, sits } = doingNow()
+    const { stands } = doingNow()
     // Where it does nothing there is nothing to step back for.
-    const talks = voiceNow().state !== 'off'
-    const shows: Place | Under | null = posed ? null : act && isDance(act) ? 'dance' : act && HIGH.has(act) ? 'high' : act && WHOLE.has(act) ? (talks ? 'all' : 'whole') : talks || (act && act !== 'shift') ? 'talk' : null
+    const shows = posed ? null : showing(voiceNow().state !== 'off')
     // Back again only a moment after, for one thing often follows another.
     stood.since = shows === stood.for ? 0 : stood.since + delta
     if (shows && (!stood.for || shows !== 'talk') ? shows !== stood.for : stood.since > 1) {
+      if ([stood.for, shows].some((one) => one && one in STEEP)) tips.current = 3
       Object.assign(stood, { for: shows, left: false, since: 0 })
       const { views } = frames.current
       const own = views[view.current].distance
@@ -608,16 +644,19 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
       going.current = shows ? Math.max(own, views[shows].distance) : own
     }
     // Whoever sits is looked at lower down, and a dancer is followed from side to side.
-    const down = STAND_AT.copy(WAIST_AT).applyMatrix4(STAND.matrix).sub(WAIST_AT)
+    const down = STAND_AT.copy(stands === 'lie' ? MIDDLE_AT : WAIST_AT).applyMatrix4(STAND.matrix).sub(WAIST_AT)
     if (stood.for === 'dance') down.set(down.x, 0, 0)
-    else if (stood.for === 'high' || stood.for === 'all') {
+    else if (stood.for && BENEATH.has(stood.for)) {
       // These two are looked at higher up than the others are from there, unless somebody stands farther off already.
       const { views } = frames.current
       const { distance, level } = views[stood.for]
-      down.set(0, views[view.current].distance > distance ? 0 : level - levelAt(distance, views), 0)
-    } else if (!sits || stood.for === 'whole') down.setScalar(0)
+      const own = views[view.current].distance
+      // No lower than it is far enough off for: the head stays in the picture on the way.
+      const gone = going.current === null ? 1 : THREE.MathUtils.clamp((camera.position.distanceTo(orbit.target) - own) / (distance - own), 0, 1)
+      down.set(stands === 'lie' ? down.x : 0, own > distance ? 0 : (level - levelAt(distance, views)) * finite(gone, 1), stands === 'lie' ? down.z : 0)
+    } else if (stands !== 'sit' || stood.for === 'whole') down.setScalar(0)
     const { x: aside, y: was } = sunk.current
-    sunk.current.lerp(down, 1 - Math.exp(-3 * delta))
+    sunk.current.lerp(down, 1 - Math.exp((stood.for ? -3 : -6) * delta))
     const sinks = Math.abs(sunk.current.y - was) + Math.abs(sunk.current.x - aside) > 0.004
     const has = room.current
     if (has.up !== ROOM.up || has.down !== ROOM.down || has.sheet !== sheet.current) {
@@ -639,6 +678,11 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
       standAt(there ? going.current : distance)
       if (there) going.current = null
     } else if (sinks || Math.abs(orbit.target.y - sunk.current.y - levelAt(at, views)) > 0.01) standAt(at)
+    // Whoever lies is looked down at, for as long as it takes to step there, and then turned as anybody likes.
+    if ((tips.current -= delta) > 0) {
+      const steep = UPRIGHT * (1 - (stood.for && stood.for in STEEP ? STEEP[stood.for as keyof typeof STEEP] : 0))
+      orbit.setPolarAngle(orbit.getPolarAngle() + (steep - orbit.getPolarAngle()) * (1 - Math.exp(-3 * delta)))
+    }
     // Never from under the floor.
     orbit.maxPolarAngle = Math.min(Math.PI * 0.6, Math.acos(Math.max(-1, (GROUND.y + 6 - orbit.target.y) / at)))
     if (still || !shown) return
