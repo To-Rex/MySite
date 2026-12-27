@@ -15,11 +15,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # The browser tests alone are up to twenty minutes on a runner, which
-    # draws WebGL on its CPU, and a green run was once thirty seconds short
-    # of being cancelled. A test still has its own minute
-    # (playwright.config.ts): this is only the backstop for a hang.
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -46,18 +42,41 @@ jobs:
       - name: Build output tests
         run: npm run test:dist
 
+  # A runner draws WebGL on its CPU, and all of the browser tests on one took
+  # over half an hour: each of these does a third. A test still has its own
+  # minute (playwright.config.ts): the limit is only the backstop for a hang.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
       # dist/ in a real browser, behind the generated response headers.
       - name: Browser tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.part }}/3
 
       - name: Upload Playwright report
         if: ${{ !cancelled() && failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: |
             playwright-report/
             test-results/
