@@ -6,7 +6,7 @@ import { hearsNow, saidNow, voiceNow } from '@/lib/voice'
 import { play, type Playing } from '@/features/sound/drummer'
 import type { Limb } from './menArms'
 import { STEPS } from './menDances'
-import { fingersToo } from './menHands'
+import { fingersToo, handsSeen } from './menHands'
 import { GRIPS, LIMBS, limb } from './menPoses'
 import { createProps } from './menProps'
 import { Stance, walks, type Pose, type Three } from './menStance'
@@ -215,7 +215,7 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
       want = 0.26
     }
     soon += (want - soon) * (1 - Math.exp(-dt * 6))
-    stance.aim(pose)
+    stance.aim(handsSeen() ? pose : { ...pose, arms: undefined })
     stance.step(dt, soon)
     stance.apply()
     props.live(dt, { sits, tea: doing?.act === 'tea', limb: stance.limbs()[1] })

@@ -165,7 +165,9 @@ function dualsOf(bones: THREE.Matrix4[]): Float64Array {
 }
 
 /** The skin of both arms, while there is any (menWear.ts), and its fingers once somebody has asked for them. */
-let skin: { geometry: THREE.BufferGeometry; low: Vec; span: number; hands?: Hands } | null = null
+let skin: { root: THREE.Object3D; geometry: THREE.BufferGeometry; low: Vec; span: number; hands?: Hands } | null = null
+/** Whether they are to be seen: on a slow line sleeves are there before the hands in them, and nobody lifts an empty one. */
+export const handsSeen = () => !!skin?.root.parent
 export function bareArms(arms: typeof skin): void {
   skin = arms
   if (!arms) return

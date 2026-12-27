@@ -185,7 +185,7 @@ async function createArms(anisotropy: number, small: boolean): Promise<Arms> {
   const { file, root, dispose } = await createPieces('arms', anisotropy, small)
   const [places, all] = [file.part('0Position'), file.part('0Index').slice()]
   const { geometry } = root.children[0] as THREE.Mesh
-  bareArms({ geometry, low: file.low, span: file.span })
+  bareArms({ root, geometry, low: file.low, span: file.span })
   const at = (k: number, c: number) => file.low[c]! + (places[k * 3 + c]! / 65535) * file.span
   return {
     root,

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEPS } from '@/components/three/menDances'
 import { LEGS, WAIST_AT } from '@/components/three/menLegs'
-import { bareArms } from '@/components/three/menHands'
+import { bareArms, handsSeen } from '@/components/three/menHands'
 import { GRIPS, LIMBS } from '@/components/three/menPoses'
 import { STAND } from '@/components/three/menRoom'
 import { Stance, walks, type Pose } from '@/components/three/menStance'
@@ -142,11 +142,22 @@ describe('its hands', () => {
   it('have the attribute their fingers move from before they are first drawn', () => {
     const packed = new Uint16Array([0, 65535, 13107, 0, 6553, 0, 65535, 0])
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(packed, 4, true))
-    bareArms({ geometry, low: [0, 0, 0], span: 1 })
+    bareArms({ root: new THREE.Group(), geometry, low: [0, 0, 0], span: 1 })
     bareArms(null)
     const { array, itemSize } = geometry.attributes.position!
     expect(itemSize).toBe(3)
     expect(array).toBeInstanceOf(Float32Array)
     expect([...array].map((x) => Math.round(x * 10) / 10)).toEqual([0, 1, 0.2, 0.1, 0, 1])
+  })
+
+  it('are not lifted before they are there', () => {
+    const root = new THREE.Group()
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Uint16Array(4), 4, true))
+    expect(handsSeen()).toBe(false)
+    bareArms({ root, geometry, low: [0, 0, 0], span: 1 })
+    expect(handsSeen()).toBe(false)
+    new THREE.Group().add(root)
+    expect(handsSeen()).toBe(true)
+    bareArms(null)
   })
 })
