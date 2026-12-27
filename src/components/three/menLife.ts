@@ -4,7 +4,7 @@ import { POSES, type Mouth } from '@/lib/lips'
 import { menFacesFile, menFoldsFile, menLidsFile, menSpeechFile } from '@/lib/menFiles'
 import { MIEN, SMILES, createMien, type Mien } from '@/lib/mien'
 import { finite } from '@/lib/scroll'
-import { hearsNow, saidNow, voiceNow } from '@/lib/voice'
+import { hearsNow, saidNow, voiceNow, type VoiceState } from '@/lib/voice'
 import { EYES_AT, FOLDS, FORWARD, LIDS, LASHES, LOOKED_AT, VISITOR, lidPoints, lookAt, paint, still, strands, unpack, type Figure, type Grown, type Tables } from './menFigure'
 import type { Vec } from './menMath'
 import { MOVE, alive, fleshShade } from './menMove'
@@ -589,7 +589,8 @@ export async function createLife(figure: Figure): Promise<Life> {
   const flinch = { far: Infinity, for: 0, shut: 0, much: 0, side: 0 }
   /** What it does in a conversation. */
   const mien = createMien()
-  let state = voiceNow().state
+  // Whoever is quick has begun a conversation before any of this was here: it hears of it on its first step.
+  let state: VoiceState = 'off'
   const lips = Object.fromEntries(POSES.map((pose) => [pose, 0])) as Mouth
   let [canSay, worn] = [false, '']
   /** Without these it talks with its mouth shut; the next conversation asks for them again. */

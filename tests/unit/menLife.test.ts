@@ -11,6 +11,10 @@ import { CHOICES, type Face } from '@/lib/men'
 
 /** The person of /men, out of the real files, looking about: where the eyes point, and what the lashes do meanwhile. */
 
+/** What the conversation is doing: none, until a test begins one. */
+const talk = vi.hoisted(() => ({ state: 'off', said: null as object | null }))
+vi.mock('@/lib/voice', async (actual) => ({ ...(await actual<object>()), voiceNow: () => talk, saidNow: () => talk.said }))
+
 let figure: Figure
 let life: Life
 
@@ -267,4 +271,19 @@ it('narrows them at what is near, and does not mind what is at its chin or behin
   poke(0, 12, 1)
   lookAt(0, 4, 59)
   expect(poke(0, 0, 0.3, [0, 4, -60])).toBeLessThan(0.05)
+})
+
+it('talks with its mouth even if the conversation was begun before it had come to life', async () => {
+  const mouth = Object.fromEntries(POSES.map((pose) => [pose, pose === 'jaw' ? 1 : 0]))
+  Object.assign(talk, { state: 'speaking', said: { mouth, loud: 1, mood: 'warm', asks: false, laugh: 0, high: 0, rest: 0 } })
+  const quick = await createLife(figure)
+  const shift = figure.head.geometry.attributes.shift!.array
+  const step = () => quick.live(1 / 30, { at: new THREE.Vector3(0, 4, 59), face: 'calm' })
+  const chin = () => Math.min(...Array.from(shift).filter((_, i) => i % 4 === 1))
+  // Down by a centimetre: no blink is that much, which goes 8 mm.
+  await vi.waitFor(() => {
+    step()
+    expect(chin()).toBeLessThan(-1)
+  }, 5000)
+  Object.assign(talk, { state: 'off', said: null })
 })
