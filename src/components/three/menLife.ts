@@ -496,8 +496,10 @@ export interface Watcher {
   face: Face
   /** The line along which something is held out at it: a pointer, or a finger. */
   poke?: THREE.Ray | null
-  /** How the head is held for what the rest of it does: bent, turned and tilted. */
-  bow?: readonly [number, number, number]
+  /** How far it shuts its left eye and its right one because it wants to. */
+  lids?: readonly [number, number] | null
+  /** How the head is held for what the rest of it does: bent, turned and tilted, and how far it slides aside on the neck. */
+  bow?: readonly [number, number, number, number]
 }
 
 export interface Life {
@@ -591,6 +593,8 @@ export async function createLife(figure: Figure): Promise<Life> {
   const lift = { value: 0, to: 0, in: 4 }
   /** Something is about to get into its eye: how far that is and was, how far the lids are down for it, how much it shies away, and to which side. */
   const flinch = { far: Infinity, for: 0, shut: 0, much: 0, side: 0 }
+  /** How far each eye is shut because it wants it to be. */
+  const shuts: [number, number] = [0, 0]
   /** What it does in a conversation. */
   const mien = createMien()
   // Whoever is quick has begun a conversation before any of this was here: it hears of it on its first step.
@@ -665,7 +669,9 @@ export async function createLife(figure: Figure): Promise<Life> {
     for (const pose of POSES) {
       // A laugh shows the teeth, however little there is to be heard of it.
       const grin = pose === 'part' ? 0.6 * manner.laugh : pose === 'jaw' ? 0.18 * manner.laugh : 0
-      const to = canSay ? finite(Math.max(said?.mouth[pose] ?? 0, grin * (1 - (said?.mouth.press ?? 0)))) : 0
+      // A mouth is opened wide for a shout, and hardly for a whisper.
+      const wide = pose === 'jaw' ? 1 + 0.45 * manner.shouts - 0.35 * manner.whispers : pose === 'part' ? 1 + 0.3 * manner.shouts : 1
+      const to = canSay ? finite(Math.max(wide * (said?.mouth[pose] ?? 0), grin * (1 - (said?.mouth.press ?? 0)))) : 0
       const next = lips[pose] + (to - lips[pose]) * (1 - Math.exp(-dt * 42))
       lips[pose] = to === 0 && next < 0.002 ? 0 : next
       moving ||= lips[pose] > 0
@@ -713,7 +719,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   /** The lids go with an eye that looks up or down, as far as they are open. */
   const lidded = (open: number) => ({ up: Math.max(0, (eyes.y - LEVEL) / 0.36) * open, down: Math.max(0, (LEVEL - eyes.y) / 0.5) * open })
 
-  const live = (delta: number, { at, face, poke, bow = [0, 0, 0] }: Watcher): boolean => {
+  const live = (delta: number, { at, face, poke, bow = [0, 0, 0, 0], lids: wants }: Watcher): boolean => {
     const dt = finite(Math.min(Math.max(delta, 0), 0.25), 0)
     clock += dt
 
@@ -750,7 +756,7 @@ export async function createLife(figure: Figure): Promise<Life> {
     shy(dt, poke)
     const away = flinch.much * flinch.side
     euler.set(finite(nods - head.y - 0.05 * flinch.much + bow[0]), finite(head.x - 0.07 * away + bow[1]), finite(head.roll + 0.03 * away - bow[2]))
-    nod.makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
+    nod.makeTranslation(PIVOT.x + finite(bow[3]), PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
     // The rest of the way is for the eyes, which are in the head: where the place is for them, as that stands now.
     const [side, height] = way(aim.copy(at).applyMatrix4(turn.copy(nod).invert()).sub(EYES_AT))
     const far = aim.length()
@@ -789,8 +795,13 @@ export async function createLife(figure: Figure): Promise<Life> {
     const breath = (clock % 5) / 5
     MOVE.breath.value = finite(breath < 0.4 ? ease(breath / 0.4) : breath < 0.88 ? 1 - ease((breath - 0.4) / 0.48) : 0, 0)
 
-    const half = 4 * shut * (1 - shut)
-    const weights = { eyeBlink_L: shut, eyeBlink_R: shut, eyeHalf_L: half, eyeHalf_R: half, ...lidded(1 - shut), brows: lift.value * (1 - flinch.much), wince: flinch.much, ...much, ...lips, ...mine }
+    const [left, right] = shuts.map((is, side) => {
+      const to = wants?.[side] ?? 0
+      shuts[side] = Math.abs(to - is) < 0.002 ? to : is + (to - is) * (1 - Math.exp(-dt * (to > is ? 16 : 11)))
+      return Math.max(shut, shuts[side]! * held.shut)
+    }) as [number, number]
+    const half = (one: number) => 4 * one * (1 - one)
+    const weights = { eyeBlink_L: left, eyeBlink_R: right, eyeHalf_L: half(left), eyeHalf_R: half(right), ...lidded(1 - Math.max(left, right)), brows: lift.value * (1 - flinch.much), wince: flinch.much, ...much, ...lips, ...mine }
     shape(weights)
     if (changed) {
       within(mine)

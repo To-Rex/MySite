@@ -3,6 +3,8 @@ import { site } from '@/config/site'
 import { askFor, doingNow, isAct, isDance, onDoing, type Act, type Dance } from '@/lib/acts'
 import { Lips, RATE, type Feeling, type Mouth } from '@/lib/lips'
 import { Listening } from '@/lib/listening'
+import { menChoice, type MenChoice } from '@/lib/men'
+import { LOUDNESS, throatOf, type Loud, type Throat } from '@/lib/throat'
 import micUrl from '@/lib/microphone?worker&url'
 
 /**
@@ -47,14 +49,16 @@ const TURNS = 120
 type Turn = { who: 'user' | 'assistant'; text: string }
 /** How it is said, as the voice calls it. */
 export type Mood = 'warm' | 'cheerful' | 'joking' | 'serious' | 'irritated' | 'empathetic'
-/** `marked` is what is said with [laugh] and [sigh] where they are, and `do` what is done with it. */
-type Line = { heard?: string; say?: string; mood?: Mood; marked?: string; do?: string; pcm?: string; end?: true }
+/** `marked` is what is said with [laugh] and [sigh] where they are, `loud` whether it is whispered or shouted, and `do` what is done with it. */
+type Line = { heard?: string; say?: string; mood?: Mood; marked?: string; loud?: string; do?: string; pcm?: string; end?: true }
 /** A sentence, and where on the clock each piece of its sound is. */
 interface Sentence {
   text: string
   mood: Mood
+  loud: Loud | null
   does: Act | null
   lips: Lips
+  throat: Throat | null
   pieces: { at: number; from: number; long: number }[]
   told: boolean
 }
@@ -95,6 +99,8 @@ class Conversation {
   /** What it is dancing, and what it will when it has said what it has to. */
   private dances: Dance | null = null
   private then: Dance | null = null
+  /** How it looked when it was last spoken to: whoever has their hat taken off notices. */
+  private looked: MenChoice = menChoice()
   private deaf = onDoing(() => this.danced())
 
   async begin() {
@@ -144,7 +150,7 @@ class Conversation {
     const found = this.find(this.heardAt() + 0.03)
     if (!found) return null
     const { sentence, seconds } = found
-    return { mouth: sentence.lips.at(seconds), loud: sentence.lips.loudness(seconds), ...sentence.lips.feeling(seconds), text: sentence.text, mood: sentence.mood, does: sentence.does !== null, asks: sentence.text.includes('?') }
+    return { mouth: sentence.lips.at(seconds), loud: sentence.lips.loudness(seconds), ...sentence.lips.feeling(seconds), text: sentence.text, mood: sentence.mood, voice: sentence.loud, does: sentence.does !== null, asks: sentence.text.includes('?') }
   }
 
   hears = () => this.listening.speaking
@@ -153,7 +159,7 @@ class Conversation {
     // Nobody is understood over a drum.
     if (this.over || this.dances) return
     const found = this.find(this.context.currentTime)
-    const event = this.listening.hear(sound, found ? found.sentence.lips.loudness(found.seconds) : 0)
+    const event = this.listening.hear(sound, found ? found.sentence.lips.loudness(found.seconds) * (found.sentence.loud ? LOUDNESS[found.sentence.loud] : 1) : 0)
     if (!event) return
     this.spoke = performance.now()
     if (event === 'begun') {
@@ -210,7 +216,8 @@ class Conversation {
     this.pending = sound && { sound, past }
     if (sound) tell({ state: 'thinking' })
     try {
-      const body = JSON.stringify({ ...(typeof what === 'string' ? { [what]: true } : { pcm: await packed(what, this.context.sampleRate) }), past: past.slice(-TURNS), moves: doingNow().able, sits: doingNow().sits, danced })
+      const body = JSON.stringify({ ...(typeof what === 'string' ? { [what]: true } : { pcm: await packed(what, this.context.sampleRate) }), past: past.slice(-TURNS), moves: doingNow().able, sits: doingNow().sits, doing: doingNow().act, danced, looks: menChoice(), was: this.looked })
+      this.looked = menChoice()
       const post = () => fetch(`${site.voice}/talk`, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: asked.signal })
       // That a connection has gone stale, or the network has changed, shows when it is used: the second try gets a new one.
       const response = await post().catch(post)
@@ -225,7 +232,7 @@ class Conversation {
         rest = lines.pop()!
         for (const line of lines) this.take(JSON.parse(line) as Line)
       }
-      this.sentences.at(-1)?.lips.push(new Float32Array(), true)
+      this.finish()
       if (this.asked === asked) this.asked = null
       // It was a cough, or a door, that it stopped for.
       if (sound && this.past === past && this.cut) this.goOn()
@@ -240,7 +247,16 @@ class Conversation {
     if (this.alone++ < SILENCE.length) void this.ask('silent')
   }
 
-  private take({ heard, say, mood = 'warm', marked, do: does, pcm }: Line) {
+  /** Of the last sentence there is all there will be. */
+  private finish() {
+    const last = this.sentences.at(-1)
+    if (!last) return
+    last.lips.push(new Float32Array(), true)
+    if (last.throat) this.sounds(last, last.throat.push(new Float32Array(), true))
+    last.throat = null
+  }
+
+  private take({ heard, say, mood = 'warm', marked, loud, do: does, pcm }: Line) {
     if (heard) {
       this.alone = 0
       this.past = [...this.past, { who: 'user', text: heard }]
@@ -249,8 +265,9 @@ class Conversation {
     const act = isAct(does) ? does : null
     if (isDance(act)) this.then = act
     if (say) {
-      this.sentences.at(-1)?.lips.push(new Float32Array(), true)
-      this.sentences.push({ text: say, mood, does: act, lips: new Lips(marked ?? say), pieces: [], told: false })
+      this.finish()
+      const how = loud === 'whisper' || loud === 'shout' ? loud : null
+      this.sentences.push({ text: say, mood, loud: how, does: act, lips: new Lips(marked ?? say), throat: how && throatOf(how), pieces: [], told: false })
     } else if (act && !isDance(act)) {
       // Written after the last word: it goes with that.
       const last = this.sentences.at(-1)
@@ -266,6 +283,11 @@ class Conversation {
     const sentence = this.sentences.at(-1)
     if (!sentence || !sound.length) return
     sentence.lips.push(sound)
+    this.sounds(sentence, sentence.throat ? sentence.throat.push(sound) : sound)
+  }
+
+  private sounds(sentence: Sentence, sound: Float32Array) {
+    if (!sound.length) return
     // The browser would draw each piece out by itself, and it would click where they meet.
     const { sampleRate, currentTime } = this.context
     const { samples, tail } = drawnOut(sound, this.tail, RATE / sampleRate)
@@ -390,6 +412,8 @@ export interface Said extends Feeling {
   loud: number
   text: string
   mood: Mood
+  /** Whether it is whispered or shouted. */
+  voice: Loud | null
   /** Whether something is done with it already. */
   does: boolean
   asks: boolean

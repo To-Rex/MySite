@@ -1,5 +1,5 @@
 import { takeSound, type Dance } from '@/lib/acts'
-import { TUNES } from './doira'
+import { TUNES, beatAt } from './doira'
 import { RATE } from './dsp'
 
 const tunes = new Map<Dance, Promise<Float32Array<ArrayBuffer>>>()
@@ -21,14 +21,14 @@ function tune(dance: Dance) {
 }
 
 export interface Playing {
-  /** The beat that is heard now, from none. */
-  at: () => number
+  /** The beat that is heard now, from none, or so many seconds from now; and how many there are. */
+  at: (soon?: number) => number
+  beats: number
   stop: () => void
 }
 
 /** Plays a dance for the person of `/men`. A browser that lets no sound out has it danced by the clock on the wall. */
 export async function play(dance: Dance): Promise<Playing> {
-  const { beat } = TUNES[dance]
   const sound = await tune(dance).catch(() => {
     tunes.delete(dance)
     return new Float32Array(1)
@@ -45,10 +45,11 @@ export async function play(dance: Dance): Promise<Playing> {
   void context.resume().catch(() => {})
   let over = false
   return {
-    at: () => {
+    beats: TUNES[dance].beats,
+    at: (soon = 0) => {
       const wall = performance.now() / 1000 - begun
       const heard = context.currentTime - from - (context.outputLatency || context.baseLatency || 0)
-      return (Math.abs(heard - wall) < 1.5 ? heard : wall) / beat
+      return beatAt(dance, (Math.abs(heard - wall) < 1.5 ? heard : wall) + soon)
     },
     stop: () => {
       if (over) return

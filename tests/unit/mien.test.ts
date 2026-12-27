@@ -3,7 +3,7 @@ import { MIEN, createMien, type Manner } from '@/lib/mien'
 import type { Mood, Said, VoiceState } from '@/lib/voice'
 
 const MOUTH = { jaw: 0, round: 0, flare: 0, wide: 0, press: 0, bite: 0, part: 0, seal: 0, tip: 0 }
-const said = (change: Partial<Said> = {}): Said => ({ mouth: MOUTH, loud: 0.12, laugh: 0, high: 0, rest: false, text: '', does: false, mood: 'warm', asks: false, ...change })
+const said = (change: Partial<Said> = {}): Said => ({ mouth: MOUTH, loud: 0.12, laugh: 0, high: 0, rest: false, text: '', does: false, mood: 'warm', voice: null, asks: false, ...change })
 /** Nothing is left to chance: no gesture that only happens now and then. */
 const even = () => vi.spyOn(Math, 'random').mockReturnValue(0.999)
 afterEach(() => vi.restoreAllMocks())

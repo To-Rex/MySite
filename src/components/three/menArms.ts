@@ -243,8 +243,8 @@ export class Arm {
     return to.multiplyScalar(clamp(far, this.span(FOLDED), this.span(176)) / far).add(shoulder)
   }
 
-  /** The elbow between the two: from where it hangs, out and behind as the hand comes up, and beside the body and not in it. */
-  private elbow(shoulder: THREE.Vector3, wrist: THREE.Vector3, swung = 0): THREE.Vector3 {
+  /** The circle an elbow can be on between the two, and where on it it falls by itself: `out`, as far as `r` from `middle`. */
+  private round(shoulder: THREE.Vector3, wrist: THREE.Vector3) {
     const { k } = this
     const [a, b] = this.long
     const [, shoulder0, elbow0, wrist0] = this.at as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]
@@ -259,7 +259,25 @@ export class Arm {
     const share = clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1)
     const r = a * Math.sqrt(1 - share * share)
     const aside = along.clone().cross(out)
-    const middle = shoulder.clone().addScaledVector(along, a * share)
+    return { middle: shoulder.clone().addScaledVector(along, a * share), out, aside, r }
+  }
+
+  /** How far the elbow has to be swung to be nearest to there, with the wrist where it is asked to be: for poses that are told by both. */
+  swing(at: THREE.Vector3, elbow: THREE.Vector3): number {
+    let swing = 0
+    for (let round = 0; round < 4; round++) {
+      const [shoulder, , wrist] = this.joints(this.solve(at, 0, swing || 1e-6))
+      const { middle, out, aside } = this.round(shoulder, wrist)
+      const to = elbow.clone().sub(middle)
+      swing = Math.atan2(to.dot(aside) * this.k, to.dot(out))
+    }
+    return swing
+  }
+
+  /** The elbow between the two: from where it hangs, out and behind as the hand comes up, and beside the body and not in it. */
+  private elbow(shoulder: THREE.Vector3, wrist: THREE.Vector3, swung = 0): THREE.Vector3 {
+    const { k } = this
+    const { middle, out, aside, r } = this.round(shoulder, wrist)
     if (swung) return middle.addScaledVector(out, r * Math.cos(swung)).addScaledVector(aside, r * Math.sin(swung) * k)
     // Swung about the line from the shoulder to the wrist until it is beside the body.
     const [x, y, need] = [r * out.x * k, r * aside.x * k, BESIDE - middle.x * k]

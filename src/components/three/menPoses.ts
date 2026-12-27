@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Limb } from './menArms'
+import { Arm, type Limb } from './menArms'
 import { HANGING, type Grip } from './menHands'
 
 /**
@@ -10,23 +10,34 @@ import { HANGING, type Grip } from './menHands'
 type Three = readonly [number, number, number]
 export const limb = (at: Three, way: Three, back: Three, swing = 0, much = 1): Limb => ({ at: new THREE.Vector3(...at), way: new THREE.Vector3(...way), back: new THREE.Vector3(...back), swing, much })
 
-const finger = (a: number, b: number, c: number, spread = 0) => [a, b, c, spread] as const
-const SHUT = [finger(74, 92, 45, 3), finger(76, 94, 46), finger(78, 92, 46, -2), finger(78, 88, 45, -4)] as const
-const THUMB_IN = [24, -30, 0, 32, 48] as const
+const ARM = new Arm(0)
+/** The same by where the elbow is, as near to there as it gets. */
+export const bent = (at: Three, way: Three, back: Three, elbow: Three): Limb => limb(at, way, back, ARM.swing(new THREE.Vector3(...at), new THREE.Vector3(...elbow)))
 
+const finger = (a: number, b: number, c: number, spread = 0) => [a, b, c, spread] as const
+const SHUT = [finger(78, 96, 50, 2), finger(80, 98, 52), finger(81, 96, 52, -2), finger(81, 91, 49, -4)] as const
+
+/** Where the thumb lies in each was worked out so that its skin touches what it lies on and is not in it (tests/unit/menGrips.test.ts). */
 export const GRIPS = {
   hangs: HANGING,
-  flat: { fingers: [finger(4, 5, 3, 4), finger(4, 5, 3), finger(5, 6, 3, -3), finger(7, 7, 4, -7)], thumb: [2, 0, 0, -6, -6] },
+  flat: { fingers: [finger(4, 5, 3, 5), finger(4, 5, 3), finger(5, 6, 3, -5), finger(7, 7, 4, -10)], thumb: [2, 0, 0, -6, -6] },
   spread: { fingers: [finger(2, 8, 5, 15), finger(0, 8, 5, 3), finger(3, 10, 6, -9), finger(6, 12, 7, -22)], thumb: [-16, -10, 0, -6, -8] },
   open: { fingers: [finger(12, 16, 8, 10), finger(16, 20, 10, 2), finger(21, 24, 12, -6), finger(26, 26, 13, -15)], thumb: [-8, -6, 0, 0, 0] },
-  fist: { fingers: SHUT, thumb: THUMB_IN },
+  /** The thumb across the first two of the others. */
+  fist: { fingers: SHUT, thumb: [12, -34, -17, -9, 47] },
   thumb: { fingers: SHUT, thumb: [-14, -6, 0, -10, -16] },
-  finger: { fingers: [finger(70, 92, 45, 3), finger(-4, 3, 2), finger(70, 94, 46, -2), finger(76, 88, 45, -4)], thumb: THUMB_IN },
-  point: { fingers: [finger(2, 6, 3, 2), ...SHUT.slice(1)], thumb: THUMB_IN },
+  finger: { fingers: [SHUT[0], finger(-4, 3, 2), ...SHUT.slice(2)], thumb: [13, -30, -6, -4, 56] },
+  point: { fingers: [finger(2, 6, 3, 2), ...SHUT.slice(1)], thumb: [6, -34, -9, -3, 47] },
+  one: { fingers: [finger(0, 4, 3, 2), ...SHUT.slice(1)], thumb: [13, -30, -6, -4, 56] },
+  two: { fingers: [finger(0, 4, 3, 12), finger(0, 5, 3, -7), ...SHUT.slice(2)], thumb: [16, -36, -14, -4, 60] },
+  three: { fingers: [finger(0, 4, 3, 12), finger(0, 5, 3, 1), finger(2, 6, 4, -11), SHUT[3]], thumb: [18, -44, -14, 0, 60] },
+  four: { fingers: [finger(0, 5, 3, 12), finger(0, 5, 3, 3), finger(2, 6, 4, -6), finger(4, 8, 5, -17)], thumb: [16, -40, 4, 0, 46] },
   /** Round a bowl, and finger and thumb together. */
-  cup: { fingers: [finger(26, 30, 14, 8), finger(30, 34, 16, 2), finger(36, 38, 18, -5), finger(42, 38, 18, -11)], thumb: [6, 24, 0, 10, 12] },
-  pinch: { fingers: [finger(44, 44, 20, 4), finger(24, 26, 12, 2), finger(18, 20, 10, -4), finger(16, 18, 9, -10)], thumb: [16, 30, 0, 12, 16] },
-  snap: { fingers: [finger(24, 34, 16, 4), finger(46, 40, 18, 1), finger(66, 84, 48, -2), finger(72, 84, 48, -5)], thumb: [14, 26, 0, 12, 14] },
+  cup: { fingers: [finger(26, 30, 14, 8), finger(30, 34, 16, 2), finger(36, 38, 18, -5), finger(42, 38, 18, -11)], thumb: [2, -34, 12, 4, 14] },
+  pinch: { fingers: [finger(44, 44, 22, 4), finger(24, 26, 12, 2), finger(18, 20, 10, -8), finger(16, 18, 9, -16)], thumb: [17, -25, 7, -10, 12] },
+  /** The middle finger against the thumb, and where it lands when it is let go. */
+  snap: { fingers: [finger(24, 34, 16, 6), finger(62, 56, 18, 1), finger(72, 84, 48, -2), finger(74, 84, 48, -5)], thumb: [-7, -23, -24, 26, 9] },
+  snapped: { fingers: [finger(14, 26, 12, 6), finger(80, 96, 50, 1), finger(76, 90, 50, -2), finger(76, 86, 48, -5)], thumb: [-4, -8, 0, 4, 8] },
 } satisfies Record<string, Grip>
 
 export const LIMBS = {

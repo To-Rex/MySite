@@ -1,13 +1,16 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import * as THREE from 'three'
-import { afterEach, describe, expect, it } from 'vitest'
-import { STEPS } from '@/components/three/menDances'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { STEPS, danceToo, momentOf } from '@/components/three/menDances'
 import { LEGS, WAIST_AT } from '@/components/three/menLegs'
 import { bareArms, handsSeen } from '@/components/three/menHands'
+import { ORDERED } from '@/components/three/menOrders'
 import { GRIPS, LIMBS } from '@/components/three/menPoses'
 import { STAND } from '@/components/three/menRoom'
 import { Stance, walks, type Pose } from '@/components/three/menStance'
-import { TUNES, tuneOf } from '@/features/sound/doira'
-import { DANCES, gestureOf, isAct } from '@/lib/acts'
+import { TUNES, beatAt, timeOf, tuneOf } from '@/features/sound/doira'
+import { DANCES, ORDERS, gestureOf, isAct } from '@/lib/acts'
 
 /** What the person of /men does with arms and legs: that it is never torn, never sinks into the floor, and stands afterwards as before. */
 
@@ -83,27 +86,53 @@ describe('standing', () => {
   })
 })
 
+/** What a pose would do to somebody: that it is one at all, and how high each foot is. */
+function stands(pose: Pose, what: string): [number, number] {
+  const numbers = JSON.stringify(pose, (_, it: unknown) => (it instanceof THREE.Vector3 ? it.toArray() : it))
+  expect(numbers, what).not.toMatch(/null,null,null|\[null,\d/)
+  if (hold(pose).still) return [0, 0]
+  expect(STAND.matrix.elements.every(Number.isFinite), what).toBe(true)
+  const heights = [gone(0, 2).y - ANKLES[0]!.y, gone(1, 2).y - ANKLES[1]!.y] as [number, number]
+  expect(Math.min(...heights), `through the floor: ${what}`).toBeGreaterThan(-1.5)
+  return heights
+}
+
 describe.each(DANCES)('the dance %s', (dance) => {
-  const beats = Array.from({ length: 38 * 8 }, (_, i) => i / 8)
+  beforeAll(async () => {
+    vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(resolve(process.cwd(), `.${url}`))))
+    await danceToo()
+    vi.unstubAllGlobals()
+  })
+  const { beats: long } = TUNES[dance]
+  const beats = Array.from({ length: long * 8 }, (_, i) => i / 8)
 
   it('has a pose for every moment of its tune, on at least one foot but for a hop', () => {
-    let hops = 0
+    const hops = beats.filter((beat) => Math.min(...stands(STEPS[dance].pose(beat), `at ${beat}`)) > 6)
+    expect(hops.length).toBeLessThan(beats.length / 4)
+  })
+
+  it('goes from one moment to the next as a body can', () => {
+    // On the way from pose to pose it is carried by the springs in menStance.ts: here nothing may leave the reach of an arm or a leg.
     for (const beat of beats) {
-      const pose = STEPS[dance](beat)
-      const numbers = JSON.stringify(pose, (_, it: unknown) => (it instanceof THREE.Vector3 ? it.toArray() : it))
-      expect(numbers, `at ${beat}`).not.toContain('null,null,null')
-      hold(pose)
-      expect(STAND.matrix.elements.every(Number.isFinite), `at ${beat}`).toBe(true)
-      const heights = [gone(0, 2).y - ANKLES[0]!.y, gone(1, 2).y - ANKLES[1]!.y]
-      expect(Math.min(...heights), `through the floor at ${beat}`).toBeGreaterThan(-1.5)
-      if (Math.min(...heights) > 6) hops++
+      const { arms = [], at = [0, 0, 0] } = STEPS[dance].pose(beat)
+      for (const arm of arms) if (arm) expect(arm.at.distanceTo(new THREE.Vector3(18.5, -21, 0)), `at ${beat}`).toBeLessThan(58)
+      expect(Math.hypot(at[0], at[2]), `at ${beat}`).toBeLessThan(70)
     }
-    expect(hops).toBeLessThan(beats.length / 4)
+  })
+
+  it('knows its beats by the clock and the clock by its beats, faster and faster', () => {
+    let before = -1
+    for (const beat of beats) {
+      expect(beatAt(dance, timeOf(dance, beat))).toBeCloseTo(beat, 5)
+      expect(timeOf(dance, beat)).toBeGreaterThan(before)
+      before = timeOf(dance, beat)
+    }
+    expect(timeOf(dance, 1)).toBeGreaterThanOrEqual(timeOf(dance, long) - timeOf(dance, long - 1) - 1e-9)
   })
 
   it('is played: loud enough, never too loud, and as long as it is danced', () => {
     const tune = tuneOf(dance)
-    expect(tune.length / 24_000).toBeGreaterThan(36 * TUNES[dance].beat)
+    expect(tune.length / 24_000).toBeGreaterThan(timeOf(dance, TUNES[dance].ends))
     let [peak, power] = [0, 0]
     for (const x of tune) {
       peak = Math.max(peak, Math.abs(x))
@@ -111,6 +140,31 @@ describe.each(DANCES)('the dance %s', (dance) => {
     }
     expect(peak).toBeLessThanOrEqual(1)
     expect(Math.sqrt(power / tune.length)).toBeGreaterThan(0.04)
+  })
+})
+
+it('dances the modern one as somebody has danced it, on a line without corners', () => {
+  const [a, b, c] = [momentOf(7.999)!, momentOf(8)!, momentOf(8.001)!]
+  expect(b.length).toBe(44)
+  b.forEach((x, i) => expect(Math.abs(c[i]! - 2 * x + a[i]!)).toBeLessThan(0.05))
+  expect(momentOf(1e6)!.every(Number.isFinite)).toBe(true)
+})
+
+describe('what it is told to do', () => {
+  it.each(ORDERS)('%s', (order) => {
+    const { long, pose, lids, look } = ORDERED[order]
+    for (let t = 0; t <= long; t += 0.05) {
+      const heights = stands(pose(t), `${order} at ${t}`)
+      if (order !== 'jump') expect(Math.min(...heights), `${order} at ${t}`).toBeLessThan(3)
+      for (const shut of lids?.(t) ?? []) expect(shut >= 0 && shut <= 1).toBe(true)
+      expect(look?.(t)?.every(Number.isFinite) ?? true).toBe(true)
+    }
+  })
+
+  it('comes down again from a jump', () => {
+    const highest = Math.max(...Array.from({ length: 240 }, (_, i) => ORDERED.jump.pose(i / 100).at![1]))
+    expect(highest).toBeGreaterThan(12)
+    expect(Math.abs(ORDERED.jump.pose(2.4).at![1])).toBeLessThan(0.5)
   })
 })
 

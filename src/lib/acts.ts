@@ -10,7 +10,10 @@ import type { Mood } from '@/lib/voice'
 export const DANCES = ['lazgi', 'polka', 'modern'] as const
 /** What there is a button for besides. */
 export const TRICKS = ['turn', 'sit', 'tea', 'heart', 'wave', 'thumb', 'clap'] as const
-export const ACTS = [...DANCES, ...TRICKS, 'stand', 'shrug', 'point', 'away', 'forehead', 'finger', 'watch', 'stretch', 'shift'] as const
+/** What it does with its body when somebody tells it to and it wants to (three/menOrders.ts), as `ORDERS` in server/voice/app.py has it. */
+export const ORDERS = ['right', 'left', 'hands', 'lower', 'nod', 'shake', 'eyes', 'wink', 'nose', 'ear', 'head', 'one', 'two', 'three', 'four', 'five', 'fist', 'cross', 'hips', 'behind', 'bow', 'squat', 'jump', 'leg', 'walk', 'salute', 'flex', 'back', 'tongue', 'mouth', 'smile', 'up', 'down', 'leftward', 'rightward'] as const
+export const ACTS = [...DANCES, ...TRICKS, 'stand', 'shrug', 'point', 'away', 'forehead', 'finger', 'watch', 'stretch', 'shift', ...ORDERS] as const
+export type Order = (typeof ORDERS)[number]
 export type Dance = (typeof DANCES)[number]
 export type Act = (typeof ACTS)[number]
 export const isAct = (it: unknown): it is Act => (ACTS as readonly unknown[]).includes(it)

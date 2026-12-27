@@ -1,3 +1,4 @@
+import danceUrl from '@/assets/men/dance.bin.gz?url'
 import facesUrl from '@/assets/men/faces.bin.gz?url'
 import foldsUrl from '@/assets/men/folds.webp'
 import headUrl from '@/assets/men/head.bin.gz?url'
@@ -98,6 +99,7 @@ export const menSpeechFile = () =>
 const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url&no-inline', import: 'default' })
 const wearUrl = (name: string) => wear[`../assets/men/wear/${name}`] ?? name
 export const menWearFile = (name: string) => later(wearUrl(name))
+export const menDanceFile = () => later(danceUrl)
 
 /** Sends for the outfit, and for what moves the face, while the portrait is still on its way: it is not shown without them. */
 export function menAhead(clothes: MenChoice['clothes'] | null, face: boolean) {

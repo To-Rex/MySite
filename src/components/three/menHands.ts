@@ -42,6 +42,79 @@ const rad = THREE.MathUtils.degToRad
 const about = (at: THREE.Vector3, turn: THREE.Quaternion, after: THREE.Matrix4) =>
   after.clone().multiply(new THREE.Matrix4().makeTranslation(at)).multiply(new THREE.Matrix4().makeRotationFromQuaternion(turn)).multiply(new THREE.Matrix4().makeTranslation(-at.x, -at.y, -at.z))
 
+/** How thick they are, from the bone to the skin: a finger at each of its bones, the thumb at the two that are free, and the hand between wrist and knuckles, whose middle is a little under its bones. */
+const THICK = { finger: [0.9, 0.86, 0.76], thumb: [0.96, 0.86], palm: 1.55, under: 0.45 }
+/** So much skin gives way where two of them touch. */
+const SOFT = 0.12
+
+/** A bone with skin on it: from, to, and how thick. */
+type Bone = readonly [THREE.Vector3, THREE.Vector3, number]
+
+/** How far it is between the skins of two bones; less than nothing where one is in the other. */
+export function apart([a, b, thick]: Bone, [c, d, wide]: Bone): number {
+  const [ux, uy, uz, vx, vy, vz, wx, wy, wz] = [b.x - a.x, b.y - a.y, b.z - a.z, d.x - c.x, d.y - c.y, d.z - c.z, a.x - c.x, a.y - c.y, a.z - c.z]
+  const [uu, uv, vv, uw, vw] = [ux * ux + uy * uy + uz * uz, ux * vx + uy * vy + uz * vz, vx * vx + vy * vy + vz * vz, ux * wx + uy * wy + uz * wz, vx * wx + vy * wy + vz * wz]
+  const square = uu * vv - uv * uv
+  const s0 = square > 1e-6 ? THREE.MathUtils.clamp((uv * vw - vv * uw) / square, 0, 1) : 0
+  const t = THREE.MathUtils.clamp((uv * s0 + vw) / vv, 0, 1)
+  const s = THREE.MathUtils.clamp((uv * t - uw) / uu, 0, 1)
+  return Math.hypot(wx + s * ux - t * vx, wy + s * uy - t * vy, wz + s * uz - t * vz) - thick - wide
+}
+
+/** What the thumb's three bones do. */
+function thumbOf(at: readonly THREE.Vector3[], back: THREE.Vector3, [across, on, roll, middle, end]: Grip['thumb']): THREE.Matrix4[] {
+  let done = new THREE.Matrix4()
+  return [0, 1, 2].map((i) => {
+    const along = at[i + 1]!.clone().sub(at[i]!).normalize()
+    const down = back.clone().cross(along).normalize()
+    const turn = new THREE.Quaternion()
+    if (i === 0) turn.setFromAxisAngle(back, rad(across)).multiply(new THREE.Quaternion().setFromAxisAngle(down, rad(-on))).multiply(new THREE.Quaternion().setFromAxisAngle(along, rad(roll)))
+    // The thumb's own hinge is not the fingers': it shuts across the palm.
+    else turn.setFromAxisAngle(along.clone().cross(new THREE.Vector3().crossVectors(along, down)).normalize().lerp(back.clone().negate(), 0.75).normalize(), rad(-(i === 1 ? middle : end)))
+    return (done = about(at[i]!, turn, done))
+  })
+}
+
+/** The two bones of a thumb that are free, there. */
+export const thumbBones = (at: readonly THREE.Vector3[], turns: readonly THREE.Matrix4[]): [Bone, Bone] => {
+  const [knuckle, joint, tip] = [at[1]!.clone().applyMatrix4(turns[0]!), at[2]!.clone().applyMatrix4(turns[1]!), at[3]!.clone().applyMatrix4(turns[2]!)]
+  // Its end is round, and not where the nail is.
+  return [[knuckle, joint, THICK.thumb[0]!], [joint, tip.lerp(joint, 0.25), THICK.thumb[1]!]]
+}
+
+/**
+ * The thumb, no farther in than the skin of the others: whatever the hand is on its way from and to, it lies on them,
+ * and is pushed aside or off the palm by as little as that takes.
+ */
+function clear(at: readonly THREE.Vector3[], back: THREE.Vector3, thumb: Grip['thumb'], others: readonly Bone[]): THREE.Matrix4[] {
+  const is = [...thumb] as [number, number, number, number, number]
+  const gap = (across: number, on: number) => {
+    const bones = thumbBones(at, thumbOf(at, back, [across, on, is[2], is[3], is[4]]))
+    return Math.min(...bones.flatMap((bone, i) => others.map((other, k) => (i === 0 && k < 1 ? 1 : apart(bone, other)))))
+  }
+  for (let round = 0; round < 8; round++) {
+    const now = gap(is[0], is[1]) + SOFT
+    if (now > -0.01) break
+    const [x, y] = [gap(is[0] - 2, is[1]) + SOFT - now, gap(is[0], is[1] - 2) + SOFT - now]
+    // Out of the hand, and never deeper into it to come out at the back.
+    const size = Math.max(0.004, x * x + y * y)
+    is[0] -= THREE.MathUtils.clamp((-now * x) / size, 0, 5) * 2
+    is[1] -= THREE.MathUtils.clamp((-now * Math.max(y, 0.02)) / size, 0, 5) * 2
+  }
+  // Caught between two fingers there is no way out by little steps: then it is wherever there is room nearest to where it was to be.
+  if (gap(is[0], is[1]) < -2 * SOFT) {
+    let best = -Infinity
+    for (let far = 6; far <= 42 && best < -SOFT; far += 6) {
+      for (let k = 0; k < 8; k++) {
+        const [x, y] = [thumb[0] + far * Math.cos((k * Math.PI) / 4), thumb[1] + far * Math.sin((k * Math.PI) / 4)]
+        const room = gap(x, y)
+        if (room > best) [best, is[0], is[1]] = [room, x, y]
+      }
+    }
+  }
+  return thumbOf(at, back, is)
+}
+
 /** What each bone does to the skin on it, in a hand that is held so. */
 export function bonesOf(joints: readonly (readonly Vec[])[], side: 0 | 1, { fingers, thumb }: Grip): THREE.Matrix4[] {
   // Reckoned as a left hand, and turned over at the end.
@@ -50,30 +123,26 @@ export function bonesOf(joints: readonly (readonly Vec[])[], side: 0 | 1, { fing
   const way = WAY[side].clone().normalize()
   back.addScaledVector(way, -back.dot(way)).normalize()
   const out: THREE.Matrix4[] = [new THREE.Matrix4()]
+  const others: Bone[] = []
   joints.forEach((finger, f) => {
     const at = finger.map(([x, y, z]) => new THREE.Vector3(x * k, y, z))
+    if (f === 4) return void out.push(...clear(at, back, thumb, others))
+    const palm = back.clone().multiplyScalar(-THICK.under)
+    others.push([at[0]!.clone().addScaledVector(way, -4.6).add(palm), at[0]!.clone().addScaledVector(way, -0.9).add(palm), THICK.palm])
     let done = new THREE.Matrix4()
     for (let i = 0; i < 3; i++) {
-      const along = at[i + 1]!.clone().sub(at[i]!).normalize()
-      const turn = new THREE.Quaternion()
-      if (f < 4) {
-        const [now, rest] = [fingers[f]!, HANGS[side].fingers[f]!]
-        // Bending about this shuts the hand.
-        const first = at[1]!.clone().sub(at[0]!)
-        turn.setFromAxisAngle(back.clone().cross(first.addScaledVector(back, -first.dot(back))).normalize(), rad(now[i]! - rest[i]!))
-        if (!i) turn.premultiply(new THREE.Quaternion().setFromAxisAngle(back, rad(rest[3] - now[3])))
-      } else {
-        const down = back.clone().cross(along).normalize()
-        const [across, on, roll, middle, end] = thumb
-        if (i === 0) turn.setFromAxisAngle(back, rad(across)).multiply(new THREE.Quaternion().setFromAxisAngle(down, rad(-on))).multiply(new THREE.Quaternion().setFromAxisAngle(along, rad(roll)))
-        // The thumb's own hinge is not the fingers': it shuts across the palm.
-        else turn.setFromAxisAngle(along.clone().cross(new THREE.Vector3().crossVectors(along, down)).normalize().lerp(back.clone().negate(), 0.75).normalize(), rad(-(i === 1 ? middle : end)))
-      }
+      const [now, rest] = [fingers[f]!, HANGS[side].fingers[f]!]
+      // Bending about this shuts the hand.
+      const first = at[1]!.clone().sub(at[0]!)
+      const turn = new THREE.Quaternion().setFromAxisAngle(back.clone().cross(first.addScaledVector(back, -first.dot(back))).normalize(), rad(now[i]! - rest[i]!))
+      if (!i) turn.premultiply(new THREE.Quaternion().setFromAxisAngle(back, rad(rest[3] - now[3])))
+      const from = at[i]!.clone().applyMatrix4(done)
       done = about(at[i]!, turn, done)
-      out.push(k > 0 ? done.clone() : turnedOver(done))
+      out.push(done)
+      others.push([from, at[i + 1]!.clone().applyMatrix4(done), THICK.finger[i]!])
     }
   })
-  return out
+  return k > 0 ? out : out.map(turnedOver)
 }
 
 /** The same in a mirror that stands in the middle. */

@@ -1,12 +1,13 @@
 import * as THREE from 'three'
-import { gestureOf, isDance, setDoing, type Act } from '@/lib/acts'
+import { gestureOf, isDance, setDoing, type Act, type Order } from '@/lib/acts'
 import { menChoice, type Face, type MenChoice } from '@/lib/men'
 import { finite } from '@/lib/scroll'
 import { hearsNow, saidNow, voiceNow } from '@/lib/voice'
 import { play, type Playing } from '@/features/sound/drummer'
 import type { Limb } from './menArms'
-import { STEPS } from './menDances'
+import { STEPS, danceToo } from './menDances'
 import { fingersToo, handsSeen } from './menHands'
+import { ORDERED } from './menOrders'
 import { GRIPS, LIMBS, limb } from './menPoses'
 import { createProps } from './menProps'
 import { Stance, walks, type Pose, type Three } from './menStance'
@@ -22,7 +23,7 @@ const { heart, wave, thumb, finger, point, shrug, away, clap, forehead, watch, s
 const moved = (one: Limb, at: Three, way: Three = [0, 0, 0], back: Three = [0, 0, 0]): Limb => ({ ...one, at: one.at.clone().add(new THREE.Vector3(...at)), way: one.way.clone().add(new THREE.Vector3(...way)), back: one.back.clone().add(new THREE.Vector3(...back)) })
 
 /** Something it does: for how long, how fast it gets from one thing to the next, and what by when. Nothing it leaves out does it take from what sits or stands. */
-interface Doing {
+export interface Doing {
   long: number
   soon?: number
   /** The face it makes, unless a visitor has chosen one. */
@@ -30,9 +31,11 @@ interface Doing {
   pose: (t: number) => Pose
   /** Where it looks, in centimetres from the middle of its head; or at whoever looks. */
   look?: (t: number) => Three | null
+  /** How far the lids of its left eye and its right one are shut. */
+  lids?: (t: number) => readonly [number, number]
 }
 
-const ACTS: Record<Exclude<Act, 'lazgi' | 'polka' | 'modern' | 'sit' | 'stand'>, Doing> = {
+const ACTS: Record<Exclude<Act, Order | 'lazgi' | 'polka' | 'modern' | 'sit' | 'stand'>, Doing> = {
   heart: { long: 2.1, face: () => 'smile', soon: 0.3, pose: (t) => ({ arms: [null, heart], grips: [null, GRIPS.flat], ...(t > 0.35 && t < 1.4 && { head: [0.16, 0, 0.02], chest: [0.07, 0, 0] }) }) },
   wave: { long: 2.4, face: () => 'smile', soon: 0.2, pose: (t) => ({ arms: [null, moved(wave, [3.5 * Math.sin(t * 11), 0, 0], [0.42 * Math.sin(t * 11), 0, 0])], grips: [null, GRIPS.spread], head: [0, 0, 0.05], chest: [0, 0, 0.02] }) },
   thumb: { long: 1.9, face: () => 'smile', soon: 0.22, pose: (t) => ({ arms: [null, t < 0.3 ? moved(thumb, [2, -7, -9]) : moved(thumb, [0, 0, 2 * Math.exp(-((t - 0.55) ** 2) / 0.02)])], grips: [null, GRIPS.thumb], head: [t > 0.4 && t < 0.8 ? 0.1 : 0, 0, -0.04] }) },
@@ -83,9 +86,15 @@ const TALKS: readonly ((up: number, turn: number) => Pose)[] = [
   () => ({ arms: [folded, moved(folded, [1.5, 1.2, 2.2])], grips: [GRIPS.hangs, GRIPS.hangs] }),
 ]
 
+/** A secret, told from nearer and behind a hand; and what somebody shouts goes forward with all of them. */
+const SECRET: Pose = { chest: [0.13, 0.05, 0], hips: [0.03, 0, 0], arms: [null, limb([12.5, -17, 13.5], [-0.12, 0.96, 0.24], [0.72, 0.05, 0.7], 0.3)], grips: [null, GRIPS.flat] }
+const SHOUTS = (up: number): Three => [0.09 + 0.06 * up, 0, 0]
+
 const between = (low: number, high: number) => low + Math.random() * (high - low)
 /** So long somebody is silent, in seconds, before it gets bored. */
 const BORED = [9, 17] as const
+/** What nobody does on a stool. */
+const STANDS: ReadonlySet<Act> = new Set<Act>(['lazgi', 'polka', 'modern', 'turn', 'stretch', 'bow', 'squat', 'jump', 'leg', 'walk', 'salute', 'back'])
 const BORES: readonly Act[] = ['shift', 'watch', 'shift', 'stretch', 'shift']
 
 export interface Acts {
@@ -94,9 +103,10 @@ export interface Acts {
   /** Does it, or stops what it does. */
   ask: (act: Act | null) => void
   limbs: () => readonly [Limb | null, Limb | null] | null
-  head: () => Three
+  head: Stance['head']
   face: () => Face
   look: () => Three | null
+  lids: () => readonly [number, number] | null
   stop: () => void
 }
 
@@ -104,7 +114,7 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
   const stance = new Stance()
   const props = createProps(scene, figure)
   void fingersToo().catch((error: unknown) => console.warn(error))
-  let doing: { act: Act; t: number; long: number; soon: number; pose: (t: number) => Pose; look?: Doing['look']; face?: Doing['face']; music?: Playing | null } | null = null
+  let doing: { act: Act; t: number; long: number; soon: number; pose: (t: number) => Pose; look?: Doing['look']; face?: Doing['face']; lids?: Doing['lids']; music?: Playing | null } | null = null
   let sits = false
   /** How it goes from one thing to the next: slower while what it was at is not over. */
   let soon = 0.3
@@ -138,23 +148,23 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
       doing = { act, t: 0, long: 2.4, soon: 0.95, pose: () => ({}) }
       return setDoing({ act, sits: (sits = act === 'sit') })
     }
-    if (isDance(act) || act === 'turn' || act === 'stretch') setDoing({ sits: (sits = false) })
+    if (STANDS.has(act)) setDoing({ sits: (sits = false) })
     if (isDance(act)) {
-      const mine = (doing = { act, t: 0, long: Infinity, soon: 0.17, pose: () => ({}), face: (t: number): Face => (t % 9 < 5.5 ? 'broad' : 'smile'), music: null as Playing | null })
+      const mine = (doing = { act, t: 0, long: Infinity, soon: STEPS[act].soon, pose: () => ({}), face: (t: number): Face => (t % 9 < 5.5 ? 'broad' : 'smile'), music: null as Playing | null })
       setDoing({ act })
-      void play(act)
-        .then((music) => {
+      void Promise.all([play(act), act === 'modern' ? danceToo() : null])
+        .then(([music]) => {
           if (doing !== mine) return music.stop()
           mine.music = music
-          // A spring is a little late, and a dancer is not.
-          mine.pose = () => STEPS[act](Math.max(0, music.at() + 0.22))
-          mine.long = 38
+          // A muscle is a little late, and a dancer is not.
+          mine.pose = () => STEPS[act].pose(Math.max(0, music.at(mine.soon)))
+          mine.long = music.beats
         })
         .catch(() => doing === mine && ends())
       return
     }
-    const { long, soon: haste = 0.3, pose, look, face } = ACTS[act as keyof typeof ACTS]
-    doing = { act, t: 0, long, soon: haste, pose, look, face }
+    const { long, soon: haste = 0.3, pose, look, face, lids } = { ...ACTS, ...ORDERED }[act as keyof typeof ACTS | Order]
+    doing = { act, t: 0, long, soon: haste, pose, look, face, lids }
     // Nobody waits for a sign that only goes with what is said.
     setDoing({ act })
   }
@@ -177,14 +187,16 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
       says.for = 0
     }
     if ((says.for -= dt) < 0) {
-      const lively = said.mood === 'empathetic' || said.mood === 'serious' ? 0.5 : 0.78
+      const lively = said.voice === 'shout' ? 1 : said.mood === 'empathetic' || said.mood === 'serious' ? 0.5 : 0.78
       Object.assign(says, { for: between(1.4, 3.6), turn: between(-1, 1), how: Math.random() < lively ? TALKS[Math.floor(Math.random() * TALKS.length)]! : null })
     }
     // The hand goes with the word that is louder than the others.
     says.usual += (said.loud - says.usual) * (1 - Math.exp(-dt * 1.2))
     const weight = THREE.MathUtils.clamp((said.loud - says.usual) * 3, 0, 1)
     says.up += (weight - says.up) * (1 - Math.exp(-dt * (weight > says.up ? 14 : 4)))
-    return says.how?.(says.up, says.turn) ?? {}
+    if (said.voice === 'whisper') return SECRET
+    const loud = said.voice === 'shout'
+    return { ...says.how?.(loud ? 1.5 * says.up : says.up, says.turn), ...(loud && { chest: SHOUTS(says.up) }) }
   }
 
   const live = (delta: number): boolean => {
@@ -210,8 +222,8 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
         pose = sits ? { ...pose, ...does, at: SITS.at, feet: SITS.feet, hips: SITS.hips } : does
         want = doing.soon
       }
-    } else if (words.arms) {
-      pose = { ...pose, ...words, arms: words.arms.map((arm, side) => arm ?? pose.arms?.[side] ?? null) as unknown as Pose['arms'] }
+    } else if (words.arms ?? words.chest) {
+      pose = { ...pose, ...words, ...(sits && { hips: SITS.hips }), arms: [0, 1].map((side) => words.arms?.[side] ?? pose.arms?.[side] ?? null) as unknown as Pose['arms'] }
       want = 0.26
     }
     soon += (want - soon) * (1 - Math.exp(-dt * 6))
@@ -229,6 +241,7 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
     head: stance.head,
     face: () => doing?.face?.(doing.t) ?? 'calm',
     look: () => doing?.look?.(doing.t) ?? null,
+    lids: () => doing?.lids?.(doing.t) ?? null,
     stop: () => {
       gone = true
       DOES.forEach((what) => removeEventListener(what, busy))

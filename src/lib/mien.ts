@@ -22,6 +22,11 @@ const MOODS: Record<Mood, { face: Partial<Mien>; lively: number; pitch: number; 
   empathetic: { face: { inner: 0.62, smileL: 0.08, smileR: 0.08, squint: 0.1 }, lively: 0.65, pitch: 0.012, roll: 0.045 },
 }
 const LAUGHS: Partial<Mien> = { smileL: 1.05, smileR: 0.92, squint: 1, nose: 0.35, browL: 0.12, browR: 0.12, frown: 0 }
+/** What a shout adds to a mood, and a whisper. */
+const LOUD: Record<'shouts' | 'whispers', Partial<Mien>> = {
+  shouts: { frown: 0.45, nose: 0.4, stare: 0.3, smileL: -0.3, smileR: -0.3 },
+  whispers: { browL: 0.3, browR: 0.24, squint: 0.22, inner: 0.12, smileL: -0.08, smileR: -0.08 },
+}
 /** While it is looking for an answer. */
 const THINKS: Partial<Mien> = { frown: 0.24, browR: 0.3, down: 0.3, squint: 0.12 }
 /** While it is told something. */
@@ -43,6 +48,9 @@ export interface Manner {
   thought: number
   /** How much it laughs. */
   laugh: number
+  /** Whether it shouts or whispers, going over from the one to the other. */
+  shouts: number
+  whispers: number
 }
 
 const between = (low: number, high: number) => low + Math.random() * (high - low)
@@ -50,7 +58,7 @@ const either = () => (Math.random() < 0.5 ? -1 : 1)
 
 export function createMien() {
   const face = Object.fromEntries(MIEN.map((name) => [name, 0])) as Mien
-  const manner: Manner = { face, yaw: 0, pitch: 0, roll: 0, nod: 0, aside: [0, 0], blink: false, with: 0, thought: 0, laugh: 0 }
+  const manner: Manner = { face, yaw: 0, pitch: 0, roll: 0, nod: 0, aside: [0, 0], blink: false, with: 0, thought: 0, laugh: 0, shouts: 0, whispers: 0 }
   let state: VoiceState = 'off'
   let mood: Mood = 'warm'
   /** How much of each there is, one going over into the next. */
@@ -113,6 +121,9 @@ export function createMien() {
     manner.with = towards(manner.with, state === 'listening' ? 1 : 0, 2.2)
     // Not at once: first it looks at whoever has asked.
     manner.thought = towards(manner.thought, state === 'thinking' && yes <= 0 ? 1 : 0, state === 'thinking' ? 3.5 : 7)
+    manner.shouts = towards(manner.shouts, said?.voice === 'shout' ? 1 : 0, said ? 7 : 2.5)
+    manner.whispers = towards(manner.whispers, said?.voice === 'whisper' ? 1 : 0, said ? 5 : 2)
+    const { shouts, whispers } = manner
     const weight = Math.max(0, voice.word - voice.usual)
 
     // A mood outlives its words, but not by much.
@@ -125,6 +136,10 @@ export function createMien() {
       pitch += MOODS[name].pitch * much
       roll += MOODS[name].roll * much
     }
+    // The chin goes out with a shout, and somebody who whispers looks up from under their brows.
+    lively *= 1 + 0.5 * shouts - 0.45 * whispers
+    pitch += 0.055 * whispers - 0.045 * shouts
+    roll += 0.05 * whispers
 
     // The voice goes up and the brows with it; not those of somebody who is cross, whose frown was gone with every loud word.
     const up = ((0.5 * Math.max(0, voice.high) + 0.45 * weight + voice.flash) * lively + 0.42 * voice.asks) * (1 - 0.85 * moods.irritated)
@@ -133,6 +148,7 @@ export function createMien() {
     for (const name of MIEN) {
       let to = 0
       for (const [mood, much] of Object.entries(moods) as [Mood, number][]) to += (MOODS[mood].face[name] ?? 0) * much
+      to += (LOUD.shouts[name] ?? 0) * shouts + (LOUD.whispers[name] ?? 0) * whispers
       to = to * calm + (LAUGHS[name] ?? 0) * manner.laugh
       to = to * (1 - 0.7 * thought) + (THINKS[name] ?? 0) * thought + (HEEDS[name] ?? 0) * heeds * (hears ? 1 : 0.4)
       if (name === 'browL') to += up * (1 + 0.6 * stance.lean)
