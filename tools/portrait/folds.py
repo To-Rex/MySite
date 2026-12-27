@@ -1,4 +1,4 @@
-# The folds a face makes when it moves: what the photograph of each has, finer than a centimetre and a half, that the skin at rest under the same flash would not.
+# The folds a face makes when it moves, side by side: what the photograph of each has, finer than a centimetre and a half, that the skin at rest under the same flash would not.
 from showfit import *; from scipy.ndimage import gaussian_filter, map_coordinates, minimum_filter; from scipy.spatial import cKDTree; from free import path,l
 S=512; lin=lambda a:np.where(a<=.04045,a/12.92,((a+.055)/1.055)**2.4); WHO={'broad':'28','laugh':'29','bared':'25'}
 HF_=tri(F4[FACE]).astype(np.int64); FT=tri(T4[FACE]).astype(np.int64); uv=np.stack([UV[:,0]*S,S-UV[:,1]*S],-1); t_,b_,c_,_=raster(uv,np.zeros(len(uv)),FT,S,S); on=t_>=0; tt=HF_[t_[on]]; w=np.stack([1-b_[on]-c_[on],b_[on],c_[on]],-1)
@@ -18,4 +18,12 @@ for k,v in WHO.items():
     *_,Z=raster(P*.25,z,T0.astype(np.int64),756,1008); j=np.clip((p*.25).astype(int),0,[755,1007]); see=(d<Z[j[:,1],j[:,0]]+.25)*sm(.2,.45,f); I=map_coordinates(ph,[p[:,1]-.5,p[:,0]-.5],order=1,mode='nearest'); burnt=sm(.75,.5,I)
     R=np.zeros((S,S),np.float32); M=np.zeros((S,S),np.float32); R[on]=np.log(I+.01)-np.log(alb[on]*np.clip(f,.15,1)/d**2*1200+.01); M[on]=see*burnt*keep; M=minimum_filter(M,3)
     D_=soft(R,M,.9)-soft(R,M,15); D_=np.clip(D_,-.7,.35)*np.clip(gaussian_filter(M,6)*1.6-.45,0,1); print(k,'texel is %.1f px of the photograph'%step,'spread',D_[M>.5].std().round(3),np.percentile(D_[M>.5],[1,99]).round(2)); tiles.append(D_)
+# ---- and the lines across a forehead when the brows go up, which no photograph shows of this person: drawn, and faint
+def lines():
+    x,y=Pr[:,0],Pr[:,1]; over=y-np.interp(0,G[np.array(L68)[17:27]][:,0],G[np.array(L68)[17:27]][:,1]); D=np.zeros(len(Pr)); rng=np.random.default_rng(5)
+    for h,deep,half in ((1.25,.13,1.7),(1.85,.2,2.9),(2.5,.17,2.6),(3.1,.1,2.)):
+        a,b,c=rng.uniform(0,6,3); off=over-h-.1*np.cos(x*.75)+.05*np.sin(x*1.9+a)-.02*np.sin(x*5.1+b)
+        D+=deep*(.72+.28*np.sin(x*2.3+c))*sm(half+.9,half-.5,np.abs(x-rng.uniform(-.3,.3)))*(.45*np.exp(-((np.abs(off)-.17)/.1)**2)-np.exp(-(off/.05)**2))
+    out=np.zeros((S,S),np.float32); out[on]=D*sm(4.,6.,Pr[:,2]); return gaussian_filter(out,.5)
+tiles.append(lines())
 A=np.concatenate(tiles,1); im=np.clip(np.round(160+A*200),0,255).astype(np.uint8); Image.fromarray(im).save('w/folds.png'); Image.fromarray(im).convert('RGB').save('w/folds.webp',quality=72,method=6); import os; print('folds',os.path.getsize('w/folds.webp')//1024,'KB'); import shutil; shutil.copy('w/folds.webp','../../src/assets/men/folds.webp')

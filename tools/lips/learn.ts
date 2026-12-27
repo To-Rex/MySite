@@ -37,7 +37,9 @@ let ear = learn(
     // The quiet at both ends is the rest there.
     const loud = rows.map((row) => row[0]! > -38)
     const [from, to] = [loud.indexOf(true), loud.lastIndexOf(true) + 1]
-    const path = rows.map((_, t): Sound => (t < from || t >= to ? 'rest' : sounds[1 + Math.floor(((t - from) / (to - from)) * (sounds.length - 2))]!.sound))
+    // A laugh is as long as a word or two.
+    const parts = sounds.slice(1, -1).flatMap(({ sound }) => Array<Sound>(sound === 'laugh' ? 12 : 1).fill(sound))
+    const path = rows.map((_, t): Sound => (t < from || t >= to ? 'rest' : parts[Math.floor(((t - from) / (to - from)) * parts.length)]!))
     return { path, rows }
   }),
 )

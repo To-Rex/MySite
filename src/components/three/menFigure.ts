@@ -149,8 +149,8 @@ const HAIR: Record<DeviceTier | 'sparse', { share: number; children: number; ben
   sparse: { share: 0.22, children: 0.3, bends: 0.4, width: 0.065 },
 }
 
-/** The folds of three faces side by side in one grey picture, and how much of each there is: none, until menLife.ts says. */
-export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: { value: new THREE.Vector3() } }
+/** The folds of three faces and the lines of a forehead side by side in one grey picture, and how much of each there is: none, until menLife.ts says. */
+export const FOLDS = { folds: { value: null as THREE.Texture | null }, folded: { value: new THREE.Vector4() } }
 
 /** The skin of the lids as it is when they are shut, for most of it is folded away at rest; and how far they are, none until menLife.ts says. */
 export const LIDS = { lids: { value: null as THREE.Texture | null }, shut: { value: 0 } }
@@ -217,7 +217,7 @@ export function skinMaterial(map: THREE.Texture, of: 'face' | 'neck' | 'arms', n
         uniform float cropped, bared;
         uniform vec3 tone, stubble, thicket, bearded, browed;
         uniform sampler2D folds;
-        uniform vec3 folded;`,
+        uniform vec4 folded;`,
       )
       .replace(
         '#include <map_fragment>',
@@ -227,8 +227,8 @@ export function skinMaterial(map: THREE.Texture, of: 'face' | 'neck' | 'arms', n
           : /* glsl */ `#include <map_fragment>
         float drawn = vLaid.z * smoothstep(0.1, 0.75, shut);
         if (drawn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(lids, vLaid.xy).rgb, drawn);
-        if (folded.x + folded.y + folded.z > 0.002 && vMapUv.x < 0.8)
-          diffuseColor.rgb *= exp(dot(vec3(fold(0.0), fold(1.0), fold(2.0)), folded) * vec3(1.35, 1.6, 1.65));
+        if (folded.x + folded.y + folded.z + folded.w > 0.002 && vMapUv.x < 0.8)
+          diffuseColor.rgb *= exp(dot(vec4(fold(0.0), fold(1.0), fold(2.0), fold(3.0)), folded) * vec3(1.35, 1.6, 1.65));
         // The brows are in the photographs too: what is dark there is hair, and as much of it is there as it is dark.
         diffuseColor.rgb += browed * vBrow * clamp((0.2 - dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) / 0.16, 0.0, 1.0);
         // Where hair grows there is hair in the photographs, and its shade on the top of the forehead, which is the upper edge of the face's part of the picture.
@@ -250,9 +250,9 @@ export function skinMaterial(map: THREE.Texture, of: 'face' | 'neck' | 'arms', n
       .replace(
         '#include <map_pars_fragment>',
         /* glsl */ `#include <map_pars_fragment>
-        // The face's part of the picture is a square, four fifths of its width; each of the three folds is laid on that.
+        // The face's part of the picture is a square, four fifths of its width; each of the four folds is laid on that.
         // The skin between two of them is lighter, but by no more than this: the photographs have the flash on it, and here it was a white scratch.
-        float fold(float which) { return min(0.09, texture2D(folds, vec2((clamp(vMapUv.x * 1.25, 0.004, 0.996) + which) / 3.0, vMapUv.y)).r - 0.6275); }
+        float fold(float which) { return min(0.09, texture2D(folds, vec2((clamp(vMapUv.x * 1.25, 0.004, 0.996) + which) / 4.0, vMapUv.y)).r - 0.6275); }
         // Pores and fine lines are dark in the picture; what is darker than its surroundings is deeper.
         float relief(vec2 uv) {
           vec3 fine = texture2D(map, uv).rgb, wide = texture2D(map, uv, 3.2).rgb;

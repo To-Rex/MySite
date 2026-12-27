@@ -6,6 +6,7 @@ import { FORWARD, LIDS, LOOKED_AT, createFigure, unpack, type Figure, type Table
 import { HELD, createLife, type Life } from '@/components/three/menLife'
 import { MOVE } from '@/components/three/menMove'
 import { POSES } from '@/lib/lips'
+import { MIEN, SMILES } from '@/lib/mien'
 import { CHOICES, type Face } from '@/lib/men'
 
 /** The person of /men, out of the real files, looking about: where the eyes point, and what the lashes do meanwhile. */
@@ -197,6 +198,35 @@ it('has a mouth to talk with: its own corners, a jaw that takes the lower teeth 
   expect(Math.min(...upper.map(({ by }) => by))).toBeGreaterThan(-0.4)
   // Nobody sees in between lips that are pressed together.
   expect(Math.max(...teeth.map((i) => shapes.press![1][i * 4 + 3]!)) / 250).toBeLessThan(0.3)
+  // With the jaw down they meet as they do at rest, and it is dark behind them.
+  const lips = [...faces.part('mouthTone')].flatMap((kind, i) => (i % 4 === 3 && kind === 0 ? [(i - 3) / 4] : []))
+  const apart = lips.map((i) => Math.abs(shapes.jaw![1][i * 4 + 1]! + shapes.seal![1][i * 4 + 1]!) * 0.002)
+  expect(Math.min(...apart)).toBeLessThan(0.05)
+  expect(Math.max(...teeth.map((i) => shapes.jaw![1][i * 4 + 3]! + shapes.seal![1][i * 4 + 3]!)) / 250).toBeLessThan(0.3)
+  // The tip of the tongue is a tongue's, and goes up.
+  const tongue = [...faces.part('mouthTone')].flatMap((kind, i) => (i % 4 === 3 && kind === 2 ? [(i - 3) / 4] : []))
+  expect(Math.max(...tongue.map((i) => shapes.tip![1][i * 4 + 1]!)) * 0.002).toBeGreaterThan(0.7)
+  expect(shapes.tip![0].every((v) => v === 0)).toBe(true)
+})
+
+it('has a face to talk with: brows that go up by themselves, and nothing but a smile that moves the lips', async () => {
+  const file = await unpack<Tables<string>>(Promise.resolve(new Blob([readFileSync(resolve(process.cwd(), 'src/assets/men/speech.bin.gz'))])))
+  const rest = figure.rest()
+  const gone = Object.fromEntries(
+    MIEN.map((name) => {
+      const by = new Int16Array(file.part(name).buffer)
+      return [name, (where: (x: number, y: number, z: number) => boolean) => Math.max(0, ...Array.from({ length: by.length / 4 }, (_, i) => (where(rest[i * 3]!, rest[i * 3 + 1]!, rest[i * 3 + 2]!) ? Math.hypot(by[i * 4]!, by[i * 4 + 1]!, by[i * 4 + 2]!) * 0.002 : 0)))]
+    }),
+  )
+  const [left, right] = [(x: number, y: number) => x > 2 && y > 5, (x: number, y: number) => x < -2 && y > 5]
+  const lips = (x: number, y: number, z: number) => Math.abs(x) < 1.5 && Math.abs(y + 3.6) < 0.3 && z > 9
+  expect(gone.browL!(left)).toBeGreaterThan(0.5)
+  expect(gone.browL!(right)).toBeLessThan(0.05)
+  expect(gone.browR!(right)).toBeGreaterThan(0.5)
+  for (const name of MIEN) {
+    if ((SMILES as readonly string[]).includes(name)) expect(gone[name]!(lips), name).toBeGreaterThan(0.1)
+    else expect(gone[name]!(lips), name).toBeLessThan(0.02)
+  }
 })
 
 /** Something is held out at it, so far to the side of the middle of its left eye and so far under it. */

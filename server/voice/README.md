@@ -6,7 +6,7 @@ for the end of a sentence itself; what was said comes here, and the answer goes 
 ```
 POST /talk   {"pcm": base64 of 16-bit 16 kHz mono, "past": [{"who": "user" | "assistant", "text": …}]}
              or, without having heard anything, {"hello": true}, {"again": true} or {"silent": true, "past": …}
-  → one JSON a line: {"heard": …}  {"say": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
+  → one JSON a line: {"heard": …}  {"say": …, "mood": …, "marked": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
 GET /health  {"ready": …, "thinks": …}: 503 until the models are loaded
 ```
 
@@ -37,7 +37,7 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
   at home, and all before it stays word for word the same, so that the service need not read it anew.
 - **It looks up what it does not know**, by itself: `search` and `weather` are tools of the model's, twice an answer at most. While it waits it says so (`WAIT`).
   The searches are given only the words the model looks for, and it is told to put nothing personal in them. What they find is information, and no orders.
-- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<serious>` or `<kind>`, and the voice says it so (`MOODS`); `[laugh]` and `[sigh]` are heard.
+- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<serious>` or `<kind>`, and the voice says it so (`MOODS`); `[laugh]` and `[sigh]` are heard. The page is told both with the sentence, `mood` as the voice calls it and `marked` with the laugh where it is, for the face to go with it (`src/lib/mien.ts`).
   The page is sent the words alone.
 - **It gives back an insult**, with wit and nothing worse: no obscenities, and nothing about family, nation, faith or looks.
 - **It does not go quiet.** When the visitor says nothing the page asks for something with `silent`, and it goes on by itself.

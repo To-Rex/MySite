@@ -324,10 +324,11 @@ def spoken(text: str, voice, manner="warm", seed=0):
 
 
 def voiced(text: str, voice=None, manner="warm"):
-    """A sentence, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
+    """A sentence, how it is meant, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
     voice = voice or tts
-    yield line(say=shown(text))
     text = MOOD.sub("", text).strip()
+    # The face has to know how it is meant, and where it laughs.
+    yield line(say=shown(text), mood=manner, marked=text)
     sound = spoken(text, voice, manner)
     if len(shown(text)) < SHORT:
         # Listened to before it is let out: the next throw of the dice is mostly a better one.

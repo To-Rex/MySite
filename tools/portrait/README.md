@@ -55,8 +55,8 @@ measuring was repeated until it stopped moving; the script has not been run from
 | `shut/flat.py`, `shut/picture.py` | The skin of the shut lids, laid out flat. In an open eye most of it is folded away, and the head's own picture has a crease there, which came out as a smear when the lid came down. Writes `lids.webp` |
 | `scores.py`, `fitface.py` | For each photograph of a face: its camera, how much of each shape it shows, how far the jaw is open (by the edges of the front teeth), and what is left between its lips and the photograph's, bent into the skin. The outlines of the lips end up within half a millimetre |
 | `faces.py` | The faces the page offers, out of those; the one it makes when something gets near its eyes; the tongue led out over the lip; the light that reaches each place in each of them; how the lashes hang when the eyes are shut, and which skin shows `lids.webp` then; writes `faces.bin.gz` |
-| `speech.py` | The six things a mouth does when it talks, put together from the model's shapes on this head, and the light in it. Writes `speech.bin.gz`, for `src/lib/lips.ts` |
-| `folds.py` | What the photograph of a face has that the skin at rest under the same flash would not: the folds. Writes `folds.webp` |
+| `speech.py` | What the face does when it talks, put together from the model's shapes on this head, a little differently on either side, and the light in the mouth: nine things for the mouth (`src/lib/lips.ts`) and ten for what goes with the words (`src/lib/mien.ts`). Writes `speech.bin.gz` |
+| `folds.py` | What the photograph of a face has that the skin at rest under the same flash would not: the folds. And the lines of a forehead with the brows up, which are not from a photograph but drawn. Writes `folds.webp` |
 
 The first head, from outlines alone, looked right from where the photographs were taken and nowhere
 else: an outline says nothing of what is inside it. Measured, its cheeks turned out 2 to 4 mm too full. Half of the points are now

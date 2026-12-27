@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { site } from '@/config/site'
-import { Lips, RATE, type Mouth } from '@/lib/lips'
+import { Lips, RATE, type Feeling, type Mouth } from '@/lib/lips'
 import { Listening } from '@/lib/listening'
 import micUrl from '@/lib/microphone?worker&url'
 
@@ -8,7 +8,7 @@ import micUrl from '@/lib/microphone?worker&url'
  * Talking with the portrait at `/men` (README → The /men page → Talking): one press begins it, and from then on it is
  * listened to until the next. What was said goes to the server in `server/voice` when the visitor falls silent, and the
  * answer is played as it comes; whoever speaks into it has the word at once. Free of three.js: the page has the
- * button, and the scene asks `mouthNow` what the lips do.
+ * button, and the scene asks `saidNow` what the face does.
  */
 
 export type VoiceState = 'off' | 'calling' | 'listening' | 'thinking' | 'speaking'
@@ -44,10 +44,14 @@ const SILENCE = [15_000, 30_000]
 const TURNS = 120
 
 type Turn = { who: 'user' | 'assistant'; text: string }
-type Line = { heard?: string; say?: string; pcm?: string; end?: true }
+/** How it is said, as the voice calls it. */
+export type Mood = 'warm' | 'cheerful' | 'serious' | 'empathetic'
+/** `marked` is what is said with [laugh] and [sigh] where they are. */
+type Line = { heard?: string; say?: string; mood?: Mood; marked?: string; pcm?: string; end?: true }
 /** A sentence, and where on the clock each piece of its sound is. */
 interface Sentence {
   text: string
+  mood: Mood
   lips: Lips
   pieces: { at: number; from: number; long: number }[]
   told: boolean
@@ -120,11 +124,15 @@ class Conversation {
     return null
   }
 
-  mouth(): { mouth: Mouth; loud: number } | null {
+  said(): Said | null {
     // Lips are ahead of the sound they make.
     const found = this.find(this.heardAt() + 0.03)
-    return found && { mouth: found.sentence.lips.at(found.seconds), loud: found.sentence.lips.loudness(found.seconds) }
+    if (!found) return null
+    const { sentence, seconds } = found
+    return { mouth: sentence.lips.at(seconds), loud: sentence.lips.loudness(seconds), ...sentence.lips.feeling(seconds), mood: sentence.mood, asks: sentence.text.includes('?') }
   }
+
+  hears = () => this.listening.speaking
 
   private hear(sound: Float32Array) {
     if (this.over) return
@@ -200,7 +208,7 @@ class Conversation {
     if (this.alone++ < SILENCE.length) void this.ask('silent')
   }
 
-  private take({ heard, say, pcm }: Line) {
+  private take({ heard, say, mood = 'warm', marked, pcm }: Line) {
     if (heard) {
       this.alone = 0
       this.past = [...this.past, { who: 'user', text: heard }]
@@ -208,7 +216,7 @@ class Conversation {
     }
     if (say) {
       this.sentences.at(-1)?.lips.push(new Float32Array(), true)
-      this.sentences.push({ text: say, lips: new Lips(say), pieces: [], told: false })
+      this.sentences.push({ text: say, mood, lips: new Lips(marked ?? say), pieces: [], told: false })
     }
     if (pcm) this.play(pcm)
   }
@@ -328,5 +336,13 @@ export function startTalk() {
 
 export const stopTalk = () => now?.end(null)
 
-/** What the mouth does at this instant, and how loud it is; nothing while nothing is said. */
-export const mouthNow = () => now?.mouth() ?? null
+/** What is said at this instant: what the mouth does for it, how loud it is, and how it is meant. */
+export interface Said extends Feeling {
+  mouth: Mouth
+  loud: number
+  mood: Mood
+  asks: boolean
+}
+export const saidNow = () => now?.said() ?? null
+/** Whether the visitor is speaking. */
+export const hearsNow = () => now?.hears() ?? false

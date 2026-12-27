@@ -62,13 +62,18 @@ class Conversation(unittest.TestCase):
         thought = []
         app.thinks = lambda turns, silent: thought.append((turns, silent)) or (part for part in ["Bir narsa esimga tushdi, aytib beraymi."])
         parts = self.ask({"silent": True, "past": [{"who": "assistant", "text": "Salom!"}]})[1]
-        self.assertEqual(parts[:2], [{"heard": ""}, {"say": "Bir narsa esimga tushdi, aytib beraymi."}])
+        self.assertEqual(parts[0], {"heard": ""})
+        self.assertEqual(parts[1]["say"], "Bir narsa esimga tushdi, aytib beraymi.")
         self.assertEqual(thought, [([{"role": "assistant", "content": "Salom!"}, {"role": "user", "content": "…"}], True)])
 
     def test_says_each_sentence_in_its_mood(self):
         app.thinks = lambda turns, silent: (part for part in ["<ser", "ious> Bu jiddiy gap, hazil emas. Shuni ", "ham unutmang, iltimos. <fun> Voy, qoyil-e [lau", "gh]! Endi mening navbatim keldi. </fun> <b>"])
         app.tts.said.clear()
-        self.assertEqual(self.said(), ["Bu jiddiy gap, hazil emas.", "Shuni ham unutmang, iltimos.", "Voy, qoyil-e! Endi mening navbatim keldi."])
+        parts = [part for part in self.ask()[1] if "say" in part]
+        self.assertEqual([part["say"] for part in parts], ["Bu jiddiy gap, hazil emas.", "Shuni ham unutmang, iltimos.", "Voy, qoyil-e! Endi mening navbatim keldi."])
+        # For the face that goes with it.
+        self.assertEqual([part["mood"] for part in parts], ["serious", "serious", "cheerful"])
+        self.assertEqual(parts[2]["marked"], "Voy, qoyil-e [laugh]! Endi mening navbatim keldi.")
         self.assertEqual(app.tts.said[:3], [("serious", "Bu jiddiy gap, hazil emas."), ("serious", "Shuni ham unutmang, iltimos."), ("cheerful", "Voy, qoyil-e [laugh]! Endi mening navbatim keldi.")])
 
     def test_does_not_answer_a_cough(self):
@@ -228,7 +233,7 @@ class Babbling(unittest.TestCase):
                     yield np.full(2400, 0.5 + seed / 100, np.float32)
 
         parts = [json.loads(part) for part in app.voiced(text, Voice())]
-        self.assertEqual(parts[0], {"say": text})
+        self.assertEqual(parts[0], {"say": text, "mood": "warm", "marked": text})
         return np.concatenate([np.frombuffer(base64.b64decode(part["pcm"]), "<i2") for part in parts[1:]]) / 32767
 
     def test_is_asked_again_when_it_says_too_much_of_a_little(self):
