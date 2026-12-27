@@ -115,6 +115,7 @@ class Conversation(unittest.TestCase):
         # Where there is nobody who moves, nothing is written of it, and an old page is told nothing.
         self.assertEqual(self.does(["<fun> Mayli, bir aylanay, lekin kulmaysiz! <lazgi>"], "O'ynab ber", moves=False), ([], "Mayli, bir aylanay, lekin kulmaysiz!"))
 
+    @patch.object(app, "willing", lambda _: True)
     def test_dances_for_whoever_asks(self):
         for words, dance in {"Lazgi o'ynab ber": "lazgi", "Andijonchasiga bir o'ynang": "polka", "Raqsga tush, zamonaviyidan": "modern"}.items():
             self.assertEqual(self.does(["<tease> Belim og'riydi, bugun hech iloji yo'q."], words)[0], [(None, dance)])
@@ -150,18 +151,18 @@ class Conversation(unittest.TestCase):
             self.assertEqual([self.does(thought, words, past)[0] for _ in range(20)], [[]] * 20)
 
     def test_is_out_of_breath_when_it_has_danced(self):
-        turns, still = [{"role": "user", "content": "…"}], {"sits": False, "danced": None}
+        turns, still = [{"role": "user", "content": "…"}], {"sits": False, "danced": None, "does": None, "looks": {}, "was": {}}
         self.assertIn("out of breath", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
         self.assertNotIn("been silent", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
         self.assertIn("been silent", app.aside(turns, "silent", still))
         self.assertIn("on a stool", app.aside(turns, "", {**still, "sits": True}))
-        self.assertIn("cannot move", app.aside(turns, ""))
+        self.assertIn("quite still", app.aside(turns, ""))
         app.allowance = app.Allowance(10)
         for told, known in (({"silent": True, "danced": "polka"}, "polka"), ({"silent": True, "danced": ["polka"]}, None), ({"silent": True, "danced": "gopak"}, None), ({"danced": "polka"}, None)):
             seen = []
             app.thinks = lambda turns, unasked, body: seen.append(body) or (part for part in ["Voy, nafasim qaytib ketdi-ku!"])
             self.ask({**(QUESTION if "silent" not in told else {"past": []}), "moves": True, **told})
-            self.assertEqual(seen, [{"sits": False, "danced": known}])
+            self.assertEqual(seen, [{**still, "danced": known}])
 
     def test_does_not_answer_a_cough(self):
         app.ears.heard = ""
@@ -192,6 +193,25 @@ class Conversation(unittest.TestCase):
             self.assertEqual(self.ask(body)[0].status_code, 400, body)
         self.assertEqual(self.ask({"pcm": "A" * 5_000_000})[0].status_code, 413)
 
+    def test_whispers_and_shouts(self):
+        Voice.said = []
+        app.thinks = lambda *_: (part for part in ["<shout>Eeeey, odamlar, bu yoqqa qaranglar! ", "<whisper>Yaqinroq keling, bir sir aytaman. ", "<tease>Hazil, hazil, hech qanday sir yo'q."])
+        parts = [part for part in self.ask()[1] if "say" in part]
+        self.assertEqual([(part["mood"], part.get("loud")) for part in parts], [("irritated", "shout"), ("warm", "whisper"), ("joking", None)])
+        # What it has no manner for the page makes of these.
+        self.assertEqual([manner for manner, _ in Voice.said], ["angry", "empathetic", "joking"])
+
+    def test_does_what_it_is_told_unless_it_does_not_want_to(self):
+        raise_it, refuse = ["<fun> Mana, ko'tardim, endi so'rayver savolingni! <left>"], "<tease> Avval o'zing ko'tar-chi, keyin ko'ramiz."
+        with patch.object(app, "willing", return_value=True):
+            self.assertEqual([act for _, act in self.does(raise_it, "Chap qo'lingni ko'tar")[0]], ["left"])
+            # The mark is forgotten now and then.
+            self.assertEqual(self.does(["<fun> Mana, marhamat, ko'rib qo'y qo'limni."], "Qo'lingni ko'tar")[0], [(None, "right")])
+        with patch.object(app, "willing", return_value=False):
+            self.assertEqual(self.does(raise_it, "Chap qo'lingni ko'tar")[0], [])
+            self.assertEqual(self.does([refuse], "O'ynab ber")[0], [])
+            self.assertEqual([act for _, act in self.does([refuse + " <cross>"], "Qo'lingni ko'tar")[0]], ["cross"])
+
     def test_waits_until_it_is_awake_and_lets_go_of_its_throat(self):
         for _ in range(app.AT_ONCE * 3):
             self.assertEqual(self.ask()[0].status_code, 200)
@@ -202,6 +222,66 @@ class Conversation(unittest.TestCase):
         past = [{"who": "assistant", "text": "a"}, {"who": "system", "text": "b"}, {"who": "user", "text": "c" * 9999}, 7, {"who": "user"}]
         self.assertEqual(app.remembered(past), [{"role": "assistant", "content": "a"}, {"role": "user", "content": "c" * app.LETTERS}])
         self.assertEqual(app.remembered("x"), [])
+
+
+class Ordered(unittest.TestCase):
+    def test_knows_an_order_when_it_hears_one(self):
+        for words, order in {
+            "Qo'lingni ko'tar": "right", "Qo'lingizni ko'taring iltimos": "right", "O'ng qo'lingni bir ko'tarib ber": "right", "Qo'lingni ko'tara olasanmi?": "right",
+            "Chap qo'lingni ko'tarchi": "left", "Ikkala qo'lingni ham ko'tar": "hands", "Qo'llaringni tepaga ko'tar": "hands", "Qo'lingni pastga tushir": "lower",
+            "Qo'lingni belingga qo'y": "hips", "Ko'zingni yum": "eyes", "Ko'z qisib qo'y": "wink", "Burningni ushla": "nose", "Qulog'ingni ushla": "ear", "Boshingni qimirlatib qo'y": "nod",
+            "Ikkita barmog'ingni ko'rsat": "two", "Beshta barmoq ko'rsat": "five", "Mushtingni tug": "fist", "Bir sakrab ber": "jump", "Bir oyog'ingni ko'tar": "leg", "Cho'kkalab o'tir": "sit",
+            "O'tirib tur": "squat", "Orqangni o'gir": "back", "Tilingni chiqar": "tongue", "Og'zingni och": "mouth", "Tepaga qara": "up", "Chapga qara": "leftward", "O'ng tomonga qara": "rightward",
+            "O'tir": "sit", "O'rningdan tur": "stand", "Choy ich": "tea", "Qarsak chal": "clap", "Aylanib ko'rsat": "turn", "Muskulingni ko'rsat": "flex", "Lazgi o'ynab ber": "lazgi", "O'ynab ber": "dance",
+        }.items():  # fmt: skip
+            self.assertEqual(app.ordered(words), order, words)
+        for words in ("Qo'lingni ko'tarma", "Qo'limni ko'tardim", "Kecha ko'zimni yumolmadim", "Bu ishga qo'l ko'tarib bo'lmaydi", "Boshim og'riyapti", "Yur, gaplashamiz", "Men o'tiribman", "Bugun osmon ochiq", "Turmushing qalay", "Ikki kun oldin keldi"):
+            self.assertIsNone(app.ordered(words), words)
+
+    def talked(self, *said):
+        """What was said by turns, the visitor last."""
+        return [{"role": "user" if (len(said) - i) % 2 else "assistant", "content": words} for i, words in enumerate(said)]
+
+    def test_does_not_always_obey(self):
+        answers = [app.willing(self.talked(f"Salom, {n} marta.", "Qo'lingni ko'tar")) for n in range(300)]
+        self.assertTrue(180 < sum(answers) < 250, sum(answers))
+        ordered_about = sum(app.willing(self.talked(f"Salom, {n} marta.", "Tez qo'lingni ko'tar")) for n in range(300))
+        self.assertLess(ordered_about, sum(answers) - 50)
+        for n in range(100):
+            self.assertTrue(app.willing(self.talked(f"Salom, {n}.", "Iltimos, qo'lingni ko'tar")))
+            # Nobody says no twice running to the same.
+            first, again = self.talked(f"Salom, {n}.", "Qo'lingni ko'tar"), self.talked(f"Salom, {n}.", "Qo'lingni ko'tar", "Yo'q.", "Ko'tarsang-chi qo'lingni, ko'tar")
+            self.assertTrue(app.willing(first) or app.willing(again))
+
+    def test_lifts_no_finger_for_whoever_has_sworn_at_it_until_they_make_up(self):
+        for n in range(50):
+            self.assertFalse(app.willing(self.talked("Ahmoq", f"O'zing shunaqasan, {n}.", "Iltimos, qo'lingni ko'tar")))
+        self.assertTrue(app.willing(self.talked("Ahmoq", "O'zing-chi?", "Kechir, hazil edi", "Bo'pti.", "Iltimos, qo'lingni ko'tar")))
+        self.assertTrue(app.willing(self.talked("Buvim vafot etdi", "Joylari jannatda bo'lsin.", "Ahmoq")))
+
+    def test_has_enough_of_the_same(self):
+        self.assertFalse(app.willing(self.talked("O'tir", "Mayli.", "O'tir", "O'tiribman-ku.", "O'tir")))
+
+    def test_answers_as_ever_when_it_is_told_nothing(self):
+        for n in range(50):
+            self.assertTrue(app.willing(self.talked(f"Salom, {n}.", "Bugun nima gap?")))
+
+    def test_knows_what_it_looks_like(self):
+        looks = app.known_looks({"clothes": "chapan", "headwear": "doppi", "hair": "own", "beard": "nothing there is", "glasses": 7, "secret": "x"})
+        self.assertEqual(looks, {"clothes": "chapan", "headwear": "doppi", "hair": "own"})
+        self.assertEqual(app.known_looks("chapan"), {})
+        body = {"sits": False, "danced": None, "does": "your right arm straight up", "looks": looks, "was": {"clothes": "jumper", "headwear": "doppi"}}
+        told = app.aside(self.talked("Ustingda nima bor?"), "", body)
+        self.assertIn("chopon", told)
+        self.assertIn("Do'ppi", told)
+        self.assertIn("changed this on you: kiyim.", told)
+        self.assertIn("your right arm straight up", told)
+
+    def test_is_told_that_it_can_be_seen(self):
+        self.assertNotIn("{orders}", app.PERSONA)
+        self.assertIn("<right> your right arm straight up", app.PERSONA)
+        self.assertEqual(len(app.ACTS), len(set(app.ACTS)))
+        self.assertFalse(set(app.ACTS) & {*app.MOODS, *app.LOUD})
 
 
 class Thinking(unittest.TestCase):

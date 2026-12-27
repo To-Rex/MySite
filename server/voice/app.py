@@ -66,7 +66,83 @@ TEMPERS = (
 LASTS = 10
 # What it can do with arms and legs, as `ACTS` in src/lib/acts.ts has it, and which of it is a dance and to what.
 DANCES = {"lazgi": "lazgi", "polka": "polka", "modern": "a modern dance"}
-ACTS = (*DANCES, "turn", "sit", "stand", "tea", "heart", "wave", "thumb", "clap", "forehead", "shrug", "watch", "stretch")
+SIGNS = ("turn", "sit", "stand", "tea", "heart", "wave", "thumb", "clap", "forehead", "shrug", "watch", "stretch")
+
+
+def bidding(words: str) -> re.Pattern:
+    """Those words, where a verb in them that ends in "!" is an order in whatever way people give one: "ko'tar", "ko'targin", "ko'tarib ber", "ko'tara olasanmi"; and not "ko'tarma" or "ko'tardim"."""
+    order = r"(?:ing(?:iz)?|ng|gin|chi|-chi|vor(?:ing|gin)?|a?\s?qol(?:ing|gin)?|(?:i?b|p)\s+(?:ber|ko'rsat|qo'y|tur|ko'r|yubor)\w*|a\s+ol(?:asan|asiz|ay)\w*|[sm]ang(?:iz)?(?:-?chi)?)*(?!\w)"
+    return re.compile(words.replace("!", order), re.I)
+
+
+ARM, HEAD, EYE = r"\bqo'l\w*", r"\b(?:bosh|kalla)\w*", r"\bko'z\w*"
+NEAR = r"(?:\s+[\w'-]+){0,3}?\s+"  # a word or three between what is moved and what is done with it
+# What it does with its body when it is told to, as `ORDERS` in src/lib/acts.ts has it: what that is, and how people say it. The first that fits is meant.
+ORDERS = {
+    "lower": ("your arms go down again", bidding(rf"{ARM}{NEAR}(?:tushir!|pastga qil!)")),
+    "hands": ("both arms straight up", bidding(rf"(?:\bikk\w+\s+qo'l\w*|\bqo'llar\w*){NEAR}(?:ko'tar!|tepaga qil!)|\bqo'l\w*{NEAR}ikk\w+\s+ko'tar!")),
+    "left": ("your left arm straight up", bidding(rf"\bchap\s+qo'l\w*(?:{NEAR}|\s+)ko'tar!")),
+    "right": ("your right arm straight up", bidding(rf"{ARM}(?:{NEAR}|\s+)(?:ko'tar!|tepaga qil!)")),
+    "hips": ("hands on your hips", bidding(rf"{ARM}{NEAR}?bel\w*\s+(?:qo'y|tira)!")),
+    "behind": ("hands behind your back", bidding(rf"{ARM}{NEAR}?orqa\w*\s+(?:qil|qo'y|yashir)!")),
+    "cross": ("arms crossed on your chest", bidding(rf"{ARM}{NEAR}(?:chalishtir|qovushtir|bog'la)!")),
+    "nod": ("you nod", bidding(rf"{HEAD}{NEAR}(?:qimirlat|irg'a|silkit|egib qo'y)!|\bbosh\s+irg'a!")),
+    "shake": ("you shake your head: no", bidding(rf"{HEAD}{NEAR}chayqa!|\bbosh\s+chayqa!")),
+    "eyes": ("your eyes shut for a while", bidding(rf"{EYE}(?:{NEAR}|\s+)yum!")),
+    "wink": ("you wink", bidding(rf"{EYE}(?:{NEAR}|\s+)qis!")),
+    "nose": ("a finger to your nose", bidding(rf"\bbur(?:un|n)\w*{NEAR}(?:ushla|teg|tekkiz|ko'rsat|qashi)!|\bburn\w*\s+(?:ushla|teg|ko'rsat|qashi)!")),
+    "ear": ("a hand to your ear", bidding(rf"\bqulo[qg]'?\w*(?:{NEAR}|\s+)(?:ushla|teg|tort|ko'rsat|qashi)!")),
+    "head": ("a hand on your head", bidding(rf"{HEAD}(?:{NEAR}|\s+)(?:ushla|sila|qashi)!")),
+    **{
+        name: (f"{many} finger{'s' if n else ''} shown", bidding(rf"\b(?:{uz})\s+(?:ta\s+)?barmo[qg]'?\w*(?:{NEAR}|\s+)(?:ko'rsat|ko'tar|och)!"))
+        for n, (name, many, uz) in enumerate((("one", "one", "bir|bitta"), ("two", "two", "ikki|ikkita"), ("three", "three", "uch|uchta"), ("four", "four", "to'rt|to'rtta"), ("five", "all five", "besh|beshta|hamma")))
+    },
+    "fist": ("a fist", bidding(r"\bmusht\w*(?:\s+\w+)?\s+(?:tug|qil|ko'rsat)!")),
+    "bow": ("a bow", bidding(r"\bta'zim\s+(?:qil|bajo keltir)!|\begil!")),
+    "squat": ("you squat down and get up", bidding(r"\b(?:cho'nqay|cho'kkala|cho'k)!|\bo'tirib[\s-]+tur!")),
+    "jump": ("a jump", bidding(r"\bsakra!")),
+    "leg": ("you stand on one leg, the other knee up", bidding(rf"\boyo[qg]'?\w*(?:{NEAR}|\s+)ko'tar!|\bbir\s+oyoq\w*\s+tur!")),
+    "walk": ("a few steps forward and back", bidding(r"\byurib\s+(?:ber|ko'rsat)\w*|\bqadam\s+(?:tashla|bos)!|\b(?:oldinga|bu yoqqa|berga)\s+(?:yur|kel)!")),
+    "salute": ("a soldier's salute", bidding(r"\bchest\s+ber!")),
+    "flex": ("you show your biceps", bidding(r"\b(?:muskul|bitseps|bilag)\w*(?:\s+\w+)?\s+(?:ko'rsat|qil)!")),
+    "back": ("you turn your back on them, arms crossed, and after a while turn round again", bidding(r"\borqa\w*\s+(?:o'gir(?:il)?|qil|ko'rsat|qara)!|\bteskari\s+(?:qara|o'gir(?:il)?|tur)!")),
+    "tongue": ("you stick your tongue out", bidding(r"\btil\w*(?:\s+\w+)?\s+(?:chiqar|ko'rsat)!")),
+    "mouth": ("your mouth wide open", bidding(r"\bog'z\w*(?:\s+\w+)?\s+och!")),
+    "smile": ("a broad smile", bidding(r"\b(?:jilmay|iljay|tabassum\s+qil|kul)!")),
+    "up": ("you look up", bidding(r"\b(?:tepa|yuqori|osmon)\w*\s+qara!")),
+    "down": ("you look down", bidding(r"\b(?:past|yer|oyoq)\w*\s+qara!")),
+    "leftward": ("you look to your left", bidding(r"\bchap\w*(?:\s+tomon\w*)?\s+qara!")),
+    "rightward": ("you look to your right", bidding(r"\bo'ng\w*(?:\s+tomon\w*)?\s+qara!")),
+}  # fmt: skip
+TOLD = {name: how for name, (_, how) in ORDERS.items()} | {
+    "turn": bidding(r"\baylan!|\baylanib"),
+    "stand": bidding(r"\b(?:o'rn\w+\s+tur|tik\s+tur|tur)!"),
+    "sit": bidding(r"\bo'tir!"),
+    "tea": bidding(r"\bchoy\w*\s+ich!"),
+    "clap": bidding(r"\b(?:qarsak|chapak)\s+chal!"),
+    "wave": bidding(rf"{ARM}\s+(?:silki|silkit)!"),
+}
+# What it answers with that does not want to do what it is told.
+REFUSES = ("shake", "cross", "back", "shrug", "forehead", "watch", "stretch", "wink", "tongue")
+ACTS = (*DANCES, *SIGNS, *ORDERS)
+# Why somebody does not do what they are told, for this once.
+UNWILLING = (
+    "you are too lazy just now, and say so without shame",
+    "you ask what you would get for it",
+    "you are nobody's puppet, and tell them so, laughing",
+    "you tell them to do it themselves first",
+    "you put it off with a silly excuse",
+    "you act as if you had not heard, and talk of something else",
+    "you want to be asked nicely",
+    "you are stubborn, and shake your head: <shake>",
+    "you cross your arms: <cross>",
+    "you act offended and turn your back on them: <back>",
+)
+PLEASE = re.compile(r"\b(?:iltimos\w*|jon(?:im|gina)?|aka(?:jon)?|jigar\w*|xo'p\s+deng|marhamat|malol\s+kelma\w*|mumkinmi|ol(?:asan|asiz)mi)\b", re.I)
+BOSSY = re.compile(r"\b(?:tez\w*|darrov|hoziroq|buyur\w*|majbur\w*|gap\s+bo'lishi\s+mumkin\s+emas|bo'l(?:sang)?-?chi)\b", re.I)
+# Something of a body: an order that is not known here, perhaps.
+BODY = re.compile(r"\b(?:qo'l|oyo[qg]|bosh|kalla|ko'z|quloq|qulog'|bur(?:un|n)|barmo[qg]|musht|til(?:ing)|og'z|tizza|yelka|bel(?:ing)|orqa(?:ng)|gavda|tana)\w*", re.I)
+SORRY = re.compile(r"\b(?:kechir\w*|uzr\w*|yarash\w*|hazil\w*)\b", re.I)
 # They want to see it dance, by one of these; and it does, even if it only talks of it.
 DANCE = re.compile(
     r"\b(?:o'?ynab|(?:raqs|o'yin)(?:ga)?\s+tushib|raqs\s+qilib)\s+(?:ber|ko'rsat)(?:a\s+ol\w*|a?(?:san|siz)\w*|may\w*|ing\w*|gin|chi|\s?a?qol\w*|sang\w*)?(?!\w)"
@@ -85,7 +161,9 @@ WELCOMES = (
 # Which of the two words for "you" they use, by the endings that only one of them has.
 THOU = re.compile(r"\b(?:sen(?:i|ing|ga|da|dan|chi|mi)?|(?!hasan)\w{2,}(?:yap|a|i|m[ai])san(?:mi)?|\w{2,}ding(?:mi|ku|chi)?|\w{2,}(?<!n)ing(?:ni|ga|da|dan)|brat\w*|jigar\w*|oshna\w*)\b", re.I)
 YOU = re.compile(r"\b(?:siz(?:ni|ning|ga|da|dan|chi|mi)?|\w{2,}(?:siz|ngiz)(?:mi|ku|chi|lar)?)\b", re.I)
-PERSONA = (HERE / "persona.txt").read_text().replace("{facts}", (HERE / "facts.txt").read_text())
+PERSONA = (HERE / "persona.txt").read_text().replace("{facts}", (HERE / "facts.txt").read_text()).replace("{orders}", "; ".join(f"<{name}> {what}" for name, (what, _) in ORDERS.items()))
+# What everything that can be chosen on the page looks like, in words, as tests/unit/voiceLooks.test.ts writes it.
+SEEN = json.loads((HERE / "looks.json").read_text())
 # Names the ears would otherwise write down as the nearest Uzbek word.
 NAMES = "To-Rex, Dilshodjon Haydarov, Mansurjon, Mashrabxon, Murodjon, Farhodjon, Sardor, Aidan, Rayxon, Rayxona, Asel, Iroda, Irodabonu, Flutter, Dart, Python, FastAPI, PostgreSQL, React, TypeScript, Rust, GitHub, Telegram, Instagram, MX Agent, MX Nasiya, XMS Hotel"
 
@@ -256,14 +334,16 @@ def sentences(texts):
 
 # How a sentence can be said, and what can be heard in it that is no word.
 MOODS = {"warm": "warm", "fun": "cheerful", "tease": "joking", "serious": "serious", "sharp": "irritated", "kind": "empathetic"}
-# These two are of another role. Measured, they are the same person's voice; the others of that role ("angry" is a third higher) sound like somebody else.
-EMOTIONAL = ("joking", "irritated")
-MOOD = re.compile(f"<({'|'.join(MOODS)})>")
+# It has no whisper and no shout: the page makes them of what it gets (src/lib/throat.ts). Whoever shouts is a third higher, and that is how it is angry.
+LOUD = {"whisper": "empathetic", "shout": "angry"}
+# These are of another role. Measured, the first two are the same person's voice; the others of that role sound like somebody else, which nobody minds in a shout.
+EMOTIONAL = ("joking", "irritated", "angry")
+MOOD = re.compile(f"<({'|'.join((*MOODS, *LOUD))})>")
 ACT = re.compile(f"<({'|'.join(ACTS)})>")
 HEARD = re.compile(r"\s*\[(?:laugh|sigh)\]")
 UNSAID = re.compile(rf"({MOOD.pattern}|{ACT.pattern}|{HEARD.pattern})|</?\w+>|[*_#`<>\[\]|~]")
 # Whatever else begins like a mood, or is not all there yet.
-STRANGE = re.compile(f"<(?!/?(?:{'|'.join((*MOODS, *ACTS))})>)")
+STRANGE = re.compile(f"<(?!/?(?:{'|'.join((*MOODS, *LOUD, *ACTS))})>)")
 
 
 def plain(text: str) -> str:
@@ -274,6 +354,11 @@ def plain(text: str) -> str:
 def shown(text: str) -> str:
     """The words alone."""
     return " ".join(re.sub(r"\s+([,.!?])", r"\1", HEARD.sub("", ACT.sub("", MOOD.sub("", text)))).split())
+
+
+def known_looks(sent) -> dict[str, str]:
+    """How the page says it looks, as far as that is anything there is."""
+    return {kind: sent[kind] for kind, its in SEEN.items() if isinstance(sent.get(kind), str) and sent[kind] in its["of"]} if isinstance(sent, dict) else {}
 
 
 def remembered(past) -> list[dict]:
@@ -313,6 +398,16 @@ def said_thou(turns: list[dict]) -> bool:
     return False
 
 
+def described(looks: dict[str, str]) -> str:
+    """What it has on and how its hair is, in words."""
+    said = [f"{SEEN[kind]['name'].lower()}: {SEEN[kind]['of'][value]}" for kind, value in looks.items() if value not in ("none", "own", "same", "calm", "near", "waist", "whole")]
+    if looks.get("hair", "own") == "own":
+        said.append("soch: o'zimniki, qora va kalta")
+    if looks.get("beard", "none") == "none":
+        said.append("soqol: yo'q, olingan")
+    return "; ".join(said) + "."
+
+
 def aside(turns: list[dict], unasked: str, body: dict | None = None) -> str:
     """What is true only now. It stands after everything else, which stays as it was and need not be read anew by the mind."""
     now = datetime.now(TASHKENT)
@@ -324,9 +419,17 @@ def aside(turns: list[dict], unasked: str, body: dict | None = None) -> str:
     if unasked == "again":
         told.append(f"The visitor had gone and has this moment come back. Say one or two short sentences, as to somebody who comes back into the room: {random.choice(WELCOMES)}. It fits what you talked about last, and if you parted in a quarrel you are still a little cross. Do not introduce yourself, and use no ready-made phrase such as that you are here again or that you go on where you left off.")
     if not body:
-        told.append("You cannot move just now: write no mark of your body, and asked to do something, get out of it with a joke.")
-    elif body["sits"]:
-        told.append("You are sitting on a stool now.")
+        told.append("You stand quite still just now, as for a photograph: write no mark of your body, and told to do something, get out of it with a joke.")
+    else:
+        told.append(f"This is how the visitor sees you just now: you {'sit on a stool' if body['sits'] else 'stand there'}, and have on {described(body['looks'])} Speak of it only if it comes up.")
+        if body["does"]:
+            told.append(f"This very moment, seen by the visitor: {body['does']}.")
+        if changed := [SEEN[kind]["name"].lower() for kind, value in body["looks"].items() if kind in body["was"] and body["was"][kind] != value and kind != "view"]:
+            told.append(f"Since you last spoke the visitor has changed this on you: {', '.join(changed)}. You have noticed: a few words about how it suits you, if nothing weightier is being talked about.")
+        if not unasked and not willing(turns):
+            told.append(f"Should they be telling you to do something with your body, you do not do it this time, and make no mark for it: {random.choice(UNWILLING)}. If they want nothing of the kind, forget this.")
+        elif not unasked and ordered(turns[-1]["content"]):
+            told.append("They tell you to do something with your body, and you do it, with its mark: at once, or with a grumble or a joke. Do not say no.")
     if body and body["danced"]:
         told.append(f"You have this moment danced {DANCES[body['danced']]} before the visitor, and are out of breath. Say one or two short sentences about it, in your own way: puff, laugh at yourself, show off, or ask for applause. Do not dance again.")
     elif unasked == "silent":
@@ -412,12 +515,13 @@ def spoken(text: str, voice, manner="warm", seed=0):
             yield chunk
 
 
-def voiced(text: str, voice=None, manner="warm", does: str | None = None):
+def voiced(text: str, voice=None, manner="warm", does: str | None = None, loud: str | None = None):
     """A sentence, how it is meant, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
     voice = voice or tts
     text = " ".join(ACT.sub("", MOOD.sub("", text)).split())
     # The face has to know how it is meant, and where it laughs; and the rest of it what to do.
-    yield line(say=shown(text), mood=manner, marked=text, **({"do": does} if does else {}))
+    yield line(say=shown(text), mood=manner, marked=text, **({"do": does} if does else {}), **({"loud": loud} if loud else {}))
+    manner = LOUD.get(loud, manner)
     sound = spoken(text, voice, manner)
     if len(shown(text)) < SHORT:
         # Listened to before it is let out: the next throw of the dice is mostly a better one.
@@ -451,26 +555,28 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
         elif not allowance.take(who):
             yield from by_heart(random.choice(SAYS["enough"]))
         else:
-            manner, lost, done = "warm", True, None
+            manner, loud, lost, done = "warm", None, True, None
             turns = [*past, {"role": "user", "content": heard[:LETTERS] or WORDLESS[asked]}]
-            due = body and wanted(turns)
+            does_it = willing(turns)
+            due = body and wanted(turns, does_it)
             try:
                 with closing(thinks(turns, asked if sound is None else "", body)) as thought:
                     for sentence in sentences(thought):
-                        if mood := MOOD.search(sentence):
-                            manner = MOODS[mood[1]]
+                        if moods := MOOD.findall(sentence):
+                            loud = next((mood for mood in moods if mood in LOUD), None)
+                            manner = next((MOODS[mood] for mood in moods if mood in MOODS), "irritated" if loud == "shout" else "warm")
                         does = None
                         # One thing at a time, and nothing by whoever cannot move.
-                        if body and not done and (act := ACT.search(sentence)):
-                            does = done = act[1]
+                        if body and not done and (act := next((act for act in ACT.findall(sentence) if does_it or act not in TOLD and act not in DANCES or act in REFUSES), None)):
+                            does = done = act
                         elif not done and (due == "wave" or due == "finger" and manner == "irritated"):
                             does = done = due
                         if shown(sentence) and not NEVER.search(sentence):
-                            yield from voiced(sentence, manner=manner, does=does)
+                            yield from voiced(sentence, manner=manner, does=does, loud=loud)
                             lost = sentence in WAIT
                         elif does:
                             yield line(do=does)
-                if due in DANCES and done not in DANCES:
+                if due and done != due and (due in DANCES and done not in DANCES or due in TOLD and not done):
                     yield line(do=due)
             except openai.APIError as error:  # what the visitor said is not in it, and is not to be
                 print("no answer:", type(error).__name__, getattr(error, "status_code", ""), flush=True)
@@ -480,11 +586,53 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
     yield line(end=True)
 
 
-def wanted(turns: list[dict]) -> str | None:
-    """What it does whether or not the mind thinks of it: it dances for whoever asks, waves to whoever leaves, and every other time shows whoever swears a finger; never a child, nor somebody in pain."""
+def ordered(words: str) -> str | None:
+    """What they tell it to do with its body, if anything; "dance" for whichever."""
+    if DANCE.search(words):
+        return next((dance for dance, named in NAMED.items() if named.search(words)), None) or "dance"
+    return next((name for name, how in TOLD.items() if how.search(words)), None)
+
+
+def willing(turns: list[dict]) -> bool:
+    """Whether it does what it is told just now. Mostly; but not for somebody who has sworn at it and not made up, nor the same thing for the third time, and now and then it does not feel like it: more often if it is ordered about, never if it is asked nicely, nor twice running. Worked out of what was said, so that it is the same however often it is asked for, and nothing has to be kept here."""
+    asked = [(i, turn["content"]) for i, turn in enumerate(turns) if turn["role"] == "user"]
+    if any(HURT.search(words) for _, words in asked):
+        return True
+    for _, words in reversed(asked[-3:]):
+        if SORRY.search(words):
+            break
+        if SWEARS.search(words):
+            return False
+    if not ordered(asked[-1][1]) and not BODY.search(asked[-1][1]):
+        return True
+    does, same, before = True, 0, None
+    for i, words in asked:
+        order = ordered(words)
+        # Whatever it is told of its body that is not known here is weighed like the rest.
+        if not order and not BODY.search(words):
+            continue
+        same = same + 1 if order and order == before else 1
+        before = order
+        # It is another each time: what it had said itself before that is never quite the same.
+        chance = zlib.crc32(f"{turns[i - 1]['content'] if i else ''}|{words}".encode()) / 2**32
+        often = 0.1 if order in DANCES or order == "dance" else 0.3
+        if BOSSY.search(words):
+            often += 0.35
+        if PLEASE.search(words) or SORRY.search(words):
+            often = 0
+        does = not does or chance >= often
+        if same >= 3 and not PLEASE.search(words):
+            does = same % 3 != 0
+    return does
+
+
+def wanted(turns: list[dict], does_it=True) -> str | None:
+    """What it does whether or not the mind thinks of it: it dances for whoever asks and does what it is told if it is willing to, waves to whoever leaves, and every other time shows whoever swears a finger; never a child, nor somebody in pain."""
     last = turns[-1]["content"]
-    if DANCE.search(last):
-        return next((dance for dance, named in NAMED.items() if named.search(last)), None) or random.choice(list(DANCES))
+    if order := ordered(last):
+        if not does_it:
+            return "finger" if SWEARS.search(last) and random.random() < 0.5 else None
+        return random.choice(list(DANCES)) if order == "dance" else order
     if SWEARS.search(last) and random.random() < 0.5 and not any(turn["role"] == "user" and HURT.search(turn["content"]) for turn in turns):
         return "finger"
     return "wave" if BYE.search(last) else None
@@ -520,7 +668,14 @@ async def talk(request: Request):
         past = remembered(asked.get("past"))
         # Where the page has nobody who moves, it is not told of it, nor is it by an old one.
         danced = asked.get("danced")
-        body = {"sits": asked.get("sits") is True, "danced": danced if why == "silent" and danced in tuple(DANCES) else None} if asked.get("moves") is True else None
+        doing = asked.get("doing")
+        body = {
+            "sits": asked.get("sits") is True,
+            "danced": danced if why == "silent" and danced in tuple(DANCES) else None,
+            "does": ORDERS[doing][0] if doing in tuple(ORDERS) else None,
+            "looks": known_looks(asked.get("looks")),
+            "was": known_looks(asked.get("was")),
+        } if asked.get("moves") is True else None
     except (ValueError, KeyError, TypeError, AttributeError):
         return JSONResponse({"error": "form"}, 400)
     if tts is None:

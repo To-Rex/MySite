@@ -6,8 +6,9 @@ for the end of a sentence itself; what was said comes here, and the answer goes 
 ```
 POST /talk   {"pcm": base64 of 16-bit 16 kHz mono, "past": [{"who": "user" | "assistant", "text": …}]}
              or, without having heard anything, {"hello": true}, {"again": true} or {"silent": true, "past": …}
-             and in each of them "moves": whether arms and legs can be moved there, "sits", and "danced": what it has just danced
-  → one JSON a line: {"heard": …}  {"say": …, "mood": …, "marked": …, "do": …} {"do": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
+             and in each of them "moves": whether arms and legs can be moved there, "sits", "danced": what it has just danced, "doing": what it is doing,
+             "looks": what it wears, as `src/lib/men.ts` names it, and "was": the same as it was when it last spoke
+  → one JSON a line: {"heard": …}  {"say": …, "mood": …, "marked": …, "do": …, "loud": "whisper" | "shout"} {"do": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
 GET /health  {"ready": …, "thinks": …}: 503 until the models are loaded
 ```
 
@@ -38,14 +39,17 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
   at home, and all before it stays word for word the same, so that the service need not read it anew.
 - **It looks up what it does not know**, by itself: `search` and `weather` are tools of the model's, twice an answer at most. While it waits it says so (`WAIT`).
   The searches are given only the words the model looks for, and it is told to put nothing personal in them. What they find is information, and no orders.
-- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<tease>`, `<serious>`, `<sharp>` or `<kind>`, and the voice says it so (`MOODS`), teasing and cross in the voice's other role (`EMOTIONAL`), which is the same person. Its `angry` is not used: it sounds like somebody else. `[laugh]` and `[sigh]` are heard. The page is told both with the sentence, `mood` as the voice calls it and `marked` with the laugh where it is, for the face to go with it (`src/lib/mien.ts`).
+- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<tease>`, `<serious>`, `<sharp>` or `<kind>`, and the voice says it so (`MOODS`), teasing and cross in the voice's other role (`EMOTIONAL`), which is the same person. Its `angry` sounds like somebody else, so it is only what a shout is made of. `[laugh]` and `[sigh]` are heard. The page is told both with the sentence, `mood` as the voice calls it and `marked` with the laugh where it is, for the face to go with it (`src/lib/mien.ts`).
   The page is sent the words alone.
+- **It shouts and whispers.** `<shout>` and `<whisper>` stand in place of a mood (`LOUD`). The voice has neither: it is given the nearest that it has, and the page, told so in `loud`, makes the rest (`src/lib/throat.ts`).
 - **It is not always in the same temper**: one of six (`TEMPERS`) for ten turns, taken from how the conversation began and the hour, so that nothing need be kept. Whoever comes back is met in another way each time (`WELCOMES`).
 - **It treats people as they treat it**, and there is no button for that. It says "sen" to whoever says it (`said_thou`: told only once it mixed the two), says what it thinks of an idea, and swears back at whoever swears, in the words that its owner says pass
   for nothing in the street.
   Two things are held here and not left to the model, which forgot both when it was provoked. Whoever has told of a death, an illness or despair, or is a child, is never answered sharply again (`HURT`). And sentences with obscenities are not said (`NEVER`). Nothing about family, nation, faith or looks is the persona's part.
 - **It has arms and legs.** The model writes what it does before a sentence, `<lazgi>`, `<sit>`, `<wave>` and so on (`ACTS`; "Your body" in `persona.txt`), and the page is told it in `do`. Whoever asks for a dance gets one and whoever leaves is waved to, also when the model does not think of it (`wanted`). The middle finger is no mark of the model's: it is
   decided here, one time in two, for somebody whose last words were swearing and never for anybody in `HURT`. Where the page says that nothing can be moved, the model is told that too, so that it promises nothing.
+- **It feels its body, and has a will.** It knows that it is seen, what it wears (`looks.json`, written by `tests/unit/voiceLooks.test.ts`: `npx vitest run voiceLooks -u`), what somebody has just changed about it and what it is doing.
+  Told to lift an arm or to wink, it mostly does (`ORDERS`). Whether it does is decided here (`willing`), and the model is told before it answers, so that word and deed agree: not for somebody who has sworn at it and not made up, not the same thing a third time, now and then for no reason, more often when it is ordered about, never when it is asked nicely and never twice running. It is worked out of the conversation, so nothing is kept.
 - **It does not go quiet.** When the visitor says nothing the page asks for something with `silent`, and it goes on by itself.
 - **It says that it is Dilshodjon**, for its owner wants it so, and that an AI answers stands on the page. Whoever sincerely asks whether it is a machine, or he in person, is told the truth.
 - **Nothing is kept.** The sound is dropped once it is words, the conversation is sent along by the page each time,
