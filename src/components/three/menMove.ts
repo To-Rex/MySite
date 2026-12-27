@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ARMS, ARMS_GLSL } from './menArms'
+import { LEGS, LEGS_GLSL } from './menLegs'
 
 /**
  * What moves all of the person of `/men` at once: the head turning on the neck
@@ -33,23 +34,26 @@ export const MOVE_GLSL = /* glsl */ `
   vec3 turned(vec3 n, vec3 p) { return normalize(mix(n, mat3(nod) * n, ofHead(p))); }
 `
 
-/** What an arm has done with a corner: where it is, in the world, and its normal; and the same in the corner's own numbers, for the shadows. */
-const REACHED = 'vec3 hung = (modelMatrix * vec4(position, 1.0)).xyz;\nvec3 there = hung;\nreached(there, objectNormal);'
-const THERE = 'if (armsOut > 0.0) transformed = (there - modelMatrix[3].xyz) / modelMatrix[0].x;'
+/** What the arms and legs have done with a corner: where it is, in the world, and its normal; and the same in the corner's own numbers, for the shadows. */
+const REACHED = 'vec3 hung = (modelMatrix * vec4(position, 1.0)).xyz;\nvec3 there = hung;\nreached(there, objectNormal);\nif (arm.x < 0.2) stood(there, objectNormal, hung);'
+const THERE = 'if (max(armsOut, legsOut) > 0.0) transformed = (there - modelMatrix[3].xyz) / modelMatrix[0].x;'
+/** What hangs over both legs says so in `userData.move`. */
+const TROUSERS = { skirt: { value: 0 } }
 
 /**
  * Has a material's shader ask. `flesh` is for what also changes its shape:
  * `shift` is how far a corner has gone, in centimetres, and how much more open
  * to the light it lies there; `tilt` is how its normal has turned. `arms` is for
- * sleeves and hands: `arm` and `slope` say how they go with an arm (menArms.ts).
+ * clothes and hands: `arm` and `slope` say how they go with an arm (menArms.ts),
+ * and where they are with a leg (menLegs.ts).
  */
 export function alive<M extends THREE.Material>(material: M, name: string, flesh = false, arms = false): M {
   const own = material.onBeforeCompile.bind(material)
   material.onBeforeCompile = (shader, gl) => {
     own(shader, gl)
-    Object.assign(shader.uniforms, MOVE, material.userData.move, arms && ARMS)
+    Object.assign(shader.uniforms, MOVE, arms && { ...ARMS, ...LEGS, ...TROUSERS }, material.userData.move)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${MOVE_GLSL}\n${flesh ? 'attribute vec4 shift;\nattribute vec3 tilt;' : ''}${arms ? ARMS_GLSL : ''}`)
+      .replace('#include <common>', `#include <common>\n${MOVE_GLSL}\n${flesh ? 'attribute vec4 shift;\nattribute vec3 tilt;' : ''}${arms ? ARMS_GLSL + LEGS_GLSL : ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${flesh ? 'objectNormal += tilt;' : ''}${arms ? REACHED : ''}`)
       .replace(
         '#include <defaultnormal_vertex>',
@@ -67,7 +71,7 @@ export function alive<M extends THREE.Material>(material: M, name: string, flesh
       // Each material has its own name for the light a place sees, and all of them get it from `open`.
       .replace(/(vOpen = |vLook = vec3\()open\b/, '$1opened(open, hung)')
       // Looked up a little off the cloth while the arm is ahead of its own shadow, or it would be in it.
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += inverseTransformDirection(transformedNormal, viewMatrix) * armStale * min(1.0, arm.x * 3.0);\n#endif')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += inverseTransformDirection(transformedNormal, viewMatrix) * armStale * max(min(1.0, arm.x * 3.0), legsOut * smoothstep(-50.0, -62.0, hung.y));\n#endif')
   }
   // Three tells programs apart by the text of the function above, which is one for all of them.
   material.customProgramCacheKey = () => `men ${name}`
@@ -85,13 +89,13 @@ export function fleshShade(): THREE.MeshDepthMaterial {
   return material
 }
 
-/** The shadow of what goes with an arm. */
-export function armShade(): THREE.MeshDepthMaterial {
+/** The shadow of what goes with an arm or a leg. */
+export function armShade(move?: object): THREE.MeshDepthMaterial {
   const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, ARMS)
+    Object.assign(shader.uniforms, ARMS, LEGS, TROUSERS, move)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${ARMS_GLSL}`)
+      .replace('#include <common>', `#include <common>\n${ARMS_GLSL + LEGS_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal = vec3(0.0, 0.0, 1.0);\n${REACHED}\n${THERE}`)
   }
   return material

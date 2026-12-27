@@ -302,6 +302,11 @@ export const de: Dictionary = {
         long: 'Niemand hat etwas gesagt, das Gespräch ist beendet.',
       },
     },
+    moves: {
+      name: 'Bewegungen',
+      stop: 'Tanz beenden',
+      do: { lazgi: 'Lazgi', polka: 'Polka', modern: 'Modern', turn: 'Umdrehen', sit: 'Hinsetzen', stand: 'Aufstehen', tea: 'Tee trinken', heart: 'Grüßen', wave: 'Winken', thumb: 'Daumen hoch', clap: 'Klatschen' },
+    },
     toneNote: 'Ein Mittelwert aus veröffentlichten Messungen: In jedem Land leben Menschen mit jedem Hautton.',
     hands: {
       name: 'Von Hand',

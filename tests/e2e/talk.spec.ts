@@ -22,7 +22,9 @@ async function withServer(page: Page, answer: (asked: Asked) => object[] | numbe
   await page.route('**/talk', async (route) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
-    const body = route.request().postDataJSON() as Asked
+    // Whether it can move depends on what draws it here: tests/unit/voice.test.ts has those two.
+    const { moves, sits, ...body } = route.request().postDataJSON() as Asked & { moves: boolean; sits: boolean }
+    expect([typeof moves, sits]).toEqual(['boolean', false])
     if (!body.silent || silent.length > 2) asked.push(body)
     const lines = body.silent ? silent : answer(body)
     if (lines === 0) return route.abort('connectionclosed')
@@ -95,9 +97,11 @@ test('one press begins a conversation, and everything after it is said', async (
   // From so near that the name makes way for the face, the button does not.
   const { width, height } = page.viewportSize()!
   await page.mouse.move(width / 2, height * 0.4)
-  // Few and long turns: where the processor draws, each takes as long as a frame of a talking face, seven seconds on CI.
-  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -960)
-  await expect(page.locator('.men-words')).toHaveAttribute('data-frame', 'close', { timeout: 30_000 })
+  // No more turns than it takes: where the processor draws, each is as long as a frame of a talking face, seven seconds on CI.
+  // And where it can move its hands it stands farther back while it talks.
+  const words = page.locator('.men-words')
+  for (let i = 0; i < 20 && (await words.getAttribute('data-frame')) !== 'close'; i++) await page.mouse.wheel(0, -960)
+  await expect(words).toHaveAttribute('data-frame', 'close', { timeout: 30_000 })
   await expect(page.locator('.men-words h1')).toHaveCSS('opacity', '0')
   expect(await page.getByRole('button', { name: 'End' }).evaluate((e) => { let o = 1; for (let at: Element | null = e; at; at = at.parentElement) o *= +getComputedStyle(at).opacity; return o })).toBe(1)
 

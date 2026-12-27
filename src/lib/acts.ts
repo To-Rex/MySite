@@ -1,0 +1,84 @@
+import { useSyncExternalStore } from 'react'
+import type { Mood } from '@/lib/voice'
+
+/**
+ * What the person of `/men` does with arms and legs (README → The /men page → Moving). The buttons, the conversation and
+ * the scene meet here; how each is done is the scene's (`three/menActs.ts`). Free of three.js.
+ */
+
+/** What is danced: to a drum, seen from head to foot. */
+export const DANCES = ['lazgi', 'polka', 'modern'] as const
+/** What there is a button for besides. */
+export const TRICKS = ['turn', 'sit', 'tea', 'heart', 'wave', 'thumb', 'clap'] as const
+export const ACTS = [...DANCES, ...TRICKS, 'stand', 'shrug', 'point', 'away', 'forehead', 'finger', 'watch', 'stretch', 'shift'] as const
+export type Dance = (typeof DANCES)[number]
+export type Act = (typeof ACTS)[number]
+export const isAct = (it: unknown): it is Act => (ACTS as readonly unknown[]).includes(it)
+export const isDance = (it: unknown): it is Dance => (DANCES as readonly unknown[]).includes(it)
+
+/** Whether it can do anything at all, what is being done, and whether it sits. */
+interface Doing {
+  able: boolean
+  act: Act | null
+  sits: boolean
+}
+let doing: Doing = { able: false, act: null, sits: false }
+const listeners = new Set<() => void>()
+export const doingNow = () => doing
+export function setDoing(change: Partial<Doing>) {
+  const next = { ...doing, ...change }
+  if (next.able === doing.able && next.act === doing.act && next.sits === doing.sits) return
+  doing = next
+  listeners.forEach((tell) => tell())
+}
+export function onDoing(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+export const useDoing = () => useSyncExternalStore(onDoing, doingNow)
+
+/** Whoever does it, once there is somebody. */
+let does: ((act: Act | null) => void) | null = null
+export function onAsked(next: typeof does) {
+  does = next
+  setDoing({ able: next !== null, ...(!next && { act: null, sits: false }) })
+}
+/** Asks for something to be done, or for whatever is being done to stop. Says whether there is anybody to. */
+export function askFor(act: Act | null): boolean {
+  does?.(act)
+  return does !== null
+}
+
+/** A loudspeaker opened by a press: an iPhone gives none to what only comes of it, and the drummer is sent for first. */
+let opened: AudioContext | null = null
+export function openSound() {
+  opened ??= new AudioContext()
+  void opened.resume().catch(() => {})
+}
+export function takeSound(): AudioContext {
+  const context = opened ?? new AudioContext()
+  opened = null
+  return context
+}
+
+const word = (words: string) => new RegExp(`(?<![\\p{L}'])(?:${words})(?![\\p{L}'])`, 'iu')
+/** What goes with words, the first that fits; and how often, for nobody does it every time. */
+const GOES: readonly [RegExp, Act, number][] = [
+  [word("assalomu? alaykum|va ?alaykum|salom|xush kelib\\p{L}*"), 'heart', 1],
+  [word("xayr|hayr|ko'rishguncha|yaxshi qol\\p{L}*|sog' bo'l\\p{L}*"), 'wave', 1],
+  [word("qo'ysang-?chi|qo'ying-?e|qo'y-?e|qo'yaver\\p{L}*|bor-?e|e,? qo'y|bo'lmagan gap"), 'away', 0.9],
+  [word("voy,? tavba|vey|o'ldirding\\p{L}*|e,? xudo\\p{L}*|yo,? xudo\\p{L}*|tentak\\p{L}*|esi(?:ng|ngiz)ni ye\\p{L}*"), 'forehead', 0.6],
+  [word("bilmadim|bilmayman|bilmasam|kim biladi|kim bilsin|xudo biladi|qaydam|nima qilay|ilojim yo'q"), 'shrug', 0.85],
+  [word("qoyil\\p{L}*|barakalla|ofarin|malades|molodes|zo'rsan(?:-?ku)?|zo'rsiz(?:-?ku)?|gap yo'q|besh ketdim|yashang|yasha"), 'thumb', 0.8],
+  [word("rahmat|uzr|kechir\\p{L}*|chin dildan|yurakdan|jonim bilan|xudo xohlasa"), 'heart', 0.6],
+  [word("o'zing(?:iz)?|sen-?chi|siz-?chi|senga aytyapman"), 'point', 0.45],
+]
+
+/** What the hands do for a sentence besides being about; `chance` is between nothing and one. */
+export function gestureOf(said: string, mood: Mood, laughs: boolean, chance = Math.random()): Act | null {
+  const text = said.replace(/[ʻʼ’‘`]/g, "'")
+  for (const [words, act, often] of GOES) if (words.test(text)) return chance < often ? act : null
+  if (laughs) return chance < 0.35 ? 'clap' : null
+  if (mood === 'irritated') return chance < 0.3 ? 'away' : chance < 0.5 ? 'point' : null
+  return null
+}

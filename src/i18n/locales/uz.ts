@@ -303,6 +303,11 @@ export const uz: Dictionary = {
         long: 'Hech kim gapirmagani uchun suhbat tugadi.',
       },
     },
+    moves: {
+      name: 'Harakatlar',
+      stop: 'Raqsni to‘xtatish',
+      do: { lazgi: 'Lazgi', polka: 'Polka', modern: 'Zamonaviy', turn: 'Aylanish', sit: 'O‘tirish', stand: 'Turish', tea: 'Choy ichish', heart: 'Salom', wave: 'Xayr', thumb: 'Zo‘r', clap: 'Qarsak' },
+    },
     toneNote: 'E’lon qilingan o‘lchovlarning o‘rtachasi: har bir mamlakatda teri rangi har xil odamlar yashaydi.',
     hands: {
       name: 'Qo‘l bilan',

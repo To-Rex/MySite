@@ -3,7 +3,7 @@ import { keptLook, type Hands } from '@/lib/look'
 import { chooseMen, menBase, menChoice, onMenDeed, setMenTouched, type Done } from '@/lib/men'
 import { finite } from '@/lib/scroll'
 import type { Adorned, Taken } from './menAdorn'
-import { ARMS, Arm, type Hold } from './menArms'
+import { ARMS, Arm, type Hold, type Limb } from './menArms'
 import { Comb, FEEL } from './menComb'
 import type { Figure } from './menFigure'
 import { holding, type Held, type Orbit } from './menHold'
@@ -59,6 +59,8 @@ interface Given {
 export interface Touch {
   /** One frame. Says whether something has moved in it that has a shadow. `still`: nothing moves by itself, what is thrown lies there and what is combed is so at once. */
   live: (delta: number, still: boolean) => boolean
+  /** What the arms do by themselves from now on, the left one and the right one: then nobody can take them by the hand. */
+  acts: (limbs: readonly [Limb | null, Limb | null] | null) => void
   /** What there is to look at: what is in the hand, or flies; and for a moment after, where it lies. */
   readonly seen: THREE.Vector3 | null
   /** Other clothes: where they are, three numbers to a place. */
@@ -82,6 +84,7 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
   let cloth: Float32Array | null = null
   /** How far off the chest a hand is that goes before it. */
   let front = 24
+  let acted: readonly [Limb | null, Limb | null] | null = null
 
   // ---- lines of sight
   const caster = new THREE.Raycaster()
@@ -448,6 +451,7 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
 
   /** What of it is nearest, and can be held; or nothing, and then it is the camera that is turned. */
   const find = (x: number, y: number, slack: number): (() => Held) | null => {
+    if (acted) return null
     const ray = cast(x, y)
     const resting = inHead(ray)
     let least = solid(resting)
@@ -525,6 +529,10 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
   return {
     get seen() {
       return watching > 0 ? watched : null
+    },
+    acts: (limbs) => {
+      acted = limbs
+      if (limbs && gesture) deeds.lower()
     },
     cover: (next) => {
       cloth = next
@@ -634,7 +642,9 @@ export function touching({ figure, adorned, stage, camera, orbit, onHold, change
       for (const arm of arms) {
         const [, elbow, wrist] = arm.joints()
         const by = drawn?.arm === arm ? drawn : null
-        out = arm.live(time, by ? arm.asked(by.ray(), by.hold) : arm === arms[1] && goal ? goal : null, front, posed) || out
+        const limb = by ? null : acted?.[arms.indexOf(arm)]
+        if (limb) arm.act(limb)
+        out = limb ? true : arm.live(time, by ? arm.asked(by.ray(), by.hold) : arm === arms[1] && goal ? goal : null, front, posed) || out
         const [, elbowNow, wristNow] = arm.joints()
         gone = Math.max(gone, elbow.distanceTo(elbowNow), wrist.distanceTo(wristNow))
         arm.write()

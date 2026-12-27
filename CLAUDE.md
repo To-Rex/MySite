@@ -59,6 +59,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |
+| `MenMoves.tsx`, `lib/acts.ts`, `three/men{Acts,Dances,Hands,Legs,Poses,Props,Room,Stance}.ts`, `sound/{doira,drummer}.ts` | The /men page (Moving) |
 | `MenSave.tsx`, `lib/look.ts`, `netlify/edge-functions/men.ts`, `/look` in `server/voice/` | The /men page (As it is kept) |
 | `scripts/`, `netlify.toml`, `site.ts` | Deployment |
 | `index.html` head, `Seo.tsx` | Deployment → Link previews |

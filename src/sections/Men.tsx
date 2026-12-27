@@ -11,7 +11,6 @@ import type { Frame } from '@/components/three/MenScene'
 import { supportsWebGL } from '@/hooks/useDeviceTier'
 import { resetMen, useAsTheyAre, wasUndone } from '@/lib/men'
 import { menProgress, onMenProgress } from '@/lib/menFiles'
-import { canTalk } from '@/lib/voice'
 
 /** How much of the portrait has come, while a picture of it stands in. */
 function Loading() {
@@ -73,7 +72,7 @@ export function Men() {
           </h1>
           <p className="men-role">{t.hero.role}</p>
           {stage === 'loading' && <Loading />}
-          {stage === 'ready' && canTalk() && <MenTalk />}
+          {stage === 'ready' && <MenTalk />}
           {stage === 'ready' && <p className="men-hint">{t.men.hint}</p>}
           {stage === 'failed' && (
             <p role="status" className="men-meanwhile">

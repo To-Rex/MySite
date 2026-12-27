@@ -302,6 +302,11 @@ export const en: Dictionary = {
         long: 'Nobody said anything, so the conversation has ended.',
       },
     },
+    moves: {
+      name: 'Moves',
+      stop: 'Stop the dance',
+      do: { lazgi: 'Lazgi', polka: 'Polka', modern: 'Modern', turn: 'Turn round', sit: 'Sit down', stand: 'Stand up', tea: 'Drink tea', heart: 'Greet', wave: 'Wave', thumb: 'Thumbs up', clap: 'Clap' },
+    },
     toneNote: 'An average of published measurements: every country has people of every tone.',
     hands: {
       name: 'By hand',

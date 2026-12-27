@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { site } from '@/config/site'
+import { askFor, doingNow, isAct, isDance, onDoing, type Act, type Dance } from '@/lib/acts'
 import { Lips, RATE, type Feeling, type Mouth } from '@/lib/lips'
 import { Listening } from '@/lib/listening'
 import micUrl from '@/lib/microphone?worker&url'
@@ -46,12 +47,13 @@ const TURNS = 120
 type Turn = { who: 'user' | 'assistant'; text: string }
 /** How it is said, as the voice calls it. */
 export type Mood = 'warm' | 'cheerful' | 'joking' | 'serious' | 'irritated' | 'empathetic'
-/** `marked` is what is said with [laugh] and [sigh] where they are. */
-type Line = { heard?: string; say?: string; mood?: Mood; marked?: string; pcm?: string; end?: true }
+/** `marked` is what is said with [laugh] and [sigh] where they are, and `do` what is done with it. */
+type Line = { heard?: string; say?: string; mood?: Mood; marked?: string; do?: string; pcm?: string; end?: true }
 /** A sentence, and where on the clock each piece of its sound is. */
 interface Sentence {
   text: string
   mood: Mood
+  does: Act | null
   lips: Lips
   pieces: { at: number; from: number; long: number }[]
   told: boolean
@@ -90,6 +92,10 @@ class Conversation {
   private timer = 0
   private lock: WakeLockSentinel | null = null
   private over = false
+  /** What it is dancing, and what it will when it has said what it has to. */
+  private dances: Dance | null = null
+  private then: Dance | null = null
+  private deaf = onDoing(() => this.danced())
 
   async begin() {
     // On an iPhone, sound that is played while a microphone is open is as quiet as a call otherwise.
@@ -138,13 +144,14 @@ class Conversation {
     const found = this.find(this.heardAt() + 0.03)
     if (!found) return null
     const { sentence, seconds } = found
-    return { mouth: sentence.lips.at(seconds), loud: sentence.lips.loudness(seconds), ...sentence.lips.feeling(seconds), mood: sentence.mood, asks: sentence.text.includes('?') }
+    return { mouth: sentence.lips.at(seconds), loud: sentence.lips.loudness(seconds), ...sentence.lips.feeling(seconds), text: sentence.text, mood: sentence.mood, does: sentence.does !== null, asks: sentence.text.includes('?') }
   }
 
   hears = () => this.listening.speaking
 
   private hear(sound: Float32Array) {
-    if (this.over) return
+    // Nobody is understood over a drum.
+    if (this.over || this.dances) return
     const found = this.find(this.context.currentTime)
     const event = this.listening.hear(sound, found ? found.sentence.lips.loudness(found.seconds) : 0)
     if (!event) return
@@ -160,10 +167,26 @@ class Conversation {
     } else void this.ask(this.listening.take())
   }
 
+  /** A dance has begun, whoever asked for it, or is over: then it has something to say about it, out of breath. */
+  private danced() {
+    const { act } = doingNow()
+    const [was, dances] = [this.dances, isDance(act) ? act : null]
+    if (was === dances || this.over) return
+    this.dances = dances
+    if (dances) {
+      this.quieten()
+      this.listening = new Listening(this.context.sampleRate)
+      tell({ state: 'listening', said: '' })
+    } else if (was) {
+      this.alone = 0
+      void this.ask('silent', was)
+    }
+  }
+
   /** Stops what is said and asked. */
   private quieten() {
     this.asked?.abort()
-    this.asked = this.pending = null
+    this.asked = this.pending = this.then = null
     const { currentTime } = this.context
     this.out.gain.setTargetAtTime(0, currentTime, 0.02)
     const [out, playing] = [this.out, this.playing]
@@ -179,7 +202,7 @@ class Conversation {
   }
 
   /** Asks for the answer to what was said, or for what is said without having heard anything: a greeting, or whatever comes to its mind. */
-  private async ask(what: Float32Array<ArrayBuffer> | 'hello' | 'again' | 'silent') {
+  private async ask(what: Float32Array<ArrayBuffer> | 'hello' | 'again' | 'silent', danced?: Dance) {
     this.asked?.abort()
     const asked = (this.asked = new AbortController())
     const { past } = this
@@ -187,7 +210,7 @@ class Conversation {
     this.pending = sound && { sound, past }
     if (sound) tell({ state: 'thinking' })
     try {
-      const body = JSON.stringify({ ...(typeof what === 'string' ? { [what]: true } : { pcm: await packed(what, this.context.sampleRate) }), past: past.slice(-TURNS) })
+      const body = JSON.stringify({ ...(typeof what === 'string' ? { [what]: true } : { pcm: await packed(what, this.context.sampleRate) }), past: past.slice(-TURNS), moves: doingNow().able, sits: doingNow().sits, danced })
       const post = () => fetch(`${site.voice}/talk`, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: asked.signal })
       // That a connection has gone stale, or the network has changed, shows when it is used: the second try gets a new one.
       const response = await post().catch(post)
@@ -217,15 +240,22 @@ class Conversation {
     if (this.alone++ < SILENCE.length) void this.ask('silent')
   }
 
-  private take({ heard, say, mood = 'warm', marked, pcm }: Line) {
+  private take({ heard, say, mood = 'warm', marked, do: does, pcm }: Line) {
     if (heard) {
       this.alone = 0
       this.past = [...this.past, { who: 'user', text: heard }]
       tell({ heard, said: '' })
     }
+    const act = isAct(does) ? does : null
+    if (isDance(act)) this.then = act
     if (say) {
       this.sentences.at(-1)?.lips.push(new Float32Array(), true)
-      this.sentences.push({ text: say, mood, lips: new Lips(marked ?? say), pieces: [], told: false })
+      this.sentences.push({ text: say, mood, does: act, lips: new Lips(marked ?? say), pieces: [], told: false })
+    } else if (act && !isDance(act)) {
+      // Written after the last word: it goes with that.
+      const last = this.sentences.at(-1)
+      if (last && !last.told) last.does ??= act
+      else askFor(act)
     }
     if (pcm) this.play(pcm)
   }
@@ -265,8 +295,15 @@ class Conversation {
       const last = this.past.at(-1)
       this.past = last?.who === 'assistant' ? [...this.past.slice(0, -1), { who: 'assistant', text: `${last.text} ${sentence.text}` }] : [...this.past, { who: 'assistant', text: sentence.text }]
       tell({ state: 'speaking', said: sentence.text })
+      if (sentence.does && !isDance(sentence.does)) askFor(sentence.does)
     }
-    const busy = this.asked || this.next > at || this.listening.speaking
+    const speaks = this.asked || this.next > at
+    // Nobody dances and talks.
+    if (this.then && !speaks) {
+      askFor(this.then)
+      this.then = null
+    }
+    const busy = speaks || this.listening.speaking || this.dances
     if (busy) this.spoke = performance.now()
     else if (talk.state !== 'listening') {
       this.pending = null
@@ -285,6 +322,7 @@ class Conversation {
 
   /** Lets go of everything the browser lent. */
   private hush() {
+    this.deaf()
     document.removeEventListener('visibilitychange', this.left)
     this.asked?.abort()
     clearInterval(this.timer)
@@ -338,6 +376,7 @@ export const canTalk = () => (navigator.mediaDevices as MediaDevices | undefined
 
 export function startTalk() {
   if (now) return
+  if (isDance(doingNow().act)) askFor(null)
   tell({ ...NOTHING, state: 'calling' })
   now = new Conversation()
   void now.begin()
@@ -349,7 +388,10 @@ export const stopTalk = () => now?.end(null)
 export interface Said extends Feeling {
   mouth: Mouth
   loud: number
+  text: string
   mood: Mood
+  /** Whether something is done with it already. */
+  does: boolean
   asks: boolean
 }
 export const saidNow = () => now?.said() ?? null

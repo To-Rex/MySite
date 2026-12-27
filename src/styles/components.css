@@ -802,7 +802,12 @@ html:has(.men-stage) {
   z-index: 21;
   width: fit-content;
 }
+.men-ways {
+  display: flex;
+  gap: 0.5rem;
+}
 .men-talk-button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -816,6 +821,84 @@ html:has(.men-stage) {
   font-weight: 600;
   white-space: nowrap;
   pointer-events: auto;
+}
+/* What it can be asked to do: a round button beside that one, and all of it over the two while it is open. */
+.men-moves {
+  pointer-events: auto;
+}
+.men-moves-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 1.4rem;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.men-moves-all {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(3.4rem, 1fr));
+  gap: 0.25rem;
+  padding: 0.4rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 1.25rem;
+  background: var(--bg);
+}
+.men-moves-all button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 3.1rem;
+  padding-inline: 0.1rem;
+  border-radius: 0.9rem;
+  font-size: 0.65rem;
+  line-height: 1.1;
+  text-align: center;
+  transition: background-color 0.2s;
+}
+.men-moves-all button:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+@media (orientation: portrait), (max-height: 619.98px) {
+  /* The word is still read out. */
+  .men-moves-button {
+    font-size: 0;
+    gap: 0;
+  }
+  .men-moves-all {
+    bottom: calc(100% + 0.5rem);
+    left: 50%;
+    width: max-content;
+    max-width: calc(100vw - 1rem);
+    translate: -50%;
+  }
+}
+@media (orientation: landscape) and (max-height: 619.98px) {
+  /* Between the two columns, and no higher than the window. */
+  .men-moves-all {
+    grid-template-columns: repeat(auto-fit, minmax(3.4rem, 1fr));
+    width: min(18.5rem, 100vw - 2 * var(--gutter) - var(--kinds) - var(--pictures) - 0.5rem);
+    max-height: calc(100svh - 5rem);
+    overflow-y: auto;
+  }
+}
+@media (orientation: landscape) and (min-height: 620px) {
+  .men-moves-button {
+    padding-inline: 0.8rem 1rem;
+  }
+  .men-moves-all {
+    top: calc(2.75rem + 0.6rem);
+    left: 0;
+  }
 }
 /* High up, for the lower half of a phone is the keyboard's. */
 .men-save {
@@ -852,8 +935,7 @@ html:has(.men-stage) {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: auto 0 0;
-  height: 2.75rem;
+  inset: 0;
   border-radius: 1.4rem;
   box-shadow: 0 0 0 2px var(--fg);
   opacity: 0;

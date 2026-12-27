@@ -3,6 +3,7 @@ import { ARMS, SHRUG_GLSL } from './menArms'
 import { carried, lamps } from './menLight'
 import { MIDDLE } from './menMath'
 import { MOVE, MOVE_GLSL } from './menMove'
+import { eyeOf } from './menRoom'
 
 /**
  * How the hair and the beard of `/men` are drawn. A strand is a line of points,
@@ -101,6 +102,7 @@ export class Strands {
   /** Ribbons to a strand, points to a strand, and strands to a row of the table. */
   private many = new THREE.Vector3()
   private low = new THREE.Vector3()
+  private eye = new THREE.Vector3()
   private step: number
   private middles: Float32Array
   /** How hidden the least hidden part of each strand is. */
@@ -187,13 +189,14 @@ export class Strands {
     this.mesh.add(this.core)
     this.mesh.frustumCulled = this.core.frustumCulled = false
     this.core.onBeforeRender = (renderer, _scene, camera) => {
-      carried(Math.atan2(camera.position.x, camera.position.z), uniforms.key.value).normalize()
+      const eye = eyeOf(camera, this.eye)
+      carried(Math.atan2(eye.x, eye.z), uniforms.key.value).normalize()
       if (!(camera instanceof THREE.PerspectiveCamera)) return
       // How much of the world, a centimetre away, one pixel covers.
       uniforms.pixel.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.max(1, renderer.domElement.height)
       // Hairs much thinner than a pixel are many times the work of one that is not, and look like it.
-      const part = Math.max(0.1, Math.min(1, (2.3 * o.width) / uniforms.pixel.value / camera.position.length()))
-      this.sort(camera.position, Math.abs(part / this.part - 1) > 0.2 ? part : this.part)
+      const part = Math.max(0.1, Math.min(1, (2.3 * o.width) / uniforms.pixel.value / eye.length()))
+      this.sort(eye, Math.abs(part / this.part - 1) > 0.2 ? part : this.part)
       uniforms.width.value = o.width / this.part
       // Drawn for its shadow only, where it is no body.
       if (!o.solid) this.core.geometry.instanceCount = 0

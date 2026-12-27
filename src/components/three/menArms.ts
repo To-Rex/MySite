@@ -22,6 +22,7 @@ export const ARMS = {
   armTurn: { value: Array.from({ length: 8 }, () => new THREE.Quaternion()) },
   armSpin: { value: Array.from({ length: 8 }, () => v()) },
   armRoll: { value: [new THREE.Quaternion(), new THREE.Quaternion()] },
+  armTwist: { value: [new THREE.Quaternion(), new THREE.Quaternion()] },
   armGone: { value: [v(), v()] },
 }
 
@@ -55,8 +56,8 @@ export const ARMS_GLSL = /* glsl */ `
   attribute vec3 slope;
   // The turns again, as an axis times its angle.
   uniform vec3 armSpin[8];
-  // How the upper arm is rolled about itself, and how far elbow, wrist and knuckles are from where they hang.
-  uniform vec4 armRoll[2];
+  // How the upper arm and the forearm are rolled about themselves, and how far elbow, wrist and knuckles are from where they hang.
+  uniform vec4 armRoll[2], armTwist[2];
   uniform vec3 armGone[2];
   // How far the arm has gone, about, since the oldest of its shadows was drawn.
   uniform float armStale;
@@ -78,6 +79,11 @@ export const ARMS_GLSL = /* glsl */ `
     float a = arm.x * 3.0;
     float upper = min(a, 1.0);
     bend(p, n, armAt[k + 3], armTurn[k + 3], armSpin[k + 3], clamp(a - 2.0, 0.0, 1.0), slope);
+    // The hand turns with the forearm, which is wrung for it all along: nothing at the elbow, all of it at the wrist.
+    vec3 fore = armAt[k + 3] - armAt[k + 2];
+    vec4 twist = some(armTwist[right ? 1 : 0], smoothstep(0.05, 0.95, dot(rest - armAt[k + 2], fore) / dot(fore, fore)) * clamp(a - 1.0, 0.0, 1.0));
+    p = armAt[k + 2] + spun(twist, p - armAt[k + 2]);
+    n = spun(twist, n);
     bend(p, n, armAt[k + 2], armTurn[k + 2], armSpin[k + 2], clamp(a - 1.0, 0.0, 1.0), slope);
     // The roll is none at the shoulder and all of it at the elbow.
     vec3 bone = armAt[k + 2] - armAt[k + 1];
@@ -114,8 +120,38 @@ interface Pose {
   bend: number
 }
 
+/**
+ * What an arm does by itself, and not in somebody's hand (menPoses.ts). Told as the left one has it, and the right one
+ * does the same turned over: `x` goes out to its own side.
+ */
+export interface Limb {
+  /** Where the wrist is, in centimetres, and the way from there to the knuckles and out of the back of the hand. */
+  at: THREE.Vector3
+  way: THREE.Vector3
+  back: THREE.Vector3
+  /** How far the elbow is swung up and out from where it falls by itself, in radians. */
+  swing: number
+  /** From hanging, 0, to all of that, 1. */
+  much: number
+}
+
+/** How the hands hang: the same two directions (`HANDWAY` and `PALM` in tools/portrait/arms/relaxed.py). */
+const HAND = [
+  [v(0.075, -0.98, 0.165), v(0.6, 0, 0.8)],
+  [v(0.045, -0.98, 0.15), v(0.64, 0, 0.77)],
+] as const
+
 /** Two directions square to each other and the third to both, along the first. */
 const frame = (along: THREE.Vector3, beside: THREE.Vector3) => new THREE.Matrix4().makeBasis(along, beside, along.clone().cross(beside))
+
+/** Two directions as a turn; the second gives way where they are not square. */
+const facing = (way: THREE.Vector3, back: THREE.Vector3) => {
+  const along = way.clone().normalize()
+  return frame(along, back.clone().addScaledVector(along, -back.dot(along)).normalize())
+}
+
+/** So far a wrist bends, in radians. */
+const WRIST = 1.25
 
 /** So near to the shoulder a wrist comes: the forearm lies on the upper arm then. */
 const FOLDED = 42
@@ -137,6 +173,11 @@ export class Arm {
   private readonly rest: THREE.Matrix4
   private readonly turn = v()
   private readonly speed = { turn: v(), bend: 0 }
+  /** What only an arm that does something by itself has: how the forearm is wrung, and how the hand is bent on it. */
+  private readonly twist = new THREE.Quaternion()
+  private readonly hand = new THREE.Quaternion()
+  private readonly fore: THREE.Vector3
+  private readonly palm: THREE.Matrix4
 
   constructor(private readonly side: 0 | 1) {
     this.at = HANGING[side]
@@ -150,7 +191,12 @@ export class Arm {
     this.hinge = this.upper.clone().cross(fore).normalize()
     this.bent = Math.acos(this.upper.dot(fore))
     this.rest = frame(this.upper, this.hinge).transpose()
+    this.fore = fore
+    this.palm = facing(this.own(HAND[side][0]), this.own(HAND[side][1])).transpose()
   }
+
+  /** What is told as the left arm has it, for this one. */
+  private own = (it: THREE.Vector3) => it.clone().setX(it.x * this.k)
 
   /** The collar bone goes a fifth of the way that the arm is lifted, and a little to the front with it. */
   private girdle({ arm }: Pose): THREE.Quaternion {
@@ -165,7 +211,9 @@ export class Arm {
     const from = shoulder.clone().sub(collar).applyQuaternion(this.girdle(pose)).add(collar)
     const flex = new THREE.Quaternion().setFromAxisAngle(this.hinge, pose.bend)
     const there = elbow.clone().sub(shoulder).applyQuaternion(pose.arm).add(from)
-    return [from, there, ...rest.map((p) => p.clone().sub(elbow).applyQuaternion(flex).applyQuaternion(pose.arm).add(there))] as ReturnType<Arm['joints']>
+    const wrist = rest[0]!
+    const bent = (p: THREE.Vector3) => p.clone().sub(wrist).applyQuaternion(this.hand).add(wrist).sub(elbow).applyQuaternion(this.twist)
+    return [from, there, ...rest.map((p) => bent(p).applyQuaternion(flex).applyQuaternion(pose.arm).add(there))] as ReturnType<Arm['joints']>
   }
 
   private span(angle: number) {
@@ -188,8 +236,15 @@ export class Arm {
     return to.multiplyScalar(clamp(far, this.span(FOLDED), this.span(opens(raised))) / far).add(shoulder)
   }
 
+  /** As far as an arm goes, and no nearer than it folds. */
+  private within(asked: THREE.Vector3, shoulder: THREE.Vector3): THREE.Vector3 {
+    const to = asked.clone().sub(shoulder)
+    const far = to.length() || 1
+    return to.multiplyScalar(clamp(far, this.span(FOLDED), this.span(176)) / far).add(shoulder)
+  }
+
   /** The elbow between the two: from where it hangs, out and behind as the hand comes up, and beside the body and not in it. */
-  private elbow(shoulder: THREE.Vector3, wrist: THREE.Vector3): THREE.Vector3 {
+  private elbow(shoulder: THREE.Vector3, wrist: THREE.Vector3, swung = 0): THREE.Vector3 {
     const { k } = this
     const [a, b] = this.long
     const [, shoulder0, elbow0, wrist0] = this.at as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]
@@ -205,6 +260,7 @@ export class Arm {
     const r = a * Math.sqrt(1 - share * share)
     const aside = along.clone().cross(out)
     const middle = shoulder.clone().addScaledVector(along, a * share)
+    if (swung) return middle.addScaledVector(out, r * Math.cos(swung)).addScaledVector(aside, r * Math.sin(swung) * k)
     // Swung about the line from the shoulder to the wrist until it is beside the body.
     const [x, y, need] = [r * out.x * k, r * aside.x * k, BESIDE - middle.x * k]
     let swing = 0
@@ -217,15 +273,39 @@ export class Arm {
     return middle.addScaledVector(out, r * Math.cos(swing)).addScaledVector(aside, r * Math.sin(swing))
   }
 
+  /** Does what it is told to, by itself. */
+  act({ at, way, back, swing, much }: Limb): void {
+    const { arm, bend } = this.solve(this.own(at), 0, swing || 1e-6)
+    const held = arm.clone().multiply(new THREE.Quaternion().setFromAxisAngle(this.hinge, bend))
+    const turn = held.invert().multiply(new THREE.Quaternion().setFromRotationMatrix(facing(this.own(way), this.own(back)).multiply(this.palm)))
+    // What of it is about the forearm is the forearm's; the rest is the wrist's, as far as one goes.
+    const about = turn.x * this.fore.x + turn.y * this.fore.y + turn.z * this.fore.z
+    const twist = new THREE.Quaternion(this.fore.x * about, this.fore.y * about, this.fore.z * about, turn.w || 1e-9).normalize()
+    if (twist.w < 0) twist.set(-twist.x, -twist.y, -twist.z, -twist.w)
+    const hand = twist.clone().invert().multiply(turn)
+    const angle = 2 * Math.acos(clamp(Math.abs(hand.w), 0, 1))
+    if (angle > WRIST) hand.slerp(new THREE.Quaternion(), 1 - WRIST / angle)
+    if (![arm, twist, hand].every((q) => Number.isFinite(q.x + q.y + q.z + q.w)) || !Number.isFinite(bend)) return
+    const none = new THREE.Quaternion()
+    this.pose.arm.slerpQuaternions(none, arm, much)
+    this.pose.bend = bend * much
+    this.twist.slerpQuaternions(none, twist, much)
+    this.hand.slerpQuaternions(none, hand, much)
+    // Let go of, it swings back from here.
+    spin(this.pose.arm.clone(), this.turn)
+    this.speed.turn.setScalar(0)
+    this.speed.bend = 0
+  }
+
   /** How the arm is turned with its wrist there, or as near to it as one may be. */
-  solve(asked: THREE.Vector3, front: number): Pose {
+  solve(asked: THREE.Vector3, front: number, swung?: number): Pose {
     const [collar, shoulder] = this.at as [THREE.Vector3, THREE.Vector3]
     const pose: Pose = { arm: new THREE.Quaternion(), bend: 0 }
     // Where the shoulder is depends on how the arm is lifted, and that on where the shoulder is.
     let from = shoulder
     for (let round = 0; round < 3; round++) {
-      const wrist = this.allowed(asked, from, front)
-      const elbow = this.elbow(from, wrist)
+      const wrist = swung === undefined ? this.allowed(asked, from, front) : this.within(asked, from)
+      const elbow = this.elbow(from, wrist, swung)
       const upper = elbow.clone().sub(from).normalize()
       const fore = wrist.sub(elbow).normalize()
       pose.bend = Math.acos(clamp(upper.dot(fore), -1, 1)) - this.bent
@@ -237,6 +317,9 @@ export class Arm {
 
   /** One step in time. `to` is where the wrist is asked to be, or null when nobody has hold of it. Says whether it does anything but hang. */
   live(time: number, to: THREE.Vector3 | null, front: number, still = false): boolean {
+    // The hand is let go too.
+    const loose = still ? 0 : Math.exp(-9 * time)
+    for (const turn of [this.twist, this.hand]) turn.slerp(new THREE.Quaternion(), 1 - loose)
     if (to) {
       const next = this.solve(to, front)
       const much = still ? 1 : 1 - Math.exp(-16 * time)
@@ -299,7 +382,8 @@ export class Arm {
     const twist = shoulder.x * this.upper.x + shoulder.y * this.upper.y + shoulder.z * this.upper.z
     const roll = ARMS.armRoll.value[this.side]!.set(this.upper.x * twist, this.upper.y * twist, this.upper.z * twist, shoulder.w || 1e-9).normalize()
     if (roll.w < 0) roll.set(-roll.x, -roll.y, -roll.z, -roll.w)
-    const turns = [girdle, shoulder.multiply(roll.clone().invert()), new THREE.Quaternion().setFromAxisAngle(this.hinge, this.pose.bend), new THREE.Quaternion()]
+    const turns = [girdle, shoulder.multiply(roll.clone().invert()), new THREE.Quaternion().setFromAxisAngle(this.hinge, this.pose.bend), this.hand.clone()]
+    ARMS.armTwist.value[this.side]!.copy(this.twist)
     turns.forEach((turn, i) => {
       if (turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w)
       ARMS.armTurn.value[at + i]!.copy(turn)

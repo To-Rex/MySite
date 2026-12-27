@@ -162,6 +162,15 @@ describe('sound', () => {
     expect([...files.keys()].map((file) => relative(SOUND, file)).sort()).toEqual(['dsp.ts', 'voices.ts', 'voices.worker.ts'])
   })
 
+  it('keeps the drum of /men free of every package too, and out of the page until it is danced to', () => {
+    const SOUND = join(SRC, 'features/sound')
+    const { files, packages } = closure(join(SOUND, 'doira.worker.ts'))
+    expect([...packages]).toEqual([])
+    expect([...files.keys()].map((file) => relative(SRC, file)).sort()).toEqual(['features/sound/doira.ts', 'features/sound/doira.worker.ts', 'features/sound/dsp.ts'])
+    expect(closure(join(SRC, 'app/MenApp.tsx')).files.has(join(SOUND, 'drummer.ts'))).toBe(false)
+    expect(closure(join(THREE_DIR, 'MenScene.tsx')).files.has(join(THREE_DIR, 'menActs.ts'))).toBe(false)
+  })
+
   it('ships no audio files: every sound on the site is written in code', () => {
     const audio = /\.(mp3|wav|ogg|m4a|aac|flac|webm|opus)$/i
     const walk = (dir: string): string[] =>

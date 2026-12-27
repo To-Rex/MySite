@@ -496,6 +496,8 @@ export interface Watcher {
   face: Face
   /** The line along which something is held out at it: a pointer, or a finger. */
   poke?: THREE.Ray | null
+  /** How the head is held for what the rest of it does: bent, turned and tilted. */
+  bow?: readonly [number, number, number]
 }
 
 export interface Life {
@@ -711,7 +713,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   /** The lids go with an eye that looks up or down, as far as they are open. */
   const lidded = (open: number) => ({ up: Math.max(0, (eyes.y - LEVEL) / 0.36) * open, down: Math.max(0, (LEVEL - eyes.y) / 0.5) * open })
 
-  const live = (delta: number, { at, face, poke }: Watcher): boolean => {
+  const live = (delta: number, { at, face, poke, bow = [0, 0, 0] }: Watcher): boolean => {
     const dt = finite(Math.min(Math.max(delta, 0), 0.25), 0)
     clock += dt
 
@@ -747,7 +749,7 @@ export async function createLife(figure: Figure): Promise<Life> {
     head.roll += (held.roll + Math.sin(clock * 0.37 + 4) * 0.012 + manner.roll - head.roll) * slow
     shy(dt, poke)
     const away = flinch.much * flinch.side
-    euler.set(finite(nods - head.y - 0.05 * flinch.much), finite(head.x - 0.07 * away), finite(head.roll + 0.03 * away))
+    euler.set(finite(nods - head.y - 0.05 * flinch.much + bow[0]), finite(head.x - 0.07 * away + bow[1]), finite(head.roll + 0.03 * away - bow[2]))
     nod.makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z).multiply(turn.makeRotationFromEuler(euler)).multiply(turn.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z))
     // The rest of the way is for the eyes, which are in the head: where the place is for them, as that stands now.
     const [side, height] = way(aim.copy(at).applyMatrix4(turn.copy(nod).invert()).sub(EYES_AT))

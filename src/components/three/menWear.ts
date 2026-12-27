@@ -5,6 +5,7 @@ import { cloth, type Stuff } from './menCloth'
 import { COLLAR, CUFF, DYED, directions, padded, paint, skinMaterial, unpack, wool, type Figure, type Tables } from './menFigure'
 import type { Vec } from './menMath'
 import { armOf, slopeOf } from './menArms'
+import { bareArms } from './menHands'
 import { alive, armShade } from './menMove'
 
 /**
@@ -44,6 +45,9 @@ const OUTER: Partial<Record<MenChoice['clothes'], Stuff['weave'][]>> = {
   chapan: ['bekasab', 'velvet'],
   hoodie: ['fleece'],
 }
+
+/** What hangs over both legs at once. */
+const SKIRTS: Partial<Record<string, Stuff['weave'][]>> = { coat: ['felt'], chapan: ['bekasab', 'velvet'] }
 
 /** The floor is where the soles are: some are thicker than others. */
 export const GROUND = { y: -162.1 }
@@ -121,6 +125,8 @@ async function createPieces(name: string, anisotropy: number, small: boolean) {
       const [map, normalMap] = await Promise.all([piece.map || piece.name === 'skin' ? picture(piece.map ?? 'skin.webp', true) : null, piece.normal ? picture(piece.normal, false) : null])
       const arms = piece.name === 'skin' && !!piece.normal
       const material = piece.name === 'wool' ? alive(wool(piece.cm ?? 100, false), 'wool', false, true) : piece.name === 'skin' ? alive(skinMaterial(map!, arms ? 'arms' : 'neck', normalMap), arms ? 'arms' : 'neck', false, true) : alive(cloth(piece, map, normalMap), 'cloth', false, true)
+      const long = SKIRTS[name]
+      if (long) material.userData.move = { skirt: { value: long.includes(piece.weave) ? 1 : -1 } }
       const geometry = new THREE.BufferGeometry()
       const places = file.part(`${i}Position`)
       const index = file.part(`${i}Index`)
@@ -135,9 +141,9 @@ async function createPieces(name: string, anisotropy: number, small: boolean) {
       geometry.setAttribute('arm', new THREE.BufferAttribute(armOf(open, every, file.part(`${i}Away`), arm), 2, true))
       geometry.setAttribute('slope', new THREE.BufferAttribute(slopeOf(places, index, arm, file.span), 3))
       const mesh = new THREE.Mesh(geometry, material)
-      mesh.customDepthMaterial = armShade()
-      // A raised hand is not where its corners are.
-      mesh.frustumCulled = !arm.some(Boolean)
+      mesh.customDepthMaterial = armShade(material.userData.move as object | undefined)
+      // A raised hand is not where its corners are, nor is a foot.
+      mesh.frustumCulled = false
       mesh.scale.setScalar(file.span)
       mesh.position.set(...file.low)
       mesh.castShadow = true
@@ -179,6 +185,7 @@ async function createArms(anisotropy: number, small: boolean): Promise<Arms> {
   const { file, root, dispose } = await createPieces('arms', anisotropy, small)
   const [places, all] = [file.part('0Position'), file.part('0Index').slice()]
   const { geometry } = root.children[0] as THREE.Mesh
+  bareArms({ geometry, low: file.low, span: file.span })
   const at = (k: number, c: number) => file.low[c]! + (places[k * 3 + c]! / 65535) * file.span
   return {
     root,
@@ -195,7 +202,10 @@ async function createArms(anisotropy: number, small: boolean): Promise<Arms> {
       geometry.index!.needsUpdate = true
       geometry.setDrawRange(0, seen.length)
     },
-    dispose,
+    dispose: () => {
+      bareArms(null)
+      dispose()
+    },
   }
 }
 

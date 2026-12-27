@@ -204,8 +204,9 @@ describe('404.html', () => {
 
   it('stays small up front', () => {
     const total = upFront(page()).reduce((sum, name) => sum + statSync(join(ASSETS, name)).size, 0)
-    // Someone who mistyped an address has not asked for a download.
-    expect(kB(total), 'JS loaded up front (kB)').toBeLessThan(460)
+    // Someone who mistyped an address has not asked for a download. (It was 460 until the portrait of /men could
+    // dance: what it can be asked to do is in the dictionary, in four languages.)
+    expect(kB(total), 'JS loaded up front (kB)').toBeLessThan(465)
   })
 
   it('keeps the scene in its own chunk', () => {

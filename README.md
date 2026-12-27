@@ -1907,7 +1907,7 @@ energy where it should, but whether it is frightening is for someone to listen t
 
 `/men` is a portrait: the head and shoulders of the person the site is about,
 made from forty-one of their own photographs, which a visitor can turn and come
-close to. It blinks, breathes, looks at whoever is looking, makes the faces they choose, can be touched (a hat, the hair, an arm) and talked with. It is reached by typing the address. Nothing on the site links to it,
+close to. It blinks, breathes, looks at whoever is looking, makes the faces they choose, can be touched (a hat, the hair, an arm), talked with and asked to dance. It is reached by typing the address. Nothing on the site links to it,
 it says `noindex`, and it is in neither the sitemap nor `robots.txt` (naming it
 there would be telling everybody). That hides it from search, not from people:
 whoever has the address can open it.
@@ -1918,7 +1918,7 @@ carry the other. Netlify answers `/men` with `dist/men.html`, and
 `tests/e2e/serve.mjs` does the same. In development it is at `/men.html`.
 `MenStage.tsx` is the three-free gate; `MenScene.tsx` has the camera and the
 lamps, `menFigure.ts` the person, `menLife.ts` and `menMove.ts` what makes them live, `menAdorn.ts` what they have on, `menTouch.ts` what hands do with that; `MenWardrobe.tsx` is the buttons
-and `lib/men.ts` what they choose; `MenTalk.tsx` and `lib/voice.ts` are the conversation.
+and `lib/men.ts` what they choose; `MenTalk.tsx` and `lib/voice.ts` are the conversation, `MenMoves.tsx`, `lib/acts.ts` and `menActs.ts` what arms and legs do.
 
 **Nobody waits for it.** `men.html` opens with a picture of the portrait, taken from the
 scene itself (`npm run stills -- men`, with nothing behind it, so that it lies on the paper roll of
@@ -2097,6 +2097,17 @@ What hears, thinks and speaks is a small server of its own (`server/voice/README
 - It is said that an AI answers, in a synthetic voice that is not the person's, and where the words go: on the page until the visitor has first spoken, and by the portrait to whoever sincerely asks. Otherwise it speaks as the person, who wants it so. It knows what the site says, and says of anything else that it does not know.
 - It is a conversation, not questions and answers. An hour of it is remembered for as long as the page is open, and whoever ends it and begins again goes on with it. After a quarter of a minute of silence the portrait goes on by itself, twice at most before the visitor has said something (`SILENCE`). Whom it is like, when it asks, what it looks up and in which mood it says a thing is the server's (`server/voice/README.md`).
 - The microphone is let go of when the conversation ends, when the page is hidden, and after two minutes in which nobody spoke. `scripts/generate-headers.mjs` lets this site, and nobody framed in it, ask for one.
+
+**Moving.** It dances (a lazgi, a polka from Andijon and one that belongs nowhere), sits, drinks tea, turns about, greets with a hand on its heart, waves, claps; from the button beside the one for talking (`MenMoves.tsx`), or because somebody asked for it in a conversation. Its hands go with what it says, and whom nobody talks to looks at its watch, stretches and shifts its weight (`BORED`).
+
+- `lib/acts.ts` is what there is to do, three-free, and what a sentence does by itself (`gestureOf`); `three/menActs.ts` is when and how, a chunk of its own (9 kB) that is sent for when the first of it is wanted, as are the fingers (`wear/hands.bin.gz`) and the drum's worker. `menPoses.ts` has how arms and hands are held, `menDances.ts` the steps, told by the beat.
+- **One row of numbers is the whole pose** (`menStance.ts`), and each of them goes where it is asked to as a weight on a spring would, critically damped. So anything can be broken off for anything else, and nothing begins or ends with a jerk.
+- **The chest does not move; the room does** (`menRoom.ts`). Hair, hats, sleeves and shadows are all reckoned from a chest that stays where it is, so for a picture the camera, the lamps and the floor are taken the other way. The hips and legs are bent under it in the shaders (`menLegs.ts`): two bones to a leg, whose feet stay where they are put. A long coat lies on the lap and hangs from the knees as one cloth (`skirt`), its lining pressed more than the cloth, or it comes through.
+- **Fingers** are bent on the processor, sixteen bones to a hand and a mean of dual quaternions (`menHands.ts`); which skin goes with which was worked out once (`tools/portrait/arms/fingers.py`). The attribute they move is put in before the hands are first drawn (`bareArms`). Swapped in later, about once in ten visits the hands were gone until the page was loaded again: three sends a new attribute with the frame it is told of, and in a frame without shadows after one with them it takes it for sent already.
+- **The drum is made here** (`features/sound/doira.ts`): a doira struck in the middle and at the edge, its rings, and a dutar of two strings, in tunes of this site's own. A dance is told by what the loudspeaker has played, not by the clock.
+- While it dances it hears nothing, or it would take the drum for somebody speaking; the button stops it, and in a conversation it then says something, out of breath. The server is told what it can do (`moves`, `sits`, `danced`) and answers with what to do (`do`); see `server/voice/README.md`.
+- In a tall window it stands lower while it talks, for what it says is written over it (`SAYS` in `MenScene.tsx`), and steps back as far as the thing it does needs.
+- With reduced motion, and where the processor draws, there is none of this, nor the button, and nobody steps back. So the end-to-end tests never see it on CI; `tests/unit/menMoves.test.ts` holds the feet to the floor and the limbs together instead.
 
 **Skin by country.** A country is one number: how much light the skin of the inner arm gives back at 685 nm, the mean of what was measured on people there, most of it from
 [Jablonski and Chaplin 2000](https://doi.org/10.1006/jhev.2000.0403), averaged with foreheads from [ISSA](https://doi.org/10.1038/s41597-025-04857-5) where that has the country; Mexico was measured as a melanin index ([Ruiz-Linares and others 2014](https://doi.org/10.1371/journal.pgen.1004572)), brought to that scale by way of [Candille and others 2012](https://doi.org/10.1371/journal.pone.0048294).

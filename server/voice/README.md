@@ -6,7 +6,8 @@ for the end of a sentence itself; what was said comes here, and the answer goes 
 ```
 POST /talk   {"pcm": base64 of 16-bit 16 kHz mono, "past": [{"who": "user" | "assistant", "text": …}]}
              or, without having heard anything, {"hello": true}, {"again": true} or {"silent": true, "past": …}
-  → one JSON a line: {"heard": …}  {"say": …, "mood": …, "marked": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
+             and in each of them "moves": whether arms and legs can be moved there, "sits", and "danced": what it has just danced
+  → one JSON a line: {"heard": …}  {"say": …, "mood": …, "marked": …, "do": …} {"do": …} {"pcm": base64 of 16-bit 24 kHz} {"pcm": …} … {"say": …} …  {"end": true}
 GET /health  {"ready": …, "thinks": …}: 503 until the models are loaded
 ```
 
@@ -43,6 +44,8 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 - **It treats people as they treat it**, and there is no button for that. It says "sen" to whoever says it (`said_thou`: told only once it mixed the two), says what it thinks of an idea, and swears back at whoever swears, in the words that its owner says pass
   for nothing in the street.
   Two things are held here and not left to the model, which forgot both when it was provoked. Whoever has told of a death, an illness or despair, or is a child, is never answered sharply again (`HURT`). And sentences with obscenities are not said (`NEVER`). Nothing about family, nation, faith or looks is the persona's part.
+- **It has arms and legs.** The model writes what it does before a sentence, `<lazgi>`, `<sit>`, `<wave>` and so on (`ACTS`; "Your body" in `persona.txt`), and the page is told it in `do`. Whoever asks for a dance gets one, also when the model has only talked about it (`wanted`). The middle finger is no mark of the model's: it is
+  decided here, one time in two, for somebody whose last words were swearing and never for anybody in `HURT`. Where the page says that nothing can be moved, the model is told that too, so that it promises nothing.
 - **It does not go quiet.** When the visitor says nothing the page asks for something with `silent`, and it goes on by itself.
 - **It says that it is Dilshodjon**, for its owner wants it so, and that an AI answers stands on the page. Whoever sincerely asks whether it is a machine, or he in person, is told the truth.
 - **Nothing is kept.** The sound is dropped once it is words, the conversation is sent along by the page each time,
