@@ -1,13 +1,15 @@
 import * as THREE from 'three'
-import { FACINGS, gestureOf, isDance, setDoing, type Act, type Dance, type Posture } from '@/lib/acts'
+import { FACINGS, PARTS, SIDES, gestureOf, isDance, setDoing, type Act, type Dance, type Part, type Posture, type Side } from '@/lib/acts'
 import { menChoice, type Face, type MenChoice } from '@/lib/men'
+import type { Mien } from '@/lib/mien'
 import { finite } from '@/lib/scroll'
 import { hearsNow, saidNow, voiceNow } from '@/lib/voice'
 import { play, type Playing } from '@/features/sound/drummer'
 import type { Limb } from './menArms'
 import { STEPS, danceToo } from './menDances'
 import { fingersToo, handsSeen } from './menHands'
-import { ORDERED, type Bids } from './menOrders'
+import { MOVE } from './menMove'
+import { FREES, ORDERED, type Bids } from './menOrders'
 import { GRIPS, LIMBS, limb } from './menPoses'
 import { createBearing, placed } from './menPosture'
 import { createProps } from './menProps'
@@ -24,11 +26,15 @@ import { Stance, walks, type Pose, type Step, type Three } from './menStance'
 
 const TAU = Math.PI * 2
 const { heart, wave, thumb, finger, point, shrug, away, clap, forehead, watch, stretch, cup, sip, knee, folded } = LIMBS
+/** A limb as it is when the head has turned, which it is told for as if it had not. */
+const withHead = (one: Limb, side: number): Limb => {
+  const k = side ? -1 : 1
+  const { nod } = MOVE
+  const own = (it: THREE.Vector3) => it.clone().setX(it.x * k)
+  const turned = (it: THREE.Vector3) => own(own(it).transformDirection(nod.value))
+  return { ...one, at: own(own(one.at).applyMatrix4(nod.value)), way: turned(one.way), back: turned(one.back) }
+}
 const moved = (one: Limb, at: Three, way: Three = [0, 0, 0], back: Three = [0, 0, 0]): Limb => ({ ...one, at: one.at.clone().add(new THREE.Vector3(...at)), way: one.way.clone().add(new THREE.Vector3(...way)), back: one.back.clone().add(new THREE.Vector3(...back)) })
-
-/** What can be told something while the others go on with what they were told before. */
-const PARTS = ['feet', 'head', 'left', 'right', 'lids'] as const
-type Part = (typeof PARTS)[number]
 
 /** Something it does: for how long, how fast it gets from one thing to the next, and what by when. Nothing it leaves out does it take from what sits or stands. */
 export interface Doing {
@@ -41,6 +47,12 @@ export interface Doing {
   look?: (t: number) => Three | null
   /** How far the lids of its left eye and its right one are shut. */
   lids?: (t: number) => readonly [number, number]
+  /** What its face does besides (lib/mien.ts). */
+  mien?: (t: number) => Partial<Mien>
+  /** Its hands are on its head, and go with that. */
+  headed?: boolean
+  /** All of it bends down for that, and not twice if both hands do. */
+  bends?: boolean
   /** What of it goes on holding that, for so long, whatever the rest of it does. */
   keeps?: readonly Part[]
 }
@@ -86,8 +98,9 @@ const LAP: Partial<Record<MenChoice['clothes'], Limb>> = { coat: moved(knee, [0,
 
 const sum = (a: readonly number[] = [], b: readonly number[] = []) => Array.from({ length: Math.max(3, a.length, b.length) }, (_, i) => (a[i] ?? 0) + (b[i] ?? 0))
 const NONE = [0, 0, 0] as const
+type Sides = readonly [left: boolean, right: boolean]
 /** One laid over another: the arms it has something for, and all else besides. On a stool or the floor nothing it does moves its hips or feet. */
-function over(base: Pose, { at, hips, chest = hips, head, feet, arms, grips, shakes }: Pose, stands: boolean, sides: readonly [boolean, boolean] = [true, true]): Pose {
+function over(base: Pose, { at, hips, chest = hips, head, feet, arms, grips, shakes }: Pose, stands: boolean, sides: Sides = [true, true], hands = sides): Pose {
   const either = <T>(own: readonly [T | null, T | null] | undefined, under: readonly [T | null, T | null] | undefined): [T | null, T | null] => [0, 1].map((i) => (sides[i] && arms?.[i] ? own?.[i] : under?.[i]) ?? null) as [T | null, T | null]
   return {
     ...base,
@@ -97,7 +110,7 @@ function over(base: Pose, { at, hips, chest = hips, head, feet, arms, grips, sha
     head: sum(base.head ?? NONE, head) as unknown as Three,
     arms: either(arms, base.arms),
     // A hand can be shut or opened while its arm hangs.
-    grips: [0, 1].map((i) => (sides[i] ? grips?.[i] : null) ?? base.grips?.[i] ?? null) as unknown as Pose['grips'],
+    grips: [0, 1].map((i) => (hands[i] ? grips?.[i] : null) ?? base.grips?.[i] ?? null) as unknown as Pose['grips'],
     shakes: shakes ?? base.shakes,
   }
 }
@@ -123,15 +136,18 @@ const between = (low: number, high: number) => low + Math.random() * (high - low
 /** So long somebody is silent, in seconds, before it gets bored. */
 const BORED = [9, 17] as const
 /** What nobody does but on their feet. */
-const STANDS: ReadonlySet<Act> = new Set<Act>(['lazgi', 'polka', 'modern', 'turn', 'stretch', 'bow', 'bend', 'squat', 'jump', 'leg', 'rightleg', 'walk', 'run', 'salute', 'back'])
-/** Which of its arms something is held with. */
-const LOWERS: Partial<Record<Act, readonly Part[]>> = { lower: ['left', 'right'], lowerleft: ['left'], lowerright: ['right'], open: ['lids'] }
-const BOTH: ReadonlySet<Act> = new Set<Act>(['hide', 'cross', 'behind'])
+const STANDS = /^(?:lazgi|polka|modern|turn|stretch|bow|bend|squat|jump|walk|run|salute|back|leg|rightleg|kick.*|aside.*|legback.*|tiptoe|astride|step.*|breathe|(?:left|right)hand_\w*(?:knee|foot))$/
+/** What needs all that it takes: half of it is nothing. */
+const WHOLE = /^(?:hide|cross|behind|(?:left|right)hand_.*)$/
 const TURNS: Partial<Record<Act, number>> = { faceleft: 1, faceright: -1, faceback: 2 }
-/** It has been told something, and goes on with that from now on: for so long it is said to be at it. */
 /** Seconds that it is looked at how it sits, lies or stands turned, before the eyes go back to its face. */
 const SHOWN = 4.5
+/** It has been told something, and goes on with that from now on: for so long it is said to be at it. */
 const TOLD = { t: 0, long: 0.7, soon: 0.4, pose: () => ({}) }
+const doesOf = (act: Act): Doing | undefined => ({ ...ACTS, ...ORDERED })[act as keyof typeof ACTS]
+/** What an order does to how it is, for the server to know what comes of it before it has (tests/unit/voiceBody.test.ts). */
+export const bodyOf = (act: Act) => ({ keeps: doesOf(act)?.keeps, whole: WHOLE.test(act) || undefined, frees: FREES[act as keyof typeof FREES] as readonly Part[] | undefined, stands: STANDS.test(act) || undefined, turns: TURNS[act] })
+
 const BORES: readonly Act[] = ['shift', 'watch', 'shift', 'stretch', 'shift']
 
 export interface Acts {
@@ -144,6 +160,7 @@ export interface Acts {
   face: () => Face
   look: () => Three | null
   lids: () => readonly [number, number] | null
+  mien: () => Partial<Mien> | null
   stop: () => void
 }
 
@@ -153,7 +170,7 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
   void fingersToo().catch((error: unknown) => console.warn(error))
   const bearing = createBearing()
   let borne = bearing.live(0)
-  let doing: { act: Act; t: number; long: number; soon: number; pose: (t: number) => Pose; look?: Doing['look']; face?: Doing['face']; lids?: Doing['lids']; music?: Playing | null } | null = null
+  let doing: { act: Act; t: number; long: number; soon: number; pose: (t: number) => Pose; look?: Doing['look']; face?: Doing['face']; lids?: Doing['lids']; headed?: boolean; music?: Playing | null } | null = null
   let stands: Posture = 'stand'
   /** What each part of it holds, and since when; and what it does after what it does now. */
   const held = new Map<Part, { act: Act; t: number; does: Doing }>()
@@ -176,7 +193,7 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
     doing = null
     setDoing({ act: null })
   }
-  const holds = () => setDoing({ holds: [...new Set([...held.values()].map(({ act }) => act))] })
+  const holds = () => setDoing({ holds: Object.fromEntries([...held].map(([part, { act }]) => [part, act])) })
   const lets = (...parts: readonly Part[]) => {
     parts.forEach((part) => held.delete(part))
     holds()
@@ -184,12 +201,12 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
   const goes = (to: Posture) => {
     stands = to
     // Nobody gets up asleep.
-    lets(to === 'stand' ? 'lids' : 'feet')
+    lets(...(to === 'stand' ? FREES.open : FREES.legdown))
     setDoing({ stands, faces: FACINGS[bearing.faces()] })
   }
   /** Whether it is up and faces whoever looks, or has to get there first. */
   const upright = (act: Act) => {
-    if (!STANDS.has(act)) return true
+    if (!STANDS.test(act)) return true
     if (stands !== 'stand') goes('stand')
     if (isDance(act)) {
       bearing.turn()
@@ -212,10 +229,11 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
       bearing.turn()
       return goes('stand')
     }
-    later = acts.slice(1)
-    begin(acts[0]!)
+    later = acts.slice()
+    begin(later.shift()!)
   }
-  const begin = (act: Act) => {
+  /** `busy` is what has just been told something, and is not told anything else in the same moment. */
+  const begin = (act: Act, busy: readonly Part[] = []) => {
     ends()
     if (act === 'stand' || act === 'sit' || act === 'floor' || act === 'kneel' || act === 'lie') {
       // Down on the floor it goes where it can be seen.
@@ -238,15 +256,19 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
       later.unshift(act)
       return setDoing({ act })
     }
-    if (LOWERS[act]) {
-      lets(...LOWERS[act])
+    if (act === 'rest') {
+      bearing.turn()
+      goes('stand')
+    }
+    if (act in FREES) {
+      lets(...FREES[act as keyof typeof FREES])
       doing = { act, ...TOLD }
       return setDoing({ act })
     }
     if (isDance(act)) {
       const mine = (doing = { act, t: 0, long: Infinity, soon: STEPS[act].soon, pose: () => ({}), face: (t: number): Face => (t % 9 < 5.5 ? 'broad' : 'smile'), music: null as Playing | null })
       setDoing({ act })
-      void Promise.all([play(act), act === 'modern' ? danceToo() : null])
+      void Promise.all([play(act), danceToo(act)])
         .then(([music]) => {
           if (doing !== mine) return music.stop()
           mine.music = music
@@ -257,17 +279,20 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
         .catch(() => doing === mine && ends())
       return
     }
-    const does: Doing = { ...ACTS, ...ORDERED }[act as keyof typeof ACTS | keyof typeof ORDERED]
+    const does = doesOf(act)!
     if (does.keeps) {
       const one = { act, t: 0, does }
-      // Half of what takes both hands is nothing.
       for (const part of does.keeps) {
         const was = held.get(part)
-        if (was && BOTH.has(was.act)) lets('left', 'right')
+        // Nor is a fist shown by a hand that hides the face.
+        for (const it of [was, part === 'leftgrip' || part === 'rightgrip' ? held.get(part === 'leftgrip' ? 'left' : 'right') : null]) if (it && it.act !== act && WHOLE.test(it.act)) lets(...it.does.keeps!)
       }
       does.keeps.forEach((part) => held.set(part, one))
       holds()
       doing = { act, ...TOLD, soon: does.soon ?? 0.3 }
+      // Both hands to both ears, and not one after the other.
+      const taken = [...busy, ...does.keeps]
+      if (doesOf(later[0]!)?.keeps?.every((part) => !taken.includes(part))) return begin(later.shift()!, taken)
     } else doing = { act, t: 0, ...does, soon: does.soon ?? 0.3 }
     // Nobody waits for a sign that only goes with what is said.
     setDoing({ act })
@@ -284,7 +309,8 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
     if (said.text !== says.sentence) {
       says.sentence = said.text
       const sign = !said.does && gestureOf(said.text, said.mood, said.laugh > 0)
-      if (sign && !doing) {
+      // A hand that is told to be somewhere is not taken away for a sign.
+      if (sign && !doing && !held.has('left') && !held.has('right')) {
         begin(sign)
         return {}
       }
@@ -303,13 +329,27 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
     return { ...says.how?.(loud ? 1.5 * says.up : says.up, says.turn), ...(loud && { chest: SHOUTS(says.up) }) }
   }
 
+  /** Hands that are on the head go with that, wherever it is turned. */
+  const headed = ({ arms, ...pose }: Pose): Pose => ({ ...pose, arms: arms?.map((one, side) => one && withHead(one, side)) as unknown as Pose['arms'] })
   /** What the parts of it go on with, each laid over what is under it. */
+  const first = ({ keeps }: Doing) => PARTS.indexOf(keeps![0]!)
   const holding = (base: Pose, dt: number, upon: boolean): Pose => {
     const all = new Set(held.values())
     all.forEach((one) => (one.t += dt))
     for (const [part, { t, does }] of held) if (t > does.long) lets(part)
-    // The legs first, whose arms are only out for balance.
-    for (const one of all) base = over(base, one.does.pose(one.t), upon, held.get('feet') === one ? [true, true] : [held.get('left') === one, held.get('right') === one])
+    const has = (one: unknown, part: Part) => held.get(part) === one
+    let bent = false
+    // The legs first, whose arms are only out for balance; and a hand is shown before its shoulder unless its arm is told to be somewhere else.
+    for (const one of [...all].sort((a, b) => first(a.does) - first(b.does))) {
+      const [body, bends] = [has(one, 'feet') || has(one, 'waist'), one.does.bends && !bent]
+      const free = (side: Side) => body || (bends && !held.has(side))
+      const arms = SIDES.map((side) => free(side) || has(one, side) || (has(one, `${side}grip`) && !held.has(side))) as unknown as Sides
+      const hands = SIDES.map((side) => body || has(one, `${side}grip`) || (has(one, side) && !held.has(`${side}grip`))) as unknown as Sides
+      const pose = one.does.pose(one.t)
+      const { arms: limbs, grips } = pose
+      base = over(base, one.does.headed ? headed(pose) : one.does.bends && bent ? { arms: limbs, grips } : pose, upon, arms, hands)
+      bent ||= !!one.does.bends
+    }
     return base
   }
 
@@ -323,7 +363,7 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
       quiet = 0
       bored = between(...BORED)
       if (stands === 'stand' && !bearing.faces() && !held.size) begin(BORES[bores++ % BORES.length]!)
-      else if (stands === 'sit') begin('watch')
+      else if (stands === 'sit' && !held.size) begin('watch')
     }
     const clothes = menChoice().clothes
     bearing.go(stands, clothes in LAP)
@@ -339,12 +379,13 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
       const t = doing.music ? doing.music.at() : doing.t
       if (doing.long === Infinity && !isDance(doing.act) ? !borne.busy && (later.length || t > SHOWN) : t > doing.long) ends()
       else {
-        pose = over(pose, doing.pose(doing.t), upon)
+        const now = doing.pose(doing.t)
+        pose = over(pose, doing.headed ? headed(now) : now, upon)
         want = Math.min(borne.busy ? borne.soon : Infinity, doing.soon)
       }
     } else if (words.arms ?? words.chest) {
       // An arm that was told something has no part in what is said.
-      pose = over(pose, words, upon, [!held.has('left'), !held.has('right')])
+      pose = over(pose, words, upon, [!held.has('left') && !held.has('leftgrip'), !held.has('right') && !held.has('rightgrip')])
       want = borne.busy ? borne.soon : 0.26
     }
     if (later.length && !doing && !borne.busy) begin(later.shift()!)
@@ -362,14 +403,19 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
   }
   /** 1 while it is turned to its left, -1 to its right, and 0 if it faces whoever looks or has its back to them. */
   const aside = () => [0, 1, 0, -1][bearing.faces()]!
-  const seen = <T>(what: (does: Pick<Doing, 'look' | 'face' | 'lids'>, t: number) => T | null | undefined): T | null => {
-    const now = doing && what(doing, doing.t)
-    if (now) return now
-    for (const { t, does } of held.values()) {
-      const it = what(does, t)
+  const seen = <T>(what: (does: Pick<Doing, 'look' | 'face' | 'mien'>, t: number) => T | null | undefined): T | null => {
+    // The eyes alone go before the head they are in.
+    for (const one of [held.get('gaze'), doing && { t: doing.t, does: doing }, ...held.values()]) {
+      const it = one && what(one.does, one.t)
       if (it) return it
     }
     return null
+  }
+  /** Each lid by itself: shut because it was told to be, or for as long as whatever is done just now wants it. */
+  const lids = (): readonly [number, number] | null => {
+    const now = doing?.lids?.(doing.t) ?? held.get('gaze')?.does.lids?.(0) ?? [0, 0]
+    const all = [Math.max(now[0], held.has('leftlid') ? 1 : 0), Math.max(now[1], held.has('rightlid') ? 1 : 0)] as const
+    return all[0] || all[1] ? all : null
   }
 
   return {
@@ -379,7 +425,8 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
     head: stance.head,
     face: () => seen((it, t) => it.face?.(t)) ?? 'calm',
     look: () => seen((it, t) => it.look?.(t)) ?? (borne.turns || bearing.faces() === 2 || (aside() && voiceNow().state !== 'speaking') ? ONWARD : null),
-    lids: () => seen((it, t) => it.lids?.(t)),
+    lids,
+    mien: () => seen((it, t) => it.mien?.(t)),
     stop: () => {
       gone = true
       DOES.forEach((what) => removeEventListener(what, busy))

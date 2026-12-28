@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { finite } from '@/lib/scroll'
 import type { Limb } from './menArms'
 import { HANGING, hands, type Grip } from './menHands'
+import { bent, limb } from './menPoses'
 import { LEGS, WAIST_AT, stand, standsStill, type Foot } from './menLegs'
 import { STAND } from './menRoom'
 
@@ -28,6 +29,21 @@ export interface Pose {
   grips?: readonly [Grip | null, Grip | null]
   /** How much each hand and the shoulders tremble. */
   shakes?: Three
+}
+/** The same by whoever stands in a mirror: what the left side did the right one does. */
+export function mirrored({ at, hips, chest, head, feet, arms, grips, shakes }: Pose): Pose {
+  const flip = ([a, b, c, slide = 0]: readonly number[]) => [a, -b!, -c!, -slide] as unknown as Three
+  const step = ([x, y, z, yaw = 0, heel = 0, out = 0]: Step): Step => [-x, y, z, -yaw, heel, out]
+  return {
+    ...(at && { at: [-at[0], at[1], at[2]] as const }),
+    ...(hips && { hips: flip(hips).slice(0, 3) as unknown as Three }),
+    ...(chest && { chest: flip(chest).slice(0, 3) as unknown as Three }),
+    ...(head && { head: flip(head) }),
+    ...(feet && { feet: [step(feet[1]), step(feet[0])] as const }),
+    ...(arms && { arms: [arms[1], arms[0]] as const }),
+    ...(grips && { grips: [grips[1], grips[0]] as const }),
+    ...(shakes && { shakes: [shakes[1], shakes[0], shakes[2]] as const }),
+  }
 }
 export type Step = readonly [x: number, y: number, z: number, yaw?: number, heel?: number, out?: number]
 
@@ -72,6 +88,17 @@ export function chestAt(at: ArrayLike<number>, chest: THREE.Quaternion, into = n
 }
 /** A place in the room as the chest of somebody has it who is held like that. */
 export const inChest = ({ at = [0, 0, 0], hips = [0, 0, 0], chest = hips }: Pose, [x, y, z]: Three): Three => v(x, y, z).applyMatrix4(chestAt(at, turned(chest, 0)).invert()).toArray()
+/** A hand somewhere in the room, all of it told as the room has it, for whoever is held like that. */
+export function inRoom(pose: Pose, at: Three, way: Three, back: Three, elbow?: Three): Limb {
+  const [x, y, z] = inChest(pose, [0, 0, 0])
+  const turned = (to: Three) => inChest(pose, to).map((v, i) => v - [x, y, z][i]!) as unknown as Three
+  return elbow ? bent(inChest(pose, at), turned(way), turned(back), inChest(pose, elbow)) : limb(inChest(pose, at), turned(way), turned(back))
+}
+/** An arm of whoever bends down hangs from its shoulder, a little behind it. */
+export function dangles({ at = [0, 0, 0], hips = [0, 0, 0], chest = hips }: Pose): Limb {
+  const from = SHOULDER.clone().applyMatrix4(chestAt(at, turned(chest, 0)))
+  return inRoom({ at, chest }, [from.x + 7, from.y - 51, from.z - 9], [0.05, -0.99, -0.05], [0.6, 0, 0.8])
+}
 
 export class Stance {
   private readonly is = new Float64Array(SIZE)

@@ -1,10 +1,10 @@
-import danceUrl from '@/assets/men/dance.bin.gz?url'
 import facesUrl from '@/assets/men/faces.bin.gz?url'
 import foldsUrl from '@/assets/men/folds.webp'
 import headUrl from '@/assets/men/head.bin.gz?url'
 import lidsUrl from '@/assets/men/lids.webp'
 import skinUrl from '@/assets/men/skin.webp'
 import speechUrl from '@/assets/men/speech.bin.gz?url'
+import type { Dance } from '@/lib/acts'
 import type { Choosable, MenChoice } from '@/lib/men'
 
 /**
@@ -99,7 +99,10 @@ export const menSpeechFile = () =>
 const wear = import.meta.glob<string>('../assets/men/wear/*', { eager: true, query: '?url&no-inline', import: 'default' })
 const wearUrl = (name: string) => wear[`../assets/men/wear/${name}`] ?? name
 export const menWearFile = (name: string) => later(wearUrl(name))
-export const menDanceFile = () => later(danceUrl)
+/** How somebody danced each dance, and what was played to two of them. */
+const dances = import.meta.glob<string>('../assets/men/dance/*', { eager: true, query: '?url&no-inline', import: 'default' })
+export const menDanceFile = (dance: Dance) => later(dances[`../assets/men/dance/${dance}.bin.gz`]!)
+export const menTuneFile = (dance: Dance) => later(dances[`../assets/men/dance/${dance}.mp3`]!)
 
 /** Sends for the outfit, and for what moves the face, while the portrait is still on its way: it is not shown without them. */
 export function menAhead(clothes: MenChoice['clothes'] | null, face: boolean) {

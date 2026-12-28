@@ -115,7 +115,7 @@ describe('what it does while it talks', () => {
     answers([{ say: 'Salom, keling!', mood: 'warm', pcm }, { pcm }, { say: 'Rahmat, o‘tiraman.', mood: 'warm', do: 'sit' }, { pcm }, { say: 'Xo‘sh?', do: 'fly' }, { pcm }])
     startTalk()
     await vi.advanceTimersByTimeAsync(350)
-    expect(body(0)).toMatchObject({ hello: true, moves: true, stands: 'stand', faces: 'front', holds: [], obeys: false })
+    expect(body(0)).toMatchObject({ hello: true, moves: true, stands: 'stand', faces: 'front', holds: {}, obeys: false })
     expect([voiceNow().said, done]).toEqual(['Salom, keling!', []])
     await vi.advanceTimersByTimeAsync(400)
     expect(done).toEqual(['sit'])

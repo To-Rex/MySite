@@ -10,12 +10,28 @@ import type { Mood } from '@/lib/voice'
 export const DANCES = ['lazgi', 'polka', 'modern'] as const
 /** What there is a button for besides. */
 export const TRICKS = ['turn', 'sit', 'tea', 'heart', 'wave', 'thumb', 'clap'] as const
-/** What it does with its body when somebody tells it to and it wants to (three/menOrders.ts), as `ORDERS` in server/voice/app.py has it. */
+/** Its two sides: left and right are always its own, and not those of whoever looks. */
+export const SIDES = ['left', 'right'] as const
+export type Side = (typeof SIDES)[number]
+const both = <T extends string>(them: readonly T[]) => SIDES.flatMap((side) => them.map((it) => `${side}${it}` as const))
+/** What a hand can be put to: what there is one of, and what there are two of. */
+export const MIDDLE = ['nose', 'mouth', 'chin', 'forehead', 'crown', 'nape', 'throat', 'chest', 'belly', 'back'] as const
+export const PAIRED = ['eye', 'ear', 'cheek', 'shoulder', 'hip', 'knee', 'foot'] as const
+/** And how it can be shut, opened and shown. */
+export const SHAPES = ['one', 'two', 'three', 'four', 'five', 'fist', 'thumbup', 'pointing'] as const
+export const TOUCHED = [...MIDDLE, ...both(PAIRED)] as const
+export type Touched = (typeof TOUCHED)[number]
+export type Shape = (typeof SHAPES)[number]
+const HANDS = both([...TOUCHED, ...SHAPES].map((it) => `hand_${it}` as const))
+/** What it does with its body when somebody tells it to and it wants to (three/menOrders.ts); server/voice/app.py has the words for them. */
 export const ORDERS = [
-  'right', 'left', 'hands', 'rightside', 'leftside', 'wide', 'rightforth', 'leftforth', 'forth', 'lower', 'lowerright', 'lowerleft', 'hips', 'behind', 'cross', 'nose', 'ear', 'head', 'hide', 'chin', 'belly', 'salute', 'flex',
-  'one', 'two', 'three', 'four', 'five', 'fist',
-  'nod', 'shake', 'up', 'down', 'leftward', 'rightward', 'lookback', 'tiltleft', 'tiltright', 'eyes', 'open', 'wink', 'tongue', 'mouth', 'smile',
-  'faceleft', 'faceright', 'faceback', 'front', 'back', 'lie', 'floor', 'kneel', 'bow', 'bend', 'squat', 'jump', 'leg', 'rightleg', 'walk', 'run',
+  'right', 'left', 'hands', 'rightside', 'leftside', 'wide', 'rightforth', 'leftforth', 'forth', 'lower', 'lowerright', 'lowerleft', 'hips', 'behind', 'cross', 'hide', 'salute', 'flex', 'waveleft',
+  ...HANDS,
+  'nod', 'shake', 'roll', 'up', 'down', 'leftward', 'rightward', 'lookback', 'tiltleft', 'tiltright', 'straight', 'gazeup', 'gazedown', 'gazeleft', 'gazeright',
+  'eyes', 'shutleft', 'shutright', 'open', 'openleft', 'openright', 'wink', 'winkright', 'tongue', 'mouth', 'smile', 'laugh', 'teeth', 'calm', 'brows', 'browleft', 'browright', 'frown', 'stare',
+  'faceleft', 'faceright', 'faceback', 'front', 'back', 'lie', 'floor', 'kneel', 'bow', 'bend', 'squat', 'jump', 'walk', 'run',
+  'leg', 'rightleg', 'kickleft', 'kickright', 'asideleft', 'asideright', 'legbackleft', 'legbackright', 'tiptoe', 'astride', 'legdown', 'stepleft', 'stepright', 'stepforth', 'stepback',
+  'leanleft', 'leanright', 'leanback', 'leanforth', 'shoulders', 'breathe', 'freeze', 'tremble', 'rest', 'pause',
 ] as const
 export const ACTS = [...DANCES, ...TRICKS, 'stand', 'shrug', 'point', 'away', 'forehead', 'finger', 'watch', 'stretch', 'shift', ...ORDERS] as const
 export type Order = (typeof ORDERS)[number]
@@ -27,24 +43,27 @@ export const isDance = (it: unknown): it is Dance => (DANCES as readonly unknown
 /** How it is when it does nothing: on its feet, on a stool, or on the floor in one of three ways. */
 export const POSTURES = ['stand', 'sit', 'floor', 'kneel', 'lie'] as const
 export type Posture = (typeof POSTURES)[number]
+/** What of it can be told something while the rest goes on with what it was told before. */
+export const PARTS = ['feet', 'waist', 'head', 'gaze', 'face', 'brows', 'left', 'right', 'leftgrip', 'rightgrip', 'leftlid', 'rightlid'] as const
+export type Part = (typeof PARTS)[number]
 /** Which way it is turned, by quarters to its own left. */
 export const FACINGS = ['front', 'left', 'back', 'right'] as const
 
-/** Whether it can do anything at all, what is being done, how it stands, which way it is turned, and what it goes on holding since it was told to. */
+/** Whether it can do anything at all, what is being done, how it stands, which way it is turned, and what each part of it goes on with since it was told to. */
 interface Doing {
   able: boolean
   act: Act | null
   stands: Posture
   faces: (typeof FACINGS)[number]
-  holds: readonly Act[]
+  holds: Readonly<Partial<Record<Part, Act>>>
 }
-const NOTHING: Omit<Doing, 'able'> = { act: null, stands: 'stand', faces: 'front', holds: [] }
+const NOTHING: Omit<Doing, 'able'> = { act: null, stands: 'stand', faces: 'front', holds: {} }
 let doing: Doing = { able: false, ...NOTHING }
 const listeners = new Set<() => void>()
 export const doingNow = () => doing
 export function setDoing(change: Partial<Doing>) {
   const next = { ...doing, ...change }
-  if ((Object.keys(next) as (keyof Doing)[]).every((key) => String(next[key]) === String(doing[key]))) return
+  if ((Object.keys(next) as (keyof Doing)[]).every((key) => JSON.stringify(next[key]) === JSON.stringify(doing[key]))) return
   doing = next
   listeners.forEach((tell) => tell())
 }

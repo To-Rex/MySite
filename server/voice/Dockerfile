@@ -19,7 +19,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=ears /ears ears
 COPY --from=voice /voice /voice
-COPY app.py test_app.py persona.txt facts.txt looks.json ./
+COPY app.py body.py test_app.py persona.txt facts.txt looks.json body.json ./
 RUN python -m unittest -q test_app
 # Where the look is kept: a volume that is laid here takes its owner from it.
 RUN install -d -o nobody /looks

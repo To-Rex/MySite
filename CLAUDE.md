@@ -2,13 +2,13 @@
 
 Personal brand site of Dilshodjon Haydarov (To-Rex), live at https://torexdev.uz on Netlify (repo `To-Rex/MySite`).
 React 19 · Vite 7 · TypeScript strict · Tailwind 4 · three.js / R3F / drei · motion · lenis.
-Everything 3D is procedural, and so is all the sound, with two exceptions: the long walk's cars are CC BY models
+Everything 3D is procedural, and so is all the sound, with a few exceptions: the long walk's cars are CC BY models
 other people made, or are made here from CC0 and CC BY photographs (`tools/car-models/photo/`). Both are prepared to
 one contract into `public/models/cars/` and credited in `src/content/carModels.ts` (README → The long walk → The traffic); and the portrait at `/men` is made
-from photographs of its subject (`tools/portrait/`, `src/assets/men/`), in clothes made from CC0 and CC BY models (`tools/portrait/wear/`) and with arms from a CC0 sculpt (`tools/portrait/arms/`), credited in `public/men-licence.txt`. One of its dances is a CC BY recording of motion (`tools/portrait/dance/`). It talks,
+from photographs of its subject (`tools/portrait/`, `src/assets/men/`), in clothes made from CC0 and CC BY models (`tools/portrait/wear/`) and with arms from a CC0 sculpt (`tools/portrait/arms/`), credited in `public/men-licence.txt`. Its dances are CC BY recordings of motion, and two of them go to CC BY recordings of music (`tools/portrait/dance/`, `src/assets/men/dance/`). It talks,
 in a CC BY voice that a server of its own makes (`server/voice/`, credited in the same file). **Those photographs are private: never commit them,
 nor send them anywhere.** The only other pictures are of the walk and the portrait themselves, shown
-until their scenes are ready (`src/assets/walk/`, `src/assets/men/still-*`) and on `/men`'s buttons (`src/assets/men/choice/`), all remade with `npm run stills`. There are no other model, texture or audio files.
+until their scenes are ready (`src/assets/walk/`, `src/assets/men/still-*`) and on `/men`'s buttons (`src/assets/men/choice/`), all remade with `npm run stills`. There are no other model, texture or audio files, and `tests/unit/architecture.test.ts` counts the audio.
 
 ## Commands
 
@@ -59,7 +59,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |
-| `MenMoves.tsx`, `lib/acts.ts`, `three/men{Acts,Dances,Hands,Legs,Orders,Poses,Posture,Props,Room,Stance}.ts`, `sound/{doira,drummer}.ts`, `tools/portrait/dance/` | The /men page (Moving) |
+| `MenMoves.tsx`, `lib/acts.ts`, `three/men{Acts,Dances,Hands,Legs,Orders,Poses,Posture,Props,Reach,Room,Stance}.ts`, `sound/{today,drummer}.ts`, `tools/portrait/dance/` | The /men page (Moving) |
 | `MenSave.tsx`, `lib/look.ts`, `netlify/edge-functions/men.ts`, `/look` in `server/voice/` | The /men page (As it is kept) |
 | `scripts/`, `netlify.toml`, `site.ts` | Deployment |
 | `index.html` head, `Seo.tsx` | Deployment → Link previews |
@@ -78,7 +78,7 @@ src/sections     one file per page section
 src/components   ui, layout, cursor, loader, seo, three (all 3D)
 src/lib          module stores (pointer, spectacle, valley), helpers
 netlify          the edge function that has /men open with the look its owner keeps
-server/voice     what /men hears, thinks and says, and the look its owner keeps: Python, GPL, deployed by itself; `facts.txt` and `looks.json` are snapshots of the uz texts (`npx vitest run voiceFacts voiceLooks -u`)
+server/voice     what /men hears, thinks and says, and the look its owner keeps: Python, GPL, deployed by itself; `facts.txt`, `looks.json` and `body.json` are snapshots of the uz texts and of what each act does (`npx vitest run voiceFacts voiceLooks voiceBody -u`)
 scripts          post-build: CSP headers, robots/sitemap, site URL resolution
 ```
 

@@ -11,7 +11,8 @@ import { createActs } from '@/components/three/menActs'
 import { createBearing } from '@/components/three/menPosture'
 import { STAND } from '@/components/three/menRoom'
 import { Stance, walks, type Pose } from '@/components/three/menStance'
-import { TUNES, beatAt, timeOf, tuneOf } from '@/features/sound/doira'
+import { beatAt, beatsOf, firstOf, timeOf } from '@/features/sound/drummer'
+import { ENDS, tuneOf } from '@/features/sound/today'
 import { DANCES, POSTURES, doingNow, gestureOf, isAct, onAsked, type Act, type Posture } from '@/lib/acts'
 
 /** What the person of /men does with arms and legs: that it is never torn, never sinks into the floor, and stands afterwards as before. */
@@ -101,11 +102,11 @@ function stands(pose: Pose, what: string): [number, number] {
 
 describe.each(DANCES)('the dance %s', (dance) => {
   beforeAll(async () => {
-    vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(resolve(process.cwd(), `.${url}`))))
-    await danceToo()
+    vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(resolve(process.cwd(), `.${url.split('?')[0]}`))))
+    await danceToo(dance)
     vi.unstubAllGlobals()
   })
-  const { beats: long } = TUNES[dance]
+  const long = beatsOf(dance)
   const beats = Array.from({ length: long * 8 }, (_, i) => i / 8)
 
   it('has a pose for every moment of its tune, on at least one foot but for a hop', () => {
@@ -114,50 +115,57 @@ describe.each(DANCES)('the dance %s', (dance) => {
   })
 
   it('goes from one moment to the next as a body can', () => {
-    // On the way from pose to pose it is carried by the springs in menStance.ts: here nothing may leave the reach of an arm or a leg.
+    // On the way from pose to pose it is carried by the springs in menStance.ts: here nothing may leave the reach of an arm (54 cm, and a lifted shoulder goes up to 8 along) or a leg.
     for (const beat of beats) {
       const { arms = [], at = [0, 0, 0] } = STEPS[dance].pose(beat)
-      for (const arm of arms) if (arm) expect(arm.at.distanceTo(new THREE.Vector3(18.5, -21, 0)), `at ${beat}`).toBeLessThan(58)
+      for (const arm of arms) if (arm) expect(arm.at.distanceTo(new THREE.Vector3(18.5, -21, 0)), `at ${beat}`).toBeLessThan(62)
       expect(Math.hypot(at[0], at[2]), `at ${beat}`).toBeLessThan(70)
     }
   })
 
-  it('knows its beats by the clock and the clock by its beats, faster and faster', () => {
+  it('knows its beats by the clock and the clock by its beats', () => {
     let before = -1
     for (const beat of beats) {
       expect(beatAt(dance, timeOf(dance, beat))).toBeCloseTo(beat, 5)
       expect(timeOf(dance, beat)).toBeGreaterThan(before)
       before = timeOf(dance, beat)
     }
-    expect(timeOf(dance, 1)).toBeGreaterThanOrEqual(timeOf(dance, long) - timeOf(dance, long - 1) - 1e-9)
-  })
-
-  it('is played: loud enough, never too loud, and as long as it is danced', () => {
-    const tune = tuneOf(dance)
-    expect(tune.length / 24_000).toBeGreaterThan(timeOf(dance, TUNES[dance].ends))
-    let [peak, power] = [0, 0]
-    for (const x of tune) {
-      peak = Math.max(peak, Math.abs(x))
-      power += x * x
-    }
-    expect(peak).toBeLessThanOrEqual(1)
-    expect(Math.sqrt(power / tune.length)).toBeGreaterThan(0.04)
   })
 })
 
-it('dances the modern one as somebody has danced it, on a line without corners', () => {
-  const [a, b, c] = [momentOf(7.999)!, momentOf(8)!, momentOf(8.001)!]
+it('is played for the modern one: loud enough, never too loud, and as long as it is danced', () => {
+  const tune = tuneOf()
+  expect(tune.length / 24_000).toBeGreaterThan(timeOf('modern', ENDS))
+  let [peak, power] = [0, 0]
+  for (const x of tune) {
+    peak = Math.max(peak, Math.abs(x))
+    power += x * x
+  }
+  expect(peak).toBeLessThanOrEqual(1)
+  expect(Math.sqrt(power / tune.length)).toBeGreaterThan(0.04)
+})
+
+it('hears where a recording begins, whatever silence a decoder has put before it', () => {
+  const stroke = Array.from({ length: 2000 }, (_, i) => Math.sin(i / 5) * Math.exp(-i / 500))
+  for (const silence of [0, 576, 1105, 2257]) expect(Math.abs(firstOf(new Float32Array([...new Array<number>(silence).fill(0.001), ...stroke])) - silence)).toBeLessThan(4)
+})
+
+it.each(DANCES)('dances the %s as somebody has danced it, on a line without corners', (dance) => {
+  const [a, b, c] = [momentOf(dance, 7.999)!, momentOf(dance, 8)!, momentOf(dance, 8.001)!]
   expect(b.length).toBe(44)
   b.forEach((x, i) => expect(Math.abs(c[i]! - 2 * x + a[i]!)).toBeLessThan(0.05))
-  expect(momentOf(1e6)!.every(Number.isFinite)).toBe(true)
+  expect(momentOf(dance, 0)!.every(Number.isFinite)).toBe(true)
+  // And once it is over there are thanks, or a pose.
+  expect(momentOf(dance, 1e6)).toBeNull()
+  expect(STEPS[dance].pose(1e6).arms).toHaveLength(2)
 })
 
 describe('what it is told to do', () => {
   it.each(Object.entries(ORDERED))('%s', (order, { long, pose, lids, look }) => {
     for (let t = 0; t <= Math.min(long, 9); t += 0.05) {
       const heights = stands(pose(t), `${order} at ${t}`)
-      if (order !== 'jump') expect(Math.min(...heights), `${order} at ${t}`).toBeLessThan(order === 'run' ? 8 : 3)
-      for (const arm of pose(t).arms ?? []) if (arm) expect(arm.at.distanceTo(new THREE.Vector3(18.5, -21, 0)), `${order} at ${t}`).toBeLessThan(58)
+      if (order !== 'jump') expect(Math.min(...heights), `${order} at ${t}`).toBeLessThan(order === 'run' || order === 'tiptoe' ? 8 : 3)
+      for (const arm of pose(t).arms ?? []) if (arm) expect(arm.at.distanceTo(new THREE.Vector3(18.5, -21, 0)), `${order} at ${t}`).toBeLessThan(/_(left|right)(knee|foot)/.test(order) ? 64 : 58) // across, down there, at its full length
       for (const shut of lids?.(t) ?? []) expect(shut >= 0 && shut <= 1).toBe(true)
       expect(look?.(t)?.every(Number.isFinite) ?? true).toBe(true)
     }
@@ -218,7 +226,7 @@ describe('what it goes on with', () => {
     const go = (seconds: number) => {
       for (let t = 0; t < seconds; t += 1 / 30) acts.live(1 / 30)
     }
-    return { go, tell: (...next: Act[]) => (acts.ask(next), go(each), [doingNow().stands, doingNow().faces, [...doingNow().holds].sort().join(' ')]) }
+    return { go, tell: (...next: Act[]) => (acts.ask(next), go(each), [doingNow().stands, doingNow().faces, [...new Set(Object.values(doingNow().holds))].sort().join(' ')]) }
   }
   afterEach(() => {
     onAsked(null)
@@ -236,7 +244,7 @@ describe('what it goes on with', () => {
     // Half of that is nothing.
     expect(tell('left')[2]).toBe('left')
     go(30)
-    expect(doingNow().holds).toEqual([])
+    expect(doingNow().holds).toEqual({})
   })
 
   it('is turned whichever way it is told to, and gets up for what is not done on the floor', () => {

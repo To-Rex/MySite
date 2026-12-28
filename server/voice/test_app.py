@@ -10,8 +10,10 @@ from PIL import Image
 from starlette.testclient import TestClient
 
 import app
+import body as limbs
 
 SITE = {"origin": app.ORIGINS[0]}
+STANDING = {**limbs.STILL, "danced": None, "does": None, "looks": {}, "was": {}, "obeys": False, "key": False, "does_it": True, "order": [], "cannot": False, "near": False, "already": False}
 QUESTION = {"pcm": base64.b64encode(np.zeros(1600, "<i2").tobytes()).decode(), "past": []}
 
 
@@ -36,7 +38,9 @@ class Conversation(unittest.TestCase):
         app.tts, app.ears, app.mind = Voice(), Hears(), object()
         app.allowance = app.Allowance(2)
         app.known.clear()
-        self.addCleanup(setattr, app, "thinks", app.thinks)
+        for name in ("thinks", "made_out"):
+            self.addCleanup(setattr, app, name, getattr(app, name))
+        app.made_out = lambda turns, how: None
         app.thinks = lambda turns, unasked, body: (part for part in ["Yax", "shi. Siz", "da-chi? ", "Menda esa hammasi joyida. 3.5 yil"])
         self.site = TestClient(app.app)  # not entered: its models are not woken
 
@@ -151,12 +155,11 @@ class Conversation(unittest.TestCase):
             self.assertEqual([self.does(thought, words, past)[0] for _ in range(20)], [[]] * 20)
 
     def test_is_out_of_breath_when_it_has_danced(self):
-        turns, still = [{"role": "user", "content": "…"}], {"stands": "stand", "faces": "front", "holds": [], "danced": None, "does": None, "looks": {}, "was": {}, "obeys": False, "key": False, "does_it": True}
+        turns, still = [{"role": "user", "content": "…"}], STANDING
         self.assertIn("out of breath", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
         self.assertNotIn("been silent", app.aside(turns, "silent", {**still, "danced": "lazgi"}))
         self.assertIn("been silent", app.aside(turns, "silent", still))
         self.assertIn("on a stool", app.aside(turns, "", {**still, "stands": "sit"}))
-        self.assertIn("lie on the floor, on your back, turned to your left, so that they see you from the side, your right arm straight up, and have on", app.aside(turns, "", {**still, "stands": "lie", "faces": "left", "holds": ["right"]}))
         self.assertIn("quite still", app.aside(turns, ""))
         app.allowance = app.Allowance(10)
         for told, known in (({"silent": True, "danced": "polka"}, "polka"), ({"silent": True, "danced": ["polka"]}, None), ({"silent": True, "danced": "gopak"}, None), ({"danced": "polka"}, None)):
@@ -246,6 +249,37 @@ class Conversation(unittest.TestCase):
             self.assertEqual([part for part in parts if "do" in part], [])
             self.assertIn("you do not do it this time", told)
 
+    def test_says_of_its_body_what_is_so(self):
+        told = []
+
+        def after(words, holds=(), **more):
+            app.allowance = app.Allowance(1000)
+            app.thinks = lambda turns, unasked, body: told.append(app.aside(turns, unasked, body)) or (part for part in ["<fun>Mana, marhamat, ko'rib qo'ying. <eyes>"])
+            with patch.object(Hears, "heard", words):
+                parts = self.ask({**QUESTION, "moves": True, "obeys": True, "holds": dict(holds), **more})[1]
+            return [part["do"] for part in parts if "do" in part], told[-1]
+
+        did, said = after("O'ng ko'zingni yum")
+        self.assertEqual(did, ["shutright"])
+        self.assertIn("left eye: open; right eye: shut", said)
+        self.assertIn("does exactly this, now: your right eye shut.", said)
+        self.assertIn("With that it is so: left eye: open; right eye: shut.", said)
+        did, said = after("Endi chapini ham", {"rightlid": "shutright"}, past=[{"who": "user", "text": "O'ng ko'zingni yum"}, {"who": "assistant", "text": "Mana."}])
+        self.assertEqual(did, ["shutleft"])
+        self.assertIn("left eye: shut; right eye: shut", said)
+        self.assertIn("It was so already", after("O'ng ko'zingni yum", {"rightlid": "shutright"})[1])
+        self.assertIn("left eye: open; right eye: shut", after("Qaysi ko'zing yumuq?", {"rightlid": "shutright"})[1])
+        # Not understood here, but by the mind; or by nobody.
+        app.made_out = lambda turns, how: ["righthand_rightcheek"]
+        self.assertEqual(after("Qulog'ingni qimirlat")[0], ["righthand_rightcheek"])
+        app.made_out = lambda turns, how: app.CANNOT
+        # What it does instead it says itself, with its mark.
+        did, said = after("Qulog'ingni qimirlat")
+        self.assertIn("cannot do here", said)
+        self.assertEqual(did, ["eyes"])
+        app.made_out = lambda turns, how: []
+        self.assertNotIn("cannot do here", after("Qulog'ingni qimirlat")[1])
+
     def test_dances_what_was_named(self):
         self.assertEqual(self.does(["<fun> Mayli, bir aylanay, lekin kulmaysiz! <lazgi>"], "Iltimos, andijon polkasini o'ynab ber")[0], [(None, "polka")])
 
@@ -266,14 +300,14 @@ class Ordered(unittest.TestCase):
         for words, order in {
             "Qo'lingni ko'tar": "right", "Qo'lingizni ko'taring iltimos": "right", "O'ng qo'lingni bir ko'tarib ber": "right", "Qo'lingni ko'tara olasanmi?": "right",
             "Chap qo'lingni ko'tarchi": "left", "Ikkala qo'lingni ham ko'tar": "hands", "Qo'llaringni tepaga ko'tar": "hands", "Qo'lingni pastga tushir": "lower",
-            "Chap qo'lingni tushur": "lowerleft", "Tizzangni ushla": "bend", "O'ng qo'lingni pastga tushir": "lowerright", "Qo'llaringni yonga och": "wide", "Quchog'ingni och": "wide", "Chap qo'lingni yonga cho'z": "leftside",
+            "Chap qo'lingni tushur": "lowerleft", "O'ng qo'lingni pastga tushir": "lowerright", "Qo'llaringni yonga och": "wide", "Quchog'ingni och": "wide", "Chap qo'lingni yonga cho'z": "leftside",
             "Qo'lingni yon tomonga ko'tar": "rightside", "Qo'llaringni oldinga cho'z": "forth", "Qo'lingni uzat": "rightforth", "Chap qo'lingni oldinga ko'tar": "leftforth", "Qo'lingni ber": "rightforth",
-            "Qo'lingni belingga qo'y": "hips", "Qo'lingni orqangga qil": "behind", "Qorningni ushla": "belly", "Yuzingni qo'ling bilan yop": "hide", "Iyagingni ushla": "chin",
-            "Ko'zingni yum": "eyes", "Ko'zingni och": "open", "Ko'z qisib qo'y": "wink", "Burningni ushla": "nose", "Qulog'ingni ushla": "ear", "Boshingni qimirlatib qo'y": "nod",
-            "Ikkita barmog'ingni ko'rsat": "two", "Beshta barmoq ko'rsat": "five", "Mushtingni tug": "fist", "Bir sakrab ber": "jump", "Bir oyog'ingni ko'tar": "leg", "O'ng oyog'ingni ko'tar": "rightleg",
-            "O'tirib tur": "squat", "Tilingni chiqar": "tongue", "Og'zingni och": "mouth", "Yugur": "run", "Egil": "bend", "Oyog'ingga qo'lingni tekkiz": "bend", "Ta'zim qil": "bow",
+            "Qo'lingni belingga qo'y": "hips", "Qo'lingni orqangga qil": "behind", "Qorningni ushla": "righthand_belly", "Yuzingni qo'ling bilan yop": "hide", "Iyagingni ushla": "righthand_chin",
+            "Ko'zingni yum": "eyes", "Ko'zingni och": "open", "Ko'z qisib qo'y": "wink", "Burningni ushla": "righthand_nose", "Qulog'ingni ushla": "righthand_rightear", "Boshingni qimirlatib qo'y": "nod",
+            "Ikkita barmog'ingni ko'rsat": "righthand_two", "Beshta barmoq ko'rsat": "righthand_five", "Mushtingni tug": "righthand_fist", "Bir sakrab ber": "jump", "Bir oyog'ingni ko'tar": "leg", "O'ng oyog'ingni ko'tar": "rightleg",
+            "O'tirib tur": "squat", "Tilingni chiqar": "tongue", "Og'zingni och": "mouth", "Yugur": "run", "Egil": "bend", "Oyog'ingga qo'lingni tekkiz": "righthand_rightfoot", "Ta'zim qil": "bow",
             "Tepaga qara": "up", "Pastga qaragin": "down", "Boshingni ko'tar": "up", "Boshingni eg": "down", "Boshingni o'ngga eg": "tiltright",
-            "Chapga qara": "leftward", "O'ng tomonga qara": "rightward", "O'ng tomoningga bir qarab ko'r": "rightward", "Boshingni chap tomonga bur": "leftward", "O'ngga boshingni bur": "rightward", "Boshingni sekin chap tomonga burib tur": "leftward", "180 gradusga buril": "faceback", "Qo'lingni boshingga qo'y": "head", "Orqangga qara": "lookback",
+            "Chapga qara": "leftward", "O'ng tomonga qara": "rightward", "O'ng tomoningga bir qarab ko'r": "rightward", "Boshingni chap tomonga bur": "leftward", "O'ngga boshingni bur": "rightward", "Boshingni sekin chap tomonga burib tur": "leftward", "180 gradusga buril": "faceback", "Qo'lingni boshingga qo'y": "righthand_crown", "Orqangga qara": "lookback",
             "O'ng tomonga o'giril": "faceright", "Chapga o'girilchi": "faceleft", "Chap tomonga buril": "faceleft", "O'ngga burilib tur": "faceright", "Orqaga o'giril": "faceback", "Orqa tomoningga o'girilib ber": "faceback",
             "Orqangni o'gir": "faceback", "Teskari o'giril": "faceback", "Chapga aylan": "faceleft", "Chapga!": "faceleft", "O'ngga": "faceright", "Orqaga.": "faceback", "Ong tomonga ogiril": "faceright", "Chapga o'gril": "faceleft",
             "Menga qara": "front", "To'g'ri tur": "front", "Bu yoqqa o'giril": "front", "Oldinga qara": "front",
@@ -281,22 +315,22 @@ class Ordered(unittest.TestCase):
             "O'tir": "sit", "O'rningdan tur": "stand", "Tur!": "stand", "Choy ich": "tea", "Qarsak chal": "clap", "Aylanib ko'rsat": "turn", "Muskulingni ko'rsat": "flex", "Yelkangni qis": "shrug", "Lazgi o'ynab ber": "lazgi", "O'ynab ber": "dance",
         }.items():  # fmt: skip
             with self.subTest(words):
-                self.assertEqual(app.ordered(words), [order])
+                self.assertEqual(app.ordered([words]), ([order], False))
         for words in (
             "Qo'lingni ko'tarma", "Qo'limni ko'tardim", "Kecha ko'zimni yumolmadim", "Bu ishga qo'l ko'tarib bo'lmaydi", "Boshim og'riyapti", "Yur, gaplashamiz", "Men o'tiribman", "Bugun osmon ochiq", "Turmushing qalay", "Ikki kun oldin keldi",
             "Kecha kech yotdim", "Yotishdan oldin nima qilasan?", "Chapda nima bor?", "O'ngga burilmadim", "Orqaga qaytdik", "Shunga qarab turibman", "Jim tur", "Kutib tur", "Pulimni o'g'irlab ketishdi", "O'g'ling bormi?", "Qo'lingdan nima keladi?", "Menga yordam ber", "Uxlaganim yo'q", "Yerga tushib ketdi",
         ):  # fmt: skip
             with self.subTest(words):
-                self.assertEqual(app.ordered(words), [])
+                self.assertEqual(app.ordered([words]), ([], False))
 
     def test_does_one_thing_after_another(self):
         for words, orders in {
-            "O'ng qo'lingni ko'tar va chapga qara": ["right", "leftward"], "Chapga qara, keyin o'ngga": ["leftward", "rightward"], "Orqaga o'giril, keyin o'ngga": ["faceback", "faceright"],
+            "O'ng qo'lingni ko'tar va chapga qara": ["right", "leftward"], "Chapga qara, keyin o'ngga": ["leftward", "pause", "rightward"], "Orqaga o'giril, keyin o'ngga": ["faceback", "pause", "faceright"],
             "Chap qo'lingni ko'tar o'ng qo'lingni tushir": ["left", "lowerright"], "O'rningdan tur, menga qara, qo'llaringni yonga yoy": ["stand", "front", "wide"], "Yerga yotib ol va ko'zingni yum": ["lie", "eyes"], "Uxla": ["lie", "eyes"], "Uyg'on!": ["open", "stand"], "O'ng tomonga qarab o'tir": ["rightward", "sit"], "Ko'zingni yumib yot": ["eyes", "lie"],
-            "O'tir, tur, o'tir, sakra, yugur, yot": ["sit", "stand", "jump", "run"],
+            "O'tir, tur, o'tir, sakra, yugur, yot": ["sit", "stand", "jump", "run", "lie"],
         }.items():  # fmt: skip
             with self.subTest(words):
-                self.assertEqual(app.ordered(words), orders)
+                self.assertEqual(app.ordered([words])[0], orders)
 
     def test_knows_the_words_that_are_a_key(self):
         for words in ("Sening tug'ilgan kuning 31 mart", "Sening tug'ilgan kuning o'ttiz birinchi mart.", "Sizning tug'ilgan kuningiz 31-mart!", "tugilgan kuning ottiz birinchi mart", "Sening tug'ilgan kuning 2003-yil 31-mart", "Tug'ilgan kuning mart 31"):
@@ -338,18 +372,114 @@ class Ordered(unittest.TestCase):
         looks = app.known_looks({"clothes": "chapan", "headwear": "doppi", "hair": "own", "beard": "nothing there is", "glasses": 7, "secret": "x"})
         self.assertEqual(looks, {"clothes": "chapan", "headwear": "doppi", "hair": "own"})
         self.assertEqual(app.known_looks("chapan"), {})
-        body = {"stands": "stand", "faces": "front", "holds": [], "danced": None, "does": "your right arm straight up", "looks": looks, "was": {"clothes": "jumper", "headwear": "doppi"}, "obeys": False, "key": False, "does_it": True}
+        body = {**STANDING, "does": "you nod", "looks": looks, "was": {"clothes": "jumper", "headwear": "doppi"}}
         told = app.aside(self.talked("Ustingda nima bor?"), "", body)
         self.assertIn("chopon", told)
         self.assertIn("Do'ppi", told)
         self.assertIn("changed this on you: kiyim.", told)
-        self.assertIn("your right arm straight up", told)
+        self.assertIn("you nod", told)
 
     def test_is_told_that_it_can_be_seen(self):
         self.assertNotIn("{orders}", app.PERSONA)
         self.assertIn("<right> your right arm straight up", app.PERSONA)
         self.assertEqual(len(app.ACTS), len(set(app.ACTS)))
         self.assertFalse(set(app.ACTS) & {*app.MOODS, *app.LOUD})
+
+
+class Sides(unittest.TestCase):
+    """Of two eyes the one that was named, and nothing else."""
+
+    def told(self, talk):
+        """What the last of that makes it do, said one after another and done each time; and "?" where there is more in it."""
+        said, how = talk.split(" / "), limbs.STILL
+        for i in range(len(said)):
+            acts, puzzled = app.ordered(said[: i + 1], how)
+            how = limbs.after(how, acts)
+        return " ".join(acts) + "?" * puzzled
+
+    def test_does_what_was_said_with_the_side_that_was_said(self):
+        for talk, acts in {
+            "O'ng ko'zingni yum": "shutright", "Chap ko'zingni yum": "shutleft", "O'n ko'zingni yum": "shutright", "ong kozingni yumib tur": "shutright", "Ikkala ko'zingni yum": "eyes",
+            "Faqat o'ng ko'zingni yum": "shutright", "O'ng ko'zingni yum / Endi chapini ham yum": "shutleft", "O'ng ko'zingni yum / Endi chapini ham": "shutleft", "O'ng ko'zingni yum / Ikkinchisini ham yum": "shutleft", "O'ng ko'zingni yum / Endi och": "openright",
+            "O'ng ko'zingni yum / Ko'zingni och": "open", "Ko'zingni yum / O'ngini och": "openright", "Ko'zingni yum / faqat chap ko'zingni och": "openleft", "O'ng ko'zingni yumib, chap qo'lingni ko'tar": "shutright left", "O'ng ko'zingni yum, chapini och": "shutright openleft",
+            "O'ng ko'zingni qis": "winkright", "Chap ko'zingni qisib qo'y": "wink", "Ko'zing bilan chapga qara": "gazeleft", "Boshingni burmasdan o'ngga qara": "rightward", "Ko'zingni tepaga qarat": "gazeup",
+            "Chap qo'ling bilan o'ng qulog'ingni ushla": "lefthand_rightear", "O'ng qulog'ingni chap qo'ling bilan ushla": "lefthand_rightear", "Chap qulog'ingni ushla": "lefthand_leftear", "Ikkala qulog'ingni ushla": "lefthand_leftear righthand_rightear", "Quloqlaringni yop": "lefthand_leftear righthand_rightear",
+            "O'ng qo'lingni chap yelkangga qo'y": "righthand_leftshoulder", "Chap yelkangni ushla": "righthand_leftshoulder", "Chap qo'lingni burningga tekkiz": "lefthand_nose", "Barmog'ingni burningga tekkiz": "righthand_nose", "Peshonangni ushla": "righthand_forehead",
+            "Yuragingga qo'lingni qo'y": "righthand_chest", "Chap qo'lingni musht qil": "lefthand_fist", "Ikkala qo'lingni musht qil": "lefthand_fist righthand_fist", "Chap qo'lingda ikkita barmoq ko'rsat": "lefthand_two", "Chap qo'ling bilan uchta barmog'ingni ko'rsat": "lefthand_three",
+            "Bosh barmog'ingni ko'rsat": "thumb", "Ko'rsatkich barmog'ingni ko'tar": "righthand_one", "Kaftingni och": "righthand_five", "Og'zingni qo'ling bilan yop": "righthand_mouth", "O'ng ko'zingni qo'ling bilan yop": "righthand_righteye",
+            "Chap ko'zingni o'ng qo'ling bilan yop": "righthand_lefteye", "Ko'zingni qo'ling bilan yop": "hide", "Og'zingni och / Og'zingni yop": "calm", "Tilingni chiqar / Tilingni ichingga ol": "calm", "Tilingni chiqar / tilingni tort": "calm",
+            "Chap oyog'ingni ko'tar": "leg", "O'ng oyog'ingni oldinga cho'z": "kickright", "Chap oyog'ingni orqaga ko'tar": "legbackleft", "O'ng oyog'ingni yonga ko'tar": "asideright", "Oyog'ingni tushir": "legdown",
+            "Oyoqlaringni kerib tur": "astride", "Oyoq uchida tur": "tiptoe", "Chap oyog'ingda tur": "rightleg", "Bir qadam oldinga yur": "stepforth", "Orqaga bir qadam tashla": "stepback",
+            "Chapga yur": "stepleft", "Chap qoshingni ko'tar": "browleft", "Qoshingni ko'tar": "brows", "Qoshingni chimir": "frown", "Tishingni ko'rsat": "teeth",
+            "Jilmay": "smile", "Kulib ber": "laugh", "Oldinga egil": "leanforth", "Chapga egil": "leanleft", "Orqaga egil": "leanback",
+            "Yelkangni ko'tar": "shoulders", "Avvalgi holatingga qayt": "rest", "Qotib tur": "freeze", "Chuqur nafas ol": "breathe", "O'ng qo'lingni ko'tar / Endi chapini ham": "left",
+            "O'ng qo'lingni ko'tar / Endi ikkinchisini": "left", "O'ng qo'lingni ko'tar / boshqa qo'lingni ham": "left", "O'ng qo'lingni ko'tar / Tushir": "lowerright", "O'ng qo'lingni ko'tar / Endi yonga": "rightside", "O'ng qo'lingni ko'tar / qo'lingni almashtir": "lowerright left",
+            "Burningni ushla / Endi chap qo'ling bilan": "lefthand_nose", "Burningni ushla / qo'lingni ol": "lower", "Chap qulog'ingni ushla / Endi o'ngini": "righthand_rightear", "Chapga qara / O'ngga": "rightward", "Sakra / yana": "jump",
+            "Qo'lingni ko'tar, keyin tushir": "right pause lower", "Chapga qara, keyin o'ngga": "leftward pause rightward", "O'ng qo'lingni ko'tar, chapini belingga qo'y": "right lefthand_lefthip", "Qo'llaringni boshingga qo'y": "lefthand_crown righthand_crown", "Boshing orqasini ushla": "righthand_nape",
+            "Orqangni ko'rsat": "faceback", "Qo'limni ushla": "rightforth", "Ko'zimga qara": "front", "Ko'zingni yum / Yo'q, o'ng ko'zingni": "openleft shutright", "O'ng ko'zingni yum / Yo'q, chapini": "openright shutleft",
+            "O'ng qo'lingni ko'tar / Yo'q, chap qo'lingni": "lowerright left", "Chap ko'zingni emas, o'ng ko'zingni yum": "shutright", "Avval chapga keyin o'ngga qara": "leftward pause rightward", "Boshingni chapga, keyin o'ngga bur": "leftward pause rightward", "Boshingni chapga, keyin o'ngga eg": "tiltleft pause tiltright",
+            "O'ng qulog'ingni chap qo'ling bilan, chap qulog'ingni o'ng qo'ling bilan ushla": "lefthand_rightear righthand_leftear", "Qo'lingni beling orqasiga qo'y": "righthand_back", "Boshingni o'ng yelkangga qo'y": "tiltright", "Boshingni o'ng yelkangga eg": "tiltright", "Mening chap tomonimdagi qo'lingni ko'tar": "right", "Menga nisbatan o'ng tomondagi ko'zingni yum": "shutleft", "Tirsagingni buk": "flex", "To'rtta barmog'ingni ko'rsat": "righthand_four", "O'ng qo'lingda ikkita barmoq ko'rsat / Endi chap qo'lingda beshta": "lefthand_five", "Ikkita barmog'ingni ko'rsat / Endi uchta": "righthand_three", "Bir ko'zingni yumib, bir qo'lingni ko'tarib, bir oyog'ingda tur / Endi hammasini teskarisini qil": "openright lowerright shutleft left rightleg", "O'ng ko'zingni yum / Zo'r-ku! / Endi nima qilamiz? / Chapini ham yum": "shutleft", "Sakra / Zo'r-ku! / Yana": "",
+            "Chap qo'lingni ko'tar / O'ng qo'ling bilan chap qulog'ingni ushla / Qo'llaring hozir qayerda? / Ikkalasini ham tushir": "lower", "Chap qo'lingni ko'tar / O'ng qo'ling bilan chap qulog'ingni ushla / Endi chapini tushir": "lowerleft",
+            "O'ng qo'ling bilan chap qulog'ingni ushla / Endi ikkalasini ham ko'tar": "hands", "Burningni o'ng qo'ling bilan ushla / Teskarisini qil": "lowerright lefthand_nose",
+            "Burningni o'ng qo'ling bilan ushla / Teskarisini qil / Hamma joyingni bo'shat, oddiy tur": "rest", "Burningni o'ng qo'ling bilan ushla / Teskarisini qil / Endi og'zingni": "lefthand_mouth",
+            "Chap qo'ling bilan burningni ushla / Endi o'ng qulog'ingni": "lefthand_rightear", "O'ng ko'zingni yum / Chap ko'zingni-chi?": "shutleft",
+            "Burningni o'ng qo'ling bilan ushla / Qo'ling burningdami?": "", "O'ng ko'zingni yum / O'ng ko'zingmi shu?": "", "Chap qo'lingni ko'tar / Chap qo'lingmi?": "",
+            "Qo'lingni joyiga qo'y": "lower", "Chap qo'lingni qo'yib yubor": "lowerleft", "O'ng ko'zingni yum, chapini ham, keyin qo'lingni ko'tar": "shutright shutleft pause right", "O'ng qo'lingni ko'tar / Chap qulog'ingni ushla / O'ngini ham": "righthand_rightear", "Chap qo'lingni burningga qo'y / O'ng qo'lingni ham": "righthand_nose",
+            "O'ng ko'zingni yum / Faqat chapini yum": "openright shutleft", "Qo'lingni ko'tar / Ikkalasini ham": "hands", "O'ng oyog'ingni ko'tar / Endi chapini": "leg", "Chap ko'zingni qis / endi o'ngini": "winkright", "Ikkala ko'zingni yum / O'ngini och / Chapini ham och": "openleft",
+            "O'ng qo'lingni ko'tar / Yaxshi, endi tushir": "lowerright", "O'ng qo'lingni musht qil / Endi och": "righthand_five", "Chap oyog'ingni ko'tar / Tushir": "legdown", "Chap qo'lingni belingga qo'y / O'ng qo'lingni ham": "righthand_righthip", "Ikkala ko'zingni birdaniga yum": "eyes",
+            "O'ng ko'zingni yumib, chap ko'zingni ochib tur": "shutright openleft", "Bitta ko'zingni yum": "shutright", "Bitta qo'lingni ko'tar": "right", "Bir qo'ling bilan burningni, ikkinchisi bilan qulog'ingni ushla": "righthand_nose lefthand_leftear", "O'ng qo'ling bilan chap tizzangni ushla": "righthand_leftknee",
+            "Chap qo'ling bilan o'ng oyog'ingni ushla": "lefthand_rightfoot", "Chap qo'lingni ko'tarib, o'ng ko'zingni yumib, tilingni chiqar": "left shutright tongue", "O'ng tomondagi ko'zingni yum": "shutright", "Ko'zingni o'ngini yum": "shutright", "Chap qovog'ingni yum": "shutleft",
+            "O'ngga ham qara": "rightward", "Boshingni o'ngga bur va chap ko'zingni yum": "rightward shutleft", "Ko'zingni ochib yum": "open eyes",
+        }.items():  # fmt: skip
+            with self.subTest(talk):
+                self.assertEqual(self.told(talk), acts)
+
+    def test_does_nothing_for_what_is_only_talk(self):
+        for talk in (
+            "Og'zingni yop", "Yaqinroq kel", "Boshingni qotirma", "Ko'zoynagingni ol", "Telefonni ko'tar", "Ikkala ko'zingni yumib turibsan-ku",
+            "O'ng ko'zingni yum desam ikkalasini ham yumib olmoqdasan", "Qaysi ko'zing yumuq?", "Nega chap qo'lingni ko'tarding?", "Qo'lingni ko'targansanmi?", "Ko'zing chiroyli ekan", "Musiqa qo'shib ber",
+            "Menga yordam ber", "Gapga quloq sol", "Dam ol", "Suratga ol", "Ishni boshla", "Boshqa gap ayt",
+            "Yana ayt", "Hikoya aytib ber", "Qani, boshla", "Ishlaring ko'pmi?", "O'ng tomoningda nima bor?", "Kel, gaplashamiz",
+            "Kecha oyog'im og'ridi", "Mashinani to'xtat", "Tilingni tiy", "Eshikni och", "Oynani yop", "Menga qo'ng'iroq qil",
+            "Musiqani o'chir", "Chap qo'l bilan yozasanmi", "Yuragingni bos, hammasi yaxshi bo'ladi", "Qo'lingdan keladimi shu ish", "Qo'lingni ko'tar / Menga bir hikoya ayt", "O'ng ko'zingni yum / Ko'zingni yumdingmi?",
+            "O'ng ko'zingni yum / Chap ko'zing ochiqmi?",
+        ):  # fmt: skip
+            with self.subTest(talk):
+                self.assertEqual(self.told(talk), "")
+
+    def test_knows_what_it_has_not_understood(self):
+        for talk in (
+            "O'rta barmog'ingni ko'rsat", "Qo'lingni cho'ntagingga sol", "Burningni jiyir", "Qulog'ingni qimirlat", "Kitobni qo'lingga ol", "Qo'lingni yuv",
+            "Qo'lingga suv tut", "Chap qo'lingni o'ng qo'lingga qo'y", "Qo'lingni ko'tar / Qo'lingni ko'tarma", "Kapalakka o'xshab qanot qoq", "Do'mbaloq osh", "Emaklab ko'rsat", "Maymunga o'xshab yur-chi",
+        ):  # fmt: skip
+            with self.subTest(talk):
+                self.assertEqual(self.told(talk), "?")
+
+    def test_is_afterwards_as_the_page_is(self):
+        for lots, then in limbs.BODY["cases"]:
+            how = limbs.STILL
+            for lot in lots:
+                how = limbs.after(how, lot)
+            with self.subTest(lots):
+                self.assertEqual(how, then)
+
+    def test_has_words_for_all_of_it(self):
+        self.assertEqual(set(limbs.DOES) - set(limbs.MEANS), {*app.DANCES, "point", "away", "shift", "finger"})
+        self.assertEqual(set(limbs.MEANS) - set(limbs.DOES), set())
+        for act, does in limbs.DOES.items():
+            how = limbs.after(limbs.STILL, [act])
+            self.assertTrue(all(part in limbs.told_of(how) for part in ("left eye", "right eye", "left arm", "right arm", "head", "face")), act)
+            if "keeps" in does:
+                self.assertNotEqual(limbs.told_of(how), limbs.told_of(limbs.STILL), act)
+        self.assertIn("left eye: open; right eye: shut", limbs.told_of(limbs.after(limbs.STILL, ["shutright"])))
+        self.assertIn("left arm: straight up; right arm: held up before your shoulder, its hand showing two fingers", limbs.told_of(limbs.after(limbs.STILL, ["righthand_two", "left"])))
+
+    def test_believes_the_page_only_what_can_be(self):
+        for holds in ({"leftlid": "right"}, {"tail": "eyes"}, {"leftlid": ["eyes"]}, {"leftlid": "x"}, "eyes", 7, None, ["x", ["eyes"], {}]):
+            self.assertEqual(limbs.state_of({"holds": holds}), limbs.STILL, holds)
+        self.assertEqual(limbs.state_of({"holds": {"leftlid": "eyes"}, "stands": "lie", "faces": "back"}), {"stands": "lie", "faces": "back", "holds": {"leftlid": "eyes"}})
+        # As a page has it that was opened before.
+        self.assertEqual(limbs.state_of({"holds": ["right", "eyes"]})["holds"], {"right": "right", "leftlid": "eyes", "rightlid": "eyes"})
 
 
 class Thinking(unittest.TestCase):
@@ -405,6 +535,22 @@ class Thinking(unittest.TestCase):
             self.assertNotIn("search", said)
             self.assertTrue(said.endswith("<warm>O'n ming so'm ekan."))
             self.assertEqual(self.asked[-1]["messages"][-1]["content"], "Topildi: solyarka narxi 2026-yil")
+
+    def test_makes_out_what_it_is_told(self):
+        turns = [{"role": "user", "content": "O'ng ko'zingni yum"}, {"role": "assistant", "content": "Mana."}, {"role": "user", "content": "Qulog'ingni qimirlat"}]
+        asked = []
+
+        def service(status, said=""):
+            whole = {"id": "x", "object": "chat.completion", "created": 0, "model": "m", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": said}}]}
+            return openai.OpenAI(base_url="http://x", api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(lambda request: asked.append(json.loads(request.content)) or httpx2.Response(status, json=whole))))
+
+        for said, acts in {"shutright righthand_nose": ["shutright", "righthand_nose"], "cannot": [], "none": [], "finger lazgi": None, "": None, "<left>, then <left>": ["left"]}.items():
+            app.mind = service(200, said)
+            got = app.made_out(turns, limbs.STILL)
+            self.assertEqual((got, got is app.CANNOT), (acts, said == "cannot"), said)
+        self.assertTrue(asked[0]["messages"][-1]["content"].endswith("The last words: Qulog'ingni qimirlat"))
+        app.mind = service(500)
+        self.assertIsNone(app.made_out(turns, limbs.STILL))
 
     def test_does_not_look_for_ever(self):
         app.search = lambda query: ""

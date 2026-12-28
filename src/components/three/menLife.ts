@@ -498,6 +498,9 @@ export interface Watcher {
   poke?: THREE.Ray | null
   /** How far it shuts its left eye and its right one because it wants to. */
   lids?: readonly [number, number] | null
+  /** What its face does because it was told to, on top of what goes with its words; and whether the face it makes is one it was told to make. */
+  mien?: Partial<Mien> | null
+  told?: boolean
   /** How the head is held for what the rest of it does: bent, turned and tilted, and how far it slides aside on the neck. */
   bow?: readonly [number, number, number, number]
 }
@@ -591,6 +594,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   const eyes = { x: 0, y: AHEAD }
   const head = { x: 0, y: 0, roll: 0 }
   const lift = { value: 0, to: 0, in: 4 }
+  const extra = Object.fromEntries(MIEN.map((name) => [name, 0])) as Mien
   /** Something is about to get into its eye: how far that is and was, how far the lids are down for it, how much it shies away, and to which side. */
   const flinch = { far: Infinity, for: 0, shut: 0, much: 0, side: 0 }
   /** How far each eye is shut because it wants it to be. */
@@ -679,9 +683,12 @@ export async function createLife(figure: Figure): Promise<Life> {
     const wears = MIEN.map((name) => Math.round(manner.face[name] * 150)).join()
     moving ||= wears !== worn
     worn = wears
+    mute = said ? 0 : mute + dt
     return { manner, moving }
   }
   let spoke = false
+  /** For how long nothing has been said: nobody talks with their tongue out, and it is out again when they have. */
+  let mute = Infinity
 
   /** How far the line passes from the nearer eye, of those that can be seen along it. */
   const passes = ({ origin, direction }: THREE.Ray) => {
@@ -719,7 +726,7 @@ export async function createLife(figure: Figure): Promise<Life> {
   /** The lids go with an eye that looks up or down, as far as they are open. */
   const lidded = (open: number) => ({ up: Math.max(0, (eyes.y - LEVEL) / 0.36) * open, down: Math.max(0, (LEVEL - eyes.y) / 0.5) * open })
 
-  const live = (delta: number, { at, face, poke, bow = [0, 0, 0, 0], lids: wants }: Watcher): boolean => {
+  const live = (delta: number, { at, face, poke, bow = [0, 0, 0, 0], lids: wants, mien: does, told }: Watcher): boolean => {
     const dt = finite(Math.min(Math.max(delta, 0), 0.25), 0)
     clock += dt
 
@@ -729,7 +736,7 @@ export async function createLife(figure: Figure): Promise<Life> {
     // The face goes over into the next one, the quicker the farther it has to go.
     let changed = moving || spoke
     spoke = moving
-    const [share, room] = talks ? TALKING[face] : [1, 1]
+    const [share, room] = talks && !(told && mute > 0.7) ? TALKING[face] : [1, 1]
     for (const name of FACES) {
       const to = face === 'calm' ? (name === 'calm' ? 1 : 0) : name === face ? share : name === 'calm' ? 1 - share : 0
       if (much[name] === to) continue
@@ -782,7 +789,7 @@ export async function createLife(figure: Figure): Promise<Life> {
       shut = t < 0.075 ? ease(t / 0.075) : t < 0.11 ? 1 : t < 0.29 ? 1 - ease((t - 0.11) / 0.18) : 0
       if (t >= 0.29) Object.assign(blink, { at: -1, since: 0, in: Math.random() < 0.12 ? 0.12 : between(2, 6.5) })
     }
-    const mine = Object.fromEntries(MIEN.map((name) => [name, canSay ? finite(manner.face[name]) * room : 0])) as Mien
+    const mine = Object.fromEntries(MIEN.map((name) => [name, canSay ? finite(manner.face[name]) * room + (extra[name] += ((does?.[name] ?? 0) - extra[name]) * (1 - Math.exp(-dt * 9))) : 0])) as Mien
     shut = Math.max(shut, flinch.shut) * held.shut * (1 - 0.15 * mine.squint)
     // Lids that are shut are not wide open.
     mine.stare *= 1 - shut
@@ -800,6 +807,14 @@ export async function createLife(figure: Figure): Promise<Life> {
       shuts[side] = Math.abs(to - is) < 0.002 ? to : is + (to - is) * (1 - Math.exp(-dt * (to > is ? 16 : 11)))
       return Math.max(shut, shuts[side]! * held.shut)
     }) as [number, number]
+    // One eye alone is shut with the cheek under it, and the other brow goes up.
+    const [only, sole] = [shuts[0] * (1 - shuts[1]), shuts[1] * (1 - shuts[0])]
+    if (canSay && only + sole > 0) {
+      mine.smileL += 0.3 * only
+      mine.smileR += 0.3 * sole
+      mine.browR += 0.3 * only
+      mine.browL += 0.3 * sole
+    }
     const half = (one: number) => 4 * one * (1 - one)
     const weights = { eyeBlink_L: left, eyeBlink_R: right, eyeHalf_L: half(left), eyeHalf_R: half(right), ...lidded(1 - Math.max(left, right)), brows: lift.value * (1 - flinch.much), wince: flinch.much, ...much, ...lips, ...mine }
     shape(weights)

@@ -23,8 +23,8 @@ async function withServer(page: Page, answer: (asked: Asked) => object[] | numbe
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     // Whether it can move depends on what draws it here: tests/unit/voice.test.ts has those two.
-    const { moves, stands, faces, holds, obeys, doing, looks, was, ...body } = route.request().postDataJSON() as Asked & { moves: boolean; stands: string; faces: string; holds: string[]; obeys: boolean; doing: string | null; looks: Record<string, string>; was: Record<string, string> }
-    expect([typeof moves, stands, faces, holds, obeys]).toEqual(['boolean', 'stand', 'front', [], false])
+    const { moves, stands, faces, holds, obeys, doing, looks, was, ...body } = route.request().postDataJSON() as Asked & { moves: boolean; stands: string; faces: string; holds: Record<string, string>; obeys: boolean; doing: string | null; looks: Record<string, string>; was: Record<string, string> }
+    expect([typeof moves, stands, faces, holds, obeys]).toEqual(['boolean', 'stand', 'front', {}, false])
     // It knows what it wears, and that nobody has changed it.
     expect(looks).toMatchObject({ clothes: 'jumper', headwear: 'none' })
     expect([was, doing === null || typeof doing === 'string']).toEqual([looks, true])

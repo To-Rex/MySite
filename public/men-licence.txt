@@ -52,8 +52,21 @@ The dance of today is from the motion annotations of AIST++ by Google LLC (https
 under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): 32 beats of the sequence gLH_sFM_cAll_d17_mLH4_ch12. Changed:
 only how its joints turn was taken, smoothed and put on other bones. No film and no music of it is used.
 
-The tune of the Andijon polka is by Orif garmon (Orifjon Toshmatov) of Andijon. The tune of the lazgi is a folk tune of Khorezm.
-Both were set anew for this page and are played by its own instruments, made in code; no recording is used.
+The Andijon polka and the lazgi are danced to recordings of people who play them, both under CC BY 3.0
+(https://creativecommons.org/licenses/by/3.0/), as YouTube's "Creative Commons Attribution license (reuse allowed)" is:
+
+- the polka: played by teachers of the children's music and art school No. 3 in Andijon, from the film
+  https://www.youtube.com/watch?v=3oWgnahyk-Y of the channel "Andijon 3-sonli bolalar musiqa va san'at maktabi", 2023.
+  The tune is by Orif garmon (Orifjon Toshmatov) of Andijon.
+- the lazgi: a folk tune of Khorezm, played on the surnay by Lochin and on the doira, from the film
+  https://www.youtube.com/watch?v=NGXwDID0NEI of the channel "SANAT SHUKURULLAEV".
+
+Changed: a part was taken out of each, made mono and equally loud, and faded out at its end.
+
+How they are danced was read off films of dancers, under the same licence: the polka from
+https://www.youtube.com/watch?v=b5q7P7Xekj8 (of the same school), the lazgi from the film of the lazgi above and from
+https://www.youtube.com/watch?v=qOcnAXgcg4I ("OZOD SOBIROV - LAZGI BU", channel "Ozod Sobirov Hakimiy"). Changed: only how
+joints turn was taken, smoothed, put on other bones and in another order; no picture of them is used.
 
 ------------------------------------------------------------------------------
 

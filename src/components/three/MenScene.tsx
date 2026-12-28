@@ -91,7 +91,7 @@ function framesFor({ width, height }: Size, { up, down, sheet }: Room): Frames {
       return { distance: seen / SEEN, level: (top + down) / 2 + (seen * SAYS) / height / 2 }
     }
     // As much is seen over the head as a hat needs, but for the highest, for which one steps back.
-    return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / HATTED_UP), level: 0 }, talk: { distance: 98, level: -14 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, dance: { distance: 345, level: WAIST + 16 }, far: { distance: 1000, level: WAIST }, high: under(REACH, -76), all: under(up, -172), broad: under(up, -100, 196), spread: under(REACH, -172, 196), ...onFloor(under) } }
+    return { lift: 0, views: { near: { distance: DISTANCE * Math.max(1, up / HATTED_UP), level: 0 }, talk: { distance: 98, level: -14 }, waist: { distance: 175, level: -38 }, whole: { distance: 300, level: WAIST }, dance: { distance: 355, level: WAIST + 22 }, far: { distance: 1000, level: WAIST }, high: under(REACH, -76), all: under(up, -172), broad: under(up, -100, 196), spread: under(REACH, -172, 196), ...onFloor(under) } }
   }
   const free = height - TOP - sheet
   // Pixels to a centimetre: the shoulders as wide as the window, or less where the chin would come under the sheet.
@@ -106,10 +106,10 @@ function framesFor({ width, height }: Size, { up, down, sheet }: Room): Frames {
   }
   const whole = to(166)
   // With its arms stretched out, or over its head, and its feet over the buttons there.
-  const wide = Math.max(184 / width, 218 / Math.max(100, free - 58)) * height
+  const wide = Math.max(184 / width, 226 / Math.max(100, free - 58)) * height
   // And with its hands before it, and its face under what it says.
   const talk = Math.max(50, 60 * (Math.max(100, free - SAYS) / width) - up)
-  return { lift: height / 2 - TOP - over - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, talk: to(talk, SAYS), waist: to(98), whole, dance: { distance: wide / SEEN, level: 52 - (height / 2 - TOP) * (wide / height) + (height / 2 - TOP - over - up * near) * (wide / height) }, far: { ...whole, distance: 1000 }, high: to(98, SAYS, REACH), all: to(180, SAYS), broad: to(100, SAYS, up, 184), spread: to(180, SAYS, REACH, 184), ...onFloor((top, down, across) => to(-down, SAYS, top, across)) } }
+  return { lift: height / 2 - TOP - over - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, talk: to(talk, SAYS), waist: to(98), whole, dance: { distance: wide / SEEN, level: 60 - (height / 2 - TOP) * (wide / height) + (height / 2 - TOP - over - up * near) * (wide / height) }, far: { ...whole, distance: 1000 }, high: to(98, SAYS, REACH), all: to(180, SAYS), broad: to(100, SAYS, up, 184), spread: to(180, SAYS, REACH, 184), ...onFloor((top, down, across) => to(-down, SAYS, top, across)) } }
 }
 
 /** On the floor it is seen from so high up, as a part of the way from upright to straight down; and so much of it. */
@@ -180,20 +180,20 @@ const ON_SCREEN = new THREE.Vector2()
 const POKE = new THREE.Raycaster()
 
 /** What is done with all of it. */
-const WHOLE: ReadonlySet<Act> = new Set<Act>(['turn', 'sit', 'stand', 'faceleft', 'faceright', 'faceback', 'front', 'bow', 'bend', 'squat', 'jump', 'leg', 'rightleg', 'walk', 'run', 'back'])
+const WHOLE = /^(?:turn|sit|stand|face(?:left|right|back)|front|bow|bend|squat|jump|walk|run|back|leg|rightleg|legback.*|legdown|kick.*|aside.*|step.*|tiptoe|astride|lean.*|breathe|.*hand_\w*(?:knee|foot))$/
 /** And with arms that need more room than words do. */
-const HIGH: ReadonlySet<Act> = new Set<Act>(['right', 'left', 'hands', 'rightforth', 'leftforth', 'forth', 'hips', 'behind', 'flex', 'salute'])
+const HIGH = /^(?:right|left|hands|rightforth|leftforth|forth|hips|behind|flex|salute|.*hand_\w*(?:hip|back|crown|nape))$/
 const BENEATH: ReadonlySet<string> = new Set<Under>(['high', 'all', 'broad', 'spread', 'floor', 'kneel', 'lie'])
-const BROAD: ReadonlySet<Act> = new Set<Act>(['wide', 'rightside', 'leftside'])
+const BROAD = /^(?:wide|rightside|leftside)$/
 /** From where that is seen best, if it asks for more than a talk does. */
 function showing(talks: boolean): Place | Under | null {
   const { act, stands, faces, holds } = doingNow()
   if (act && isDance(act)) return 'dance'
-  const all = act ? [act, ...holds] : holds
-  const [broad, high] = [BROAD, HIGH].map((those) => all.some((one) => those.has(one)))
+  const all = [...(act ? [act] : []), ...Object.values(holds)]
+  const [broad, high] = [BROAD, HIGH].map((those) => all.some((one) => those.test(one)))
   if (stands === 'lie') return stands
   if (stands === 'floor' || stands === 'kneel') return broad ? 'spread' : !high ? stands : stands === 'floor' ? 'kneel' : 'all'
-  if (all.some((one) => WHOLE.has(one)) || (faces !== 'front' && !talks)) return broad || high ? 'spread' : talks ? 'all' : 'whole'
+  if (all.some((one) => WHOLE.test(one)) || (faces !== 'front' && !talks)) return broad || high ? 'spread' : talks ? 'all' : 'whole'
   if (broad) return 'broad'
   if (high) return 'high'
   return talks || (act && act !== 'shift') ? 'talk' : null
@@ -441,7 +441,7 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
       // A pointer or a finger that gets near its eyes might get into them.
       const by = finger.current ?? (pointer.active && pointer.inside && !pointer.isTouch ? pointer : null)
       if (by) POKE.setFromCamera(ON_SCREEN.set(by.nx, by.ny), camera)
-      if (life.live(delta, { at: last.at, face: does && menFace() === 'calm' ? does.face() : menFace(), poke: by && !seen && STAND.still ? POKE.ray : null, bow: does?.head(), lids: does?.lids() })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
+      if (life.live(delta, { at: last.at, face: does && menFace() === 'calm' ? does.face() : menFace(), poke: by && !seen && STAND.still ? POKE.ray : null, bow: does?.head(), lids: does?.lids(), mien: does?.mien(), told: does !== null && menFace() === 'calm' })) SHADOWS.due = Math.max(SHADOWS.due, lamps.length)
     }
     touch.current?.acts(does?.limbs() ?? null)
     if (touch.current?.live(delta, waits)) SHADOWS.due = waits ? ALL : Math.max(SHADOWS.due, lamps.length)

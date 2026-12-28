@@ -164,18 +164,20 @@ describe('sound', () => {
 
   it('keeps the drum of /men free of every package too, and out of the page until it is danced to', () => {
     const SOUND = join(SRC, 'features/sound')
-    const { files, packages } = closure(join(SOUND, 'doira.worker.ts'))
+    const { files, packages } = closure(join(SOUND, 'today.worker.ts'))
     expect([...packages]).toEqual([])
-    expect([...files.keys()].map((file) => relative(SRC, file)).sort()).toEqual(['features/sound/doira.ts', 'features/sound/doira.worker.ts', 'features/sound/dsp.ts'])
+    expect([...files.keys()].map((file) => relative(SRC, file)).sort()).toEqual(['features/sound/dsp.ts', 'features/sound/today.ts', 'features/sound/today.worker.ts'])
     expect(closure(join(SRC, 'app/MenApp.tsx')).files.has(join(SOUND, 'drummer.ts'))).toBe(false)
     expect(closure(join(THREE_DIR, 'MenScene.tsx')).files.has(join(THREE_DIR, 'menActs.ts'))).toBe(false)
   })
 
-  it('ships no audio files: every sound on the site is written in code', () => {
+  it('ships no audio files but the two tunes of /men that people played, and says whose they are', () => {
     const audio = /\.(mp3|wav|ogg|m4a|aac|flac|webm|opus)$/i
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]))
-    expect([...walk(SRC), ...walk(join(ROOT, 'public'))].filter((file) => audio.test(file))).toEqual([])
+    expect([...walk(SRC), ...walk(join(ROOT, 'public'))].filter((file) => audio.test(file)).map((file) => relative(SRC, file)).sort()).toEqual(['assets/men/dance/lazgi.mp3', 'assets/men/dance/polka.mp3'])
+    const licence = readFileSync(join(ROOT, 'public/men-licence.txt'), 'utf8')
+    for (const film of ['3oWgnahyk-Y', 'NGXwDID0NEI']) expect(licence).toContain(film)
   })
 })
 
