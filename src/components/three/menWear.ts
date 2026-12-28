@@ -50,8 +50,8 @@ const OUTER: Partial<Record<MenChoice['clothes'], Stuff['weave'][]>> = {
 /** What hangs over both legs at once. */
 const SKIRTS: Partial<Record<string, Stuff['weave'][]>> = { coat: ['felt'], chapan: ['bekasab', 'velvet'] }
 
-/** The floor is where the soles are: some are thicker than others. */
-export const GROUND = { y: -162.1 }
+/** The floor is where the soles are: some are thicker than others. And whether anybody stands on it: until the first outfit is there, there is a bust. */
+export const GROUND = { y: -162.1, stands: false }
 
 /** No hair reaches lower. */
 const CHEST = -46
@@ -288,6 +288,7 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
       sleeved()
       COLLAR.collar.value = next.collared ? 1 : 0
       GROUND.y = next.floor
+      GROUND.stands = true
       cover(next.neck)
       changed()
     } catch (error) {
@@ -301,6 +302,7 @@ export function keepDressed(figure: Figure, { anisotropy, small, compile, cover 
   const stop = onMenChoice(() => void dress())
   return () => {
     gone = true
+    GROUND.stands = false
     stop()
     setMenWaiting('clothes', false)
     setMenWaiting('arms', false)

@@ -104,6 +104,17 @@ const dances = import.meta.glob<string>('../assets/men/dance/*', { eager: true, 
 export const menDanceFile = (dance: Dance) => later(dances[`../assets/men/dance/${dance}.bin.gz`]!)
 export const menTuneFile = (dance: Dance) => later(dances[`../assets/men/dance/${dance}.mp3`]!)
 
+/** Sends for both as soon as somebody asks for that dance, while what dances it is still on its way itself. */
+export function menDanceAhead(dance: Dance) {
+  for (const kind of ['bin.gz', 'mp3']) {
+    const url = dances[`../assets/men/dance/${dance}.${kind}`]
+    if (!url || sent.has(url)) continue
+    const file = send(url)
+    file.catch(() => {})
+    sent.set(url, file)
+  }
+}
+
 /** Sends for the outfit, and for what moves the face, while the portrait is still on its way: it is not shown without them. */
 export function menAhead(clothes: MenChoice['clothes'] | null, face: boolean) {
   for (const url of [clothes && wearUrl(`${clothes}.bin.gz`), face && facesUrl]) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FACINGS, PARTS, SIDES, gestureOf, isDance, setDoing, type Act, type Dance, type Part, type Posture, type Side } from '@/lib/acts'
-import { menChoice, type Face, type MenChoice } from '@/lib/men'
+import { menChoice, menSettled, type Face, type MenChoice } from '@/lib/men'
 import type { Mien } from '@/lib/mien'
 import { finite } from '@/lib/scroll'
 import { hearsNow, saidNow, voiceNow } from '@/lib/voice'
@@ -268,8 +268,9 @@ export function createActs(scene: THREE.Scene, figure: THREE.Object3D): Acts {
     if (isDance(act)) {
       const mine = (doing = { act, t: 0, long: Infinity, soon: STEPS[act].soon, pose: () => ({}), face: (t: number): Face => (t % 9 < 5.5 ? 'broad' : 'smile'), music: null as Playing | null })
       setDoing({ act })
-      void Promise.all([play(act), danceToo(act)])
-        .then(([music]) => {
+      // Not before there are legs to dance with.
+      void play(act, Promise.all([danceToo(act), menSettled()]))
+        .then((music) => {
           if (doing !== mine) return music.stop()
           mine.music = music
           // A muscle is a little late, and a dancer is not.

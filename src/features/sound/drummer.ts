@@ -76,13 +76,18 @@ export interface Playing {
   stop: () => void
 }
 
-/** Plays a dance for the person of `/men`. A browser that lets no sound out has it danced by the clock on the wall. */
-export async function play(dance: Dance): Promise<Playing> {
+/** Plays a dance for the person of `/men`, once whoever dances it is `ready`. A browser that lets no sound out has it danced by the clock on the wall. */
+export async function play(dance: Dance, ready: Promise<unknown>): Promise<Playing> {
   const context = takeSound()
-  const { buffer, first } = await soundOf(context, dance).catch(() => {
+  const comes = soundOf(context, dance).catch(() => {
     sounds.delete(dance)
     return { buffer: context.createBuffer(1, 1, RATE), first: 0 }
   })
+  await ready.catch((error: unknown) => {
+    void context.close()
+    throw error
+  })
+  const { buffer, first } = await comes
   const gain = new GainNode(context, { gain: 0.8 })
   const source = new AudioBufferSourceNode(context, { buffer })
   source.connect(gain).connect(context.destination)

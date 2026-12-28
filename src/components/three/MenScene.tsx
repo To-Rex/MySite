@@ -6,7 +6,7 @@ import { gpuClass, type DeviceTier } from '@/hooks/useDeviceTier'
 import { doingNow, isDance, onAsked, type Act } from '@/lib/acts'
 import { finite } from '@/lib/scroll'
 import { dressedFirst, keptLook, onSitting } from '@/lib/look'
-import { menSpeechFile } from '@/lib/menFiles'
+import { menDanceAhead, menSpeechFile } from '@/lib/menFiles'
 import { CHOICES, chooseMen, menBase, menChoice, menFace, menSettled, onMenChoice, onMenSheet, type MenChoice } from '@/lib/men'
 import { pointer } from '@/lib/pointer'
 import { canTalk, onVoice, readyToTalk, voiceNow } from '@/lib/voice'
@@ -366,7 +366,10 @@ function Person({ tier, sparse, posed, shown, onReady, onHold }: { sparse: boole
           coming = undefined
         },
       ))
-    onAsked((all: readonly Act[]) => void learn().then(() => acts.current?.ask(all)))
+    onAsked((all: readonly Act[]) => {
+      if (!acts.current) all.filter(isDance).forEach(menDanceAhead)
+      void learn().then(() => acts.current?.ask(all))
+    })
     const soon = window.setTimeout(learn, 12_000)
     const deaf = onVoice(() => void (voiceNow().state !== 'off' && learn()))
     return () => {
@@ -631,8 +634,8 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
     const delta = finite(Math.min(raw, 0.25), 0)
     const stood = steps.current
     const { stands } = doingNow()
-    // Where it does nothing there is nothing to step back for.
-    const shows = posed ? null : showing(voiceNow().state !== 'off')
+    // Where it does nothing there is nothing to step back for, nor while there is only a bust of it.
+    const shows = posed || !GROUND.stands ? null : showing(voiceNow().state !== 'off')
     // Back again only a moment after, for one thing often follows another.
     stood.since = shows === stood.for ? 0 : stood.since + delta
     if (shows && (!stood.for || shows !== 'talk') ? shows !== stood.for : stood.since > 1) {

@@ -11,7 +11,7 @@ import type { WearFile } from '@/components/three/menWear'
 import { dictionaries } from '@/i18n/context'
 import { I18nProvider } from '@/i18n/I18nProvider'
 import { CHOICES, CLOTHS, DOTS, DYES, KINDS, onMenDeed, setMenTouched, toneOf } from '@/lib/men'
-import { WEIGHT } from '@/lib/menFiles'
+import { WEIGHT, menDanceAhead, menDanceFile, menTuneFile } from '@/lib/menFiles'
 import { Men } from '@/sections/Men'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 
@@ -167,6 +167,22 @@ describe('the file the portrait is read from', () => {
     }
     // And says at its beginning that it has them.
     if (picture.startsWith('VP8X', 12)) expect(picture.charCodeAt(20) & 0b1100).toBe(0)
+  })
+})
+
+describe('what a dance needs', () => {
+  it('is sent for as soon as it is asked for, and once', async () => {
+    const asked = vi.fn(async () => new Response('x'))
+    vi.stubGlobal('fetch', asked)
+    menDanceAhead('polka')
+    menDanceAhead('polka')
+    await Promise.all([menDanceFile('polka'), menTuneFile('polka')])
+    expect(asked).toHaveBeenCalledTimes(2)
+    // The tune of that one is made here.
+    menDanceAhead('modern')
+    await menDanceFile('modern')
+    expect(asked).toHaveBeenCalledTimes(3)
+    vi.unstubAllGlobals()
   })
 })
 
