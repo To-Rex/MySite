@@ -61,7 +61,7 @@ def enough(made: int, length: float, pace: float, time=0.0) -> bool:
     The machine is a share of a bigger one, and now and then for minutes half as fast as it was.
     """
     frame = FRAME / RATE
-    return max(time, 0) + made * frame >= (length - made) * (1.2 * pace - frame) + 0.3
+    return max(time, 0) + made * frame >= (length - made) * (1.1 * pace - frame) + 0.3
 
 
 def off(sound: np.ndarray) -> float:
@@ -114,6 +114,9 @@ class Speech:
         said = np.concatenate([np.full((1, tts.ldim), np.nan, np.float32), self.before])[None]
         _, _, state = tts._main(said[:, :-1], written, tts.voice_state(VOICE))
         listens = max(LISTENS, (time / self.pace - READING) / FRAME_TAKES)
+        if time < np.inf and self.pace * COSTS[TAKES] > FRAME / RATE:
+            # Three ways would be made more slowly than one is heard, and use up what is in hand.
+            listens = min(listens, 2 * LISTENS)
         takes = [Take(tts, seed * TAKES + i) for i in range(TAKES if 2 * LISTENS < listens < np.inf else AT_ONCE)]
         state = [np.repeat(s, len(takes), 0) if s.ndim > 1 else s for s in state]
         last = np.repeat(said[:, -1:], len(takes), 0)
