@@ -89,8 +89,8 @@ class Speech:
 
     def stream(self, text: str, role: str = "assistant", manner: str = "warm", seed: int = 0, time=0.0, longest: float = np.inf):
         """
-        The sound of a text as it is made. `time` is how many seconds there are until it has to be heard: the more, the
-        better it is chosen, and with no end to them all of it is listened to first. More than `longest` samples are babble.
+        The sound of a text as it is made. `time` is how many seconds there are until it has to be heard: with some to
+        spare it is chosen better, and with no end to them all of it is listened to first. More than `longest` samples are babble.
         """
         for i, piece in enumerate(split_text(self.tts.prepared(text))):
             if i:
@@ -113,11 +113,10 @@ class Speech:
         # What was said before it, after a sign that there it begins; from the last frame the next is made.
         said = np.concatenate([np.full((1, tts.ldim), np.nan, np.float32), self.before])[None]
         _, _, state = tts._main(said[:, :-1], written, tts.voice_state(VOICE))
-        listens = max(LISTENS, (time / self.pace - READING) / FRAME_TAKES)
-        if time < np.inf and self.pace * COSTS[TAKES] > FRAME / RATE:
-            # Three ways would be made more slowly than one is heard, and use up what is in hand.
-            listens = min(listens, 2 * LISTENS)
-        takes = [Take(tts, seed * TAKES + i) for i in range(TAKES if 2 * LISTENS < listens < np.inf else AT_ONCE)]
+        # With time to spare there are more ways, listened to for longer; but never up to the last moment, for the machine stumbles.
+        spare = time / self.pace > 1.5 * (READING + 2 * LISTENS * FRAME_TAKES)
+        listens = np.inf if time == np.inf else 2 * LISTENS if spare else LISTENS
+        takes = [Take(tts, seed * TAKES + i) for i in range(TAKES if listens == 2 * LISTENS else AT_ONCE)]
         state = [np.repeat(s, len(takes), 0) if s.ndim > 1 else s for s in state]
         last = np.repeat(said[:, -1:], len(takes), 0)
         pieces = len(tts.tokens(text, "", prepared=True))
