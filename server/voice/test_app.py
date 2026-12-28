@@ -707,6 +707,21 @@ class Choosing(unittest.TestCase):
         self.assertAlmostEqual(asked[1], 3, delta=0.3)
 
 
+class InHand(unittest.TestCase):
+    def test_begins_at_once_where_the_machine_is_quick_and_later_where_it_is_slow(self):
+        def begins(pace, time=0.0, length=75):
+            return next(made for made in range(speech.LISTENS, length + 1) if speech.enough(made, length, pace, time))
+
+        self.assertEqual(begins(0.05), speech.LISTENS)
+        for pace in (0.08, 0.1, 0.13):
+            made = begins(pace)
+            self.assertGreater(made, speech.LISTENS)
+            # What is in hand is never used up before the next frame is there.
+            self.assertTrue(all(made * 0.08 + i * 0.08 >= i * pace for i in range(75 - made)))
+        # While the sentence before it is still to be heard, there is nothing to wait for.
+        self.assertEqual(begins(0.1, time=4), speech.LISTENS)
+
+
 class Counting(unittest.TestCase):
     def test_an_hour(self):
         now = [3600.0 * 9]

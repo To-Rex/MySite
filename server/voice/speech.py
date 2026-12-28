@@ -12,6 +12,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from math import log2
 from pathlib import Path
+from time import monotonic
 
 import numpy as np
 from gapiring import Gapiring
@@ -25,8 +26,11 @@ BEFORE = "Xullas, gap bunday, hozir aytaman."  # shorter, it is not enough to kn
 TAKES = 3  # ways to begin a sentence. At once they take less than twice the time of one, for what is slow is to read the model out of memory
 AT_ONCE = 2  # and so many when it is waited for
 LISTENS = 6  # frames that it is listened to for at least: meanwhile nothing is heard, and then there is so much in hand
-READING, FRAME_TAKES = 0.7, 0.09  # seconds that it takes at the most to read a sentence, and to go on by a frame in all the ways there are
+READING, FRAME_TAKES = 14, 1.8  # so many times as long as a frame in one way (`pace`) it takes at the most to read a sentence, and to go on by a frame in all the ways there are
 AT_A_TIME = 3  # frames that are made into sound together. The decoder looks no further back than some, and buzzes if it is given a whole sentence
+COSTS = {1: 1, 2: 1.35, 3: 1.5}  # what a frame takes in so many ways at once
+LENGTH = 3.2  # frames that a piece of a word is long, or a little less
+PATIENCE = 2.0  # seconds that he may begin later for it, so as not to falter
 KEPT = Path(__file__).with_name("before.npy")
 BREATH = FRAME  # samples of silence that are left before a sentence
 
@@ -51,6 +55,15 @@ def height(sound: np.ndarray) -> float | None:
     return float(np.median(found)) if len(found) >= 8 else None
 
 
+def enough(made: int, length: float, pace: float, time=0.0) -> bool:
+    """
+    Whether what there is lasts until the rest is made too, of a sentence `length` frames long, if a frame takes `pace` seconds.
+    The machine is a share of a bigger one, and now and then for minutes half as fast as it was.
+    """
+    frame = FRAME / RATE
+    return max(time, 0) + made * frame >= (length - made) * (1.2 * pace - frame) + 0.3
+
+
 def off(sound: np.ndarray) -> float:
     """How far that is from the voice as it is, in octaves; what cannot be told is neither good nor bad."""
     high = height(sound)
@@ -71,6 +84,7 @@ def after(text: str) -> int:
 class Speech:
     def __init__(self, path: str, new=False):
         self.tts = Gapiring(path=path, threads=1)._tts
+        self.pace = 0.05  # seconds that a frame takes, of late
         self.before = np.zeros((0, self.tts.ldim), np.float32) if new else np.load(KEPT)
 
     def stream(self, text: str, role: str = "assistant", manner: str = "warm", seed: int = 0, time=0.0, longest: float = np.inf):
@@ -93,17 +107,19 @@ class Speech:
     def line(self, text: str, role: str, manner: str, seed=0, time=np.inf, longest: float = np.inf):
         """The way that is gone on with, each time there may be more of it."""
         tts, meta = self.tts, self.tts.meta
+        begun = monotonic()
         ids = tts.tokens(f"{BEFORE} {text}" if len(self.before) else text, tags_for(role, manner), prepared=True)
         written = tts.text_cond.run(None, {"token_ids": np.array([ids], np.int64)})[0]
         # What was said before it, after a sign that there it begins; from the last frame the next is made.
         said = np.concatenate([np.full((1, tts.ldim), np.nan, np.float32), self.before])[None]
         _, _, state = tts._main(said[:, :-1], written, tts.voice_state(VOICE))
-        listens = max(LISTENS, (time - READING) / FRAME_TAKES)
+        listens = max(LISTENS, (time / self.pace - READING) / FRAME_TAKES)
         takes = [Take(tts, seed * TAKES + i) for i in range(TAKES if 2 * LISTENS < listens < np.inf else AT_ONCE)]
         state = [np.repeat(s, len(takes), 0) if s.ndim > 1 else s for s in state]
         last = np.repeat(said[:, -1:], len(takes), 0)
-        most = int((len(tts.tokens(text, "", prepared=True)) / meta["tokens_per_second_estimate"] + meta["gen_seconds_padding"]) * meta["frame_rate"])
-        chosen = False
+        pieces = len(tts.tokens(text, "", prepared=True))
+        most = int((pieces / meta["tokens_per_second_estimate"] + meta["gen_seconds_padding"]) * meta["frame_rate"])
+        chosen, sent = 0.0, False
 
         def best(mouth) -> int:
             for take in takes:
@@ -113,6 +129,7 @@ class Speech:
         # What is thought of is made into sound beside it, and neither waits for the other.
         with ThreadPoolExecutor(1) as mouth:
             for step in range(min(most, int(min(longest, 1e9) / FRAME) + 2)):
+                now = monotonic()
                 feed = {"sequence": last, "text_embeddings": np.zeros((len(takes), 0, tts.dim), np.float32)}
                 means, ends, *state = tts.main.run(None, feed | {m["input_name"]: s for m, s in zip(meta["flow_lm_state_manifest"], state)})
                 for take, end in zip(takes, ends[:, 0]):
@@ -126,11 +143,13 @@ class Speech:
                 for take, frame in zip(takes, last):
                     if take.end is None or step < take.end:
                         take.add(frame, mouth)
+                self.pace += ((monotonic() - now) / COSTS[len(takes)] - self.pace) / 5
                 if not chosen and step + 1 >= listens:
-                    chosen, i = True, best(mouth)
+                    chosen, i = monotonic(), best(mouth)
                     state = [s[i : i + 1] if s.ndim > 1 else s for s in state]
                     last, takes = last[i : i + 1], [takes[i]]
-                if chosen:
+                now = monotonic()
+                if sent := sent or chosen and (now - chosen > PATIENCE or enough(step + 1, pieces * LENGTH, self.pace, time - (now - begun))):
                     yield takes[0]
             if not chosen:
                 takes = [takes[best(mouth)]]
