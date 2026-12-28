@@ -106,7 +106,7 @@ function framesFor({ width, height }: Size, { up, down, sheet }: Room): Frames {
   }
   const whole = to(166)
   // With its arms stretched out, or over its head, and its feet over the buttons there.
-  const wide = Math.max(184 / width, 226 / Math.max(100, free - 58)) * height
+  const wide = Math.max(202 / width, 226 / Math.max(100, free - 58)) * height
   // And with its hands before it, and its face under what it says.
   const talk = Math.max(50, 60 * (Math.max(100, free - SAYS) / width) - up)
   return { lift: height / 2 - TOP - over - up * near, views: { near: { distance: height / SEEN / near, level: 0 }, talk: to(talk, SAYS), waist: to(98), whole, dance: { distance: wide / SEEN, level: 60 - (height / 2 - TOP) * (wide / height) + (height / 2 - TOP - over - up * near) * (wide / height) }, far: { ...whole, distance: 1000 }, high: to(98, SAYS, REACH), all: to(180, SAYS), broad: to(100, SAYS, up, 184), spread: to(180, SAYS, REACH, 184), ...onFloor((top, down, across) => to(-down, SAYS, top, across)) } }
@@ -656,7 +656,7 @@ function Turn({ still, posed, reducedMotion, shown, onHold, onFrame }: { still: 
       down.set(stands === 'lie' ? down.x : 0, own > distance ? 0 : (level - levelAt(distance, views)) * finite(gone, 1), stands === 'lie' ? down.z : 0)
     } else if (stands !== 'sit' || stood.for === 'whole') down.setScalar(0)
     const { x: aside, y: was } = sunk.current
-    sunk.current.lerp(down, 1 - Math.exp((stood.for ? -3 : -6) * delta))
+    sunk.current.lerp(down, 1 - Math.exp((stood.for && stood.for !== 'dance' ? -3 : -7) * delta))
     const sinks = Math.abs(sunk.current.y - was) + Math.abs(sunk.current.x - aside) > 0.004
     const has = room.current
     if (has.up !== ROOM.up || has.down !== ROOM.down || has.sheet !== sheet.current) {
