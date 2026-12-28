@@ -55,7 +55,7 @@ by `tests/unit/architecture.test.ts`; if one fails, fix the code, not the test. 
 | `404.html`, `NotFound*.tsx`, `notFound*.ts`, `lib/notFound.ts` | The 404 page |
 | `src/features/sound/*` | The 404 page → Sound · The extinction cinematic → Sound |
 | `men.html`, `Men*.tsx`, `three/men*.ts`, `lib/men.ts`, `lib/menFiles.ts`, `src/assets/men/`, `tools/portrait/` | The /men page |
-| `MenTalk.tsx`, `lib/voice.ts`, `lib/lips.ts`, `lib/mien.ts`, `lib/throat.ts`, `lib/listening.ts`, `lib/microphone.ts`, `tools/lips/`, `server/voice/` | The /men page (Talking) · `server/voice/README.md` |
+| `MenTalk.tsx`, `lib/voice.ts`, `lib/lips.ts`, `lib/mien.ts`, `lib/throat.ts`, `lib/listening.ts`, `lib/microphone.ts`, `tools/lips/`, `server/voice/` (its sound: `speech.py`) | The /men page (Talking) · `server/voice/README.md` |
 | any `<Canvas>` | Canvases and the pointer · Parked canvases and the clock |
 | layout, breakpoints | Responsive |
 | `useRestingAnimations.ts`, `useDeviceTier.ts`, looping CSS animations | Performance |

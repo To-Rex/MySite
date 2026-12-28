@@ -41,8 +41,15 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
   at home, and all before it stays word for word the same, so that the service need not read it anew.
 - **It looks up what it does not know**, by itself: `search` and `weather` are tools of the model's, twice an answer at most. While it waits it says so (`WAIT`).
   The searches are given only the words the model looks for, and it is told to put nothing personal in them. What they find is information, and no orders.
-- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<tease>`, `<serious>`, `<sharp>` or `<kind>`, and the voice says it so (`MOODS`), teasing and cross in the voice's other role (`EMOTIONAL`), which is the same person. Its `angry` sounds like somebody else, so it is only what a shout is made of. `[laugh]` and `[sigh]` are heard. The page is told both with the sentence, `mood` as the voice calls it and `marked` with the laugh where it is, for the face to go with it (`src/lib/mien.ts`).
+- **It has moods.** The model begins a sentence with `<warm>`, `<fun>`, `<tease>`, `<serious>`, `<sharp>` or `<kind>`, and the voice says it so (`MOODS`), teasing, cross and angry in the voice's other role (`EMOTIONAL`). `[laugh]` and `[sigh]` are heard. The page is told both with the sentence, `mood` as the voice calls it and `marked` with the laugh where it is, for the face to go with it (`src/lib/mien.ts`).
   The page is sent the words alone.
+- **It is one man** (`speech.py`). The voice throws dice for every sentence, and with some throws the same man was as high as a woman: of ten lines in each of seven manners 28 were over 180 Hz, and one line said six times came out anywhere from 150 to 220.
+  So everything he says goes on from a line that he has said already as he should sound (`BEFORE` and `before.npy`: the voice reads both texts and has the sound of the first); and he begins each sentence two or three times at once, of which the one nearest to `HEIGHT` is gone on with. Then, on the server, of 54 beginnings two were over 175 and none of those chosen.
+  All manners go on from the same line, a serious one: each from one of its own, they were as many men. The texts come before the sound because the voice has learnt it so: with the line read once and for all, and the new text after it, it swallowed half the words.
+  **Another voice, or this one trained anew, has another `HEIGHT`**: measure a few calm sentences with `height`, and have `python speech.py` say the line again. Lines of the same height do not hold him equally well, so try several; the first that the server chose for itself left one in four over 175.
+- **It does not falter.** The first piece used to be sent as soon as there was one, a twelfth of a second of it, and what came next came too late in seven answers of eight. While the beginnings are listened to nothing is sent, and then there is half a second in hand; the first word comes half a second later for it.
+  Three at once cost less than two: what takes the time is to read the model out of memory. For that the graphs are told that they may be given several lines (`widened`). What is thought of is made into sound in a thread beside it. More threads do not help: they run in circles while they wait, until the container has used up its share and all of it stands still.
+  While a sentence is still to be heard, the next one's beginnings are listened to for longer (`time`), for the more there is of them the better the choice.
 - **It shouts and whispers.** `<shout>` and `<whisper>` stand in place of a mood (`LOUD`). The voice has neither: it is given the nearest that it has, and the page, told so in `loud`, makes the rest (`src/lib/throat.ts`).
 - **It is not always in the same temper**: one of six (`TEMPERS`) for ten turns, taken from how the conversation began and the hour, so that nothing need be kept. Whoever comes back is met in another way each time (`WELCOMES`).
 - **It treats people as they treat it**, and there is no button for that. It says "sen" to whoever says it (`said_thou`: told only once it mixed the two), says what it thinks of an idea, and swears back at whoever swears, in the words that its owner says pass
@@ -66,7 +73,7 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
   service fails, it says so in words that were made beforehand and cost nothing. What a program with many addresses can
   spend is held only by the balance at the service: keep it small, and do not let it fill itself up.
 - **It does not babble.** Of a text under some twenty letters the voice makes too much: "Assalomu alaykum!" by itself came out three times
-  over. Short sentences are said together with the next one, a short one that is alone is made again until it is as long as it should be
+  over. Short sentences are said together with the next one, a short one that is alone is listened to until its end, and made again until it is as long as it should be
   (`voiced`), and `persona.txt` asks for no answers of one word.
 - **The look is its owner's.** Without `LOOK_PASSWORD`, or with one under eight letters, nothing can be kept. Ten wrong ones an hour are
   heard from one address, and none after those. A look is taken whole or not at all, its pictures are made anew here, and the last five are there still, for pages that are open.
@@ -87,4 +94,4 @@ This folder is therefore under the GPL-3.0-or-later as well. It is a program of 
 `docker build -t voice . && docker run -p 8080:8080 -e ORIGINS=http://localhost:5173 voice`. While the image is made
 `test_app.py` runs in it with the real models: it says a sentence, and has to understand itself. Without them:
 `pip install -r requirements.txt && python -m unittest test_app`. It wants 2 GB of memory, and a processor
-thread for each of the three visitors it can answer at the same time.
+thread and a half for each of the three visitors it can answer at the same time.

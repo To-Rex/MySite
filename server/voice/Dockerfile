@@ -9,9 +9,11 @@ RUN cd /src && cargo rustc --release --features c-api --crate-type cdylib \
  && mkdir /ears && cp target/release/libtinyasr.so LICENSE /ears/ && cp models/*.gz /ears/ && gunzip /ears/*.gz
 
 FROM python:3.13-slim-bookworm AS voice
-RUN pip install --no-cache-dir huggingface-hub==2.8.0
+RUN pip install --no-cache-dir huggingface-hub==2.8.0 onnx==1.24.0 gapiring==0.2.1 onnxruntime==1.32.0 numpy==2.5.5
 ARG GAPIRING=6d66dbee4024c3a04b0ef7c74f035ff06251d758
 RUN hf download islomov/gapi-uz-gapiring-v2 --revision $GAPIRING --include 'large/*_int8.onnx' --include large/bundle.json --include large/tokenizer.json --include large/voices/m1.npy --local-dir /voice && rm -rf /voice/.cache
+COPY speech.py .
+RUN python speech.py widen
 
 FROM python:3.13-slim-bookworm
 WORKDIR /app
@@ -19,7 +21,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=ears /ears ears
 COPY --from=voice /voice /voice
-COPY app.py body.py test_app.py persona.txt facts.txt looks.json body.json ./
+COPY app.py body.py speech.py before.npy test_app.py persona.txt facts.txt looks.json body.json ./
 RUN python -m unittest -q test_app
 # Where the look is kept: a volume that is laid here takes its owner from it.
 RUN install -d -o nobody /looks

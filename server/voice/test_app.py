@@ -11,6 +11,7 @@ from starlette.testclient import TestClient
 
 import app
 import body as limbs
+import speech
 
 SITE = {"origin": app.ORIGINS[0]}
 STANDING = {**limbs.STILL, "danced": None, "does": None, "looks": {}, "was": {}, "obeys": False, "key": False, "does_it": True, "order": [], "cannot": False, "near": False, "already": False}
@@ -668,6 +669,44 @@ class Babbling(unittest.TestCase):
         self.assertLess(len(self.says("Men mobil dasturchiman, asosan Flutter bilan ishlayman.", right=99)), 24_000 * 6)
 
 
+def hum(high: float, long=1.0):
+    """A throat at so many beats a second, through a mouth."""
+    at = np.arange(int(24_000 * long)) / 24_000
+    return sum(np.sin(2 * np.pi * high * n * at) / n * (3 if 400 < high * n < 800 else 1) for n in range(1, 12)).astype(np.float32) * 0.1
+
+
+class Height(unittest.TestCase):
+    def test_is_told(self):
+        for high in (95, 150, 220, 300):
+            self.assertAlmostEqual(speech.height(hum(high)) / high, 1, delta=0.04)
+        self.assertIsNone(speech.height(np.zeros(24_000, np.float32)))
+        self.assertIsNone(speech.height(np.random.default_rng(1).standard_normal(24_000).astype(np.float32)))
+
+    def test_a_man_is_nearer_than_a_woman_and_what_cannot_be_told_is_between(self):
+        man, woman, nothing = speech.off(hum(145)), speech.off(hum(225)), speech.off(np.zeros(24_000, np.float32))
+        self.assertLess(man, nothing)
+        self.assertLess(nothing, woman)
+
+    def test_where_it_begins(self):
+        self.assertAlmostEqual(speech.begins(np.concatenate([np.zeros(7200, np.float32), hum(150)])), 7200, delta=240)
+
+
+class Choosing(unittest.TestCase):
+    def test_takes_its_time_only_while_there_is_something_to_hear(self):
+        asked = []
+
+        class Slow:
+            def stream(self, text, time, **_):
+                asked.append(time)
+                yield np.full(24_000 * 3, 0.5, np.float32)
+
+        said = ["Birinchi gapim shu, uzunroq bo'lsin deyman. ", "Ikkinchisi ham undan qolishmaydi, eshiting. "]
+        with patch.multiple(app, tts=Slow(), ears=Hears(), mind=object(), thinks=lambda *_: (part for part in said)):
+            list(app.answer(np.zeros(1600), [], "somebody"))
+        self.assertLess(asked[0], 0)
+        self.assertAlmostEqual(asked[1], 3, delta=0.3)
+
+
 class Counting(unittest.TestCase):
     def test_an_hour(self):
         now = [3600.0 * 9]
@@ -745,7 +784,7 @@ class Real(unittest.TestCase):
     def test_understands_what_it_says_itself(self):
         app.wake()
         start = time.monotonic()
-        sound = np.concatenate(list(app.tts.stream("Assalomu alaykum! Mening ismim Dilshodjon, men o'zim mobil dasturchiman.", voice="m1")))
+        sound = np.concatenate(list(app.tts.stream("Assalomu alaykum! Mening ismim Dilshodjon, men o'zim mobil dasturchiman.")))
         spoken = time.monotonic()
         at = np.arange(0, len(sound), 24_000 / app.HEARD_AT)
         heard = app.ears.hear(np.interp(at, np.arange(len(sound)), sound))
@@ -753,6 +792,8 @@ class Real(unittest.TestCase):
         for word in ("dilshodjon", "o'zim", "dasturchi"):
             self.assertIn(word, heard.lower())
         self.assertEqual(app.ears.hear(np.zeros(16_000)), "")
+        for role, manner in (("assistant", "warm"), ("emotional", "irritated"), ("emotional", "angry")):
+            self.assertLess(speech.height(np.concatenate(list(app.tts.stream("Ey, Toshkentda boradigan joy ko'p-ku!", role, manner)))), 190, manner)
 
 
 if __name__ == "__main__":

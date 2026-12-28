@@ -91,6 +91,8 @@ class Conversation {
   private sentences: Sentence[] = []
   private playing = new Set<AudioBufferSourceNode>()
   private next = 0
+  /** How much is kept in hand, in seconds: twice as much each time it was not enough. */
+  private hand = 0.18
   /** The last samples that were played, for the next piece to go on from. */
   private tail: [number, number, number] = [0, 0, 0]
   private spoke = performance.now()
@@ -159,7 +161,8 @@ class Conversation {
   private hear(sound: Float32Array) {
     // Nobody is understood over a drum.
     if (this.over || this.dances) return
-    const found = this.find(this.context.currentTime)
+    // Of what is heard now, and not of what is on its way to the loudspeaker: a wireless one is a third of a second behind, and it took its own voice for the visitor's.
+    const found = this.find(this.heardAt())
     const event = this.listening.hear(sound, found ? found.sentence.lips.loudness(found.seconds) * (found.sentence.loud ? LOUDNESS[found.sentence.loud] : 1) : 0)
     if (!event) return
     this.spoke = performance.now()
@@ -303,7 +306,10 @@ class Conversation {
     source.buffer = buffer
     source.connect(this.out)
     // A little in hand, so that one piece that is late is not heard.
-    if (this.next < currentTime + 0.02) this.next = Math.ceil((currentTime + 0.18) * sampleRate) / sampleRate
+    if (this.next < currentTime + 0.02) {
+      if (sentence.pieces.length) this.hand = Math.min(1.5, this.hand * 2)
+      this.next = Math.ceil((currentTime + this.hand) * sampleRate) / sampleRate
+    }
     source.start(this.next)
     const last = sentence.pieces.at(-1)
     sentence.pieces.push({ at: this.next, from: last ? last.from + last.long : 0, long: buffer.duration })

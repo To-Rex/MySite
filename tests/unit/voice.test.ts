@@ -121,6 +121,27 @@ describe('what it does while it talks', () => {
     expect(done).toEqual(['sit'])
   })
 
+  it('keeps more of its voice in hand once a piece has come too late, and never leaves a hole of the same size again', async () => {
+    const [quarter, starts]: [string, number[]] = [btoa(String.fromCharCode(...new Uint8Array(12_000))), []]
+    vi.stubGlobal('AudioContext', class extends (AudioContext as unknown as new () => object) {
+      createBufferSource = () => ({ connect() {}, start: (at: number) => void starts.push(at - performance.now() / 1000), stop() {} })
+    })
+    // A sentence of five pieces, of which the third and the fifth come a second late.
+    const late = [0, 0, 1000, 0, 1000, 0]
+    const parts = [{ say: 'Xullas, gap bunday.', pcm: quarter }, ...Array.from({ length: 4 }, () => ({ pcm: quarter })), { end: true }].map((line) => ({ value: `${JSON.stringify(line)}\n`, done: false }))
+    const read = async () => {
+      await new Promise((go) => setTimeout(go, late.shift() ?? 0))
+      return parts.shift() ?? { done: true }
+    }
+    asked.mockImplementation(async () => ({ ok: true, body: { pipeThrough: () => ({ getReader: () => ({ read }) }) } }) as unknown as Response)
+    startTalk()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(starts).toHaveLength(5)
+    expect(starts[0]).toBeCloseTo(0.18, 2)
+    expect(starts[2]).toBeCloseTo(0.36, 2)
+    expect(starts[4]).toBeCloseTo(0.72, 2)
+  })
+
   it('does several things that go with one sentence, and what is marked after the last word', async () => {
     answers([{ say: 'Mana, qaradim.', mood: 'warm', do: ['leftward', 'right', 'fly'] }, { pcm }, { do: ['lie'] }])
     startTalk()

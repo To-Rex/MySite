@@ -10,7 +10,6 @@ from urllib.parse import quote, unquote
 
 import numpy as np
 import openai
-from gapiring import Gapiring
 from PIL import Image
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -21,6 +20,7 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Route
 
 from body import DOES, MEANS, MOST, STILL, Told, after, named, pairs, read, state_of, told_of
+from speech import RATE, Speech
 
 HERE = Path(__file__).parent
 ORIGINS = os.environ.get("ORIGINS", "https://torexdev.uz").split(",")
@@ -281,9 +281,9 @@ def sentences(texts):
 
 # How a sentence can be said, and what can be heard in it that is no word.
 MOODS = {"warm": "warm", "fun": "cheerful", "tease": "joking", "serious": "serious", "sharp": "irritated", "kind": "empathetic"}
-# It has no whisper and no shout: the page makes them of what it gets (src/lib/throat.ts). Whoever shouts is a third higher, and that is how it is angry.
+# It has no whisper and no shout: the page makes them of what it gets (src/lib/throat.ts).
 LOUD = {"whisper": "empathetic", "shout": "angry"}
-# These are of another role. Measured, the first two are the same person's voice; the others of that role sound like somebody else, which nobody minds in a shout.
+# These are of another role, and by themselves of somebody else at times: what they go on from keeps them the same man (speech.py).
 EMOTIONAL = ("joking", "irritated", "angry")
 MOOD = re.compile(f"<({'|'.join((*MOODS, *LOUD))})>")
 ACT = re.compile(f"<({'|'.join(ACTS)})>")
@@ -461,10 +461,10 @@ def line(**what) -> bytes:
     return json.dumps(what, ensure_ascii=False).encode() + b"\n"
 
 
-def spoken(text: str, voice, manner="warm", seed=0):
+def spoken(text: str, voice, manner="warm", seed=0, ahead=0.0):
     """The sound of it, and None in place of the rest if there is more than it can take to say."""
-    left = 24_000 * (len(shown(text)) / 12 + 1 + 2 * len(HEARD.findall(text)))
-    with closing(voice.stream(text, voice="m1", role="emotional" if manner in EMOTIONAL else "assistant", manner=manner, seed=seed)) as sound:
+    left = RATE * (len(shown(text)) / 12 + 1 + 2 * len(HEARD.findall(text)))
+    with closing(voice.stream(text, role="emotional" if manner in EMOTIONAL else "assistant", manner=manner, seed=seed, time=ahead, longest=left)) as sound:
         for chunk in sound:
             left -= len(chunk)
             if left < 0:
@@ -473,23 +473,28 @@ def spoken(text: str, voice, manner="warm", seed=0):
             yield chunk
 
 
+def seconds(part: bytes) -> float:
+    """How long the sound in a line is."""
+    return (len(part) - 12) * 3 / 4 / 2 / RATE if part.startswith(b'{"pcm"') else 0
+
+
 def deed(does):
     """One by its name, as a page that has been open for long knows it, and only several as a list."""
     return does[0] if len(does) == 1 else does
 
 
-def voiced(text: str, voice=None, manner="warm", does=(), loud: str | None = None):
+def voiced(text: str, voice=None, manner="warm", does=(), loud: str | None = None, ahead=0.0):
     """A sentence, how it is meant, and then its sound a quarter of a second at a time: 24 kHz, 16 bits."""
     voice = voice or tts
     text = " ".join(ACT.sub("", MOOD.sub("", text)).split())
     # The face has to know how it is meant, and where it laughs; and the rest of it what to do.
     yield line(say=shown(text), mood=manner, marked=text, **({"do": deed(does)} if does else {}), **({"loud": loud} if loud else {}))
     manner = LOUD.get(loud, manner)
-    sound = spoken(text, voice, manner)
+    sound = spoken(text, voice, manner, ahead=ahead)
     if len(shown(text)) < SHORT:
         # Listened to before it is let out: the next throw of the dice is mostly a better one.
         for seed in range(5):
-            sound = list(spoken(text, voice, manner, seed))
+            sound = list(spoken(text, voice, manner, seed, ahead=np.inf))
             if sound[-1] is not None:
                 break
     for chunk in sound:
@@ -519,7 +524,7 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
         elif not allowance.take(who):
             yield from by_heart(random.choice(SAYS["enough"]))
         else:
-            manner, loud, lost, done = "warm", None, True, []
+            manner, loud, lost, done, until = "warm", None, True, [], 0.0
             turns = [*past, {"role": "user", "content": heard[:LETTERS] or WORDLESS[asked]}]
             obeys = bool(body) and body["obeys"] != key
             does_it = obeys or willing(turns)
@@ -555,7 +560,10 @@ def answer(sound: np.ndarray | None, past: list[dict], who: str, asked: str = "h
                                 does = due
                         done = [*done, *does]
                         if shown(sentence) and not NEVER.search(sentence):
-                            yield from voiced(sentence, manner=manner, does=does, loud=loud)
+                            # As long as there is still something to hear, there is time to choose well how the next is said.
+                            for part in voiced(sentence, manner=manner, does=does, loud=loud, ahead=until - time.monotonic()):
+                                yield part
+                                until = max(until, time.monotonic()) + seconds(part)
                             lost = sentence in WAIT
                         elif does:
                             yield line(do=deed(does))
@@ -821,8 +829,7 @@ async def health(_: Request):
 def wake():
     global ears, tts
     ears = Ears(HERE / "ears")
-    # One thread: on this machine a second makes it no faster, and a third makes it slower than speech.
-    voice = Gapiring(path=os.environ.get("VOICE", "/voice"), threads=1)
+    voice = Speech(os.environ.get("VOICE", "/voice"))
     for text in (text for texts in SAYS.values() for text in texts):
         by_heart(text, voice)
     tts = voice
